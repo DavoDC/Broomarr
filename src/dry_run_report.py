@@ -13,7 +13,7 @@ need a human's attention are not buried under the obvious ones.
 scan() in broomarr.py prints a title and a size for each safe candidate,
 which is a verdict without its evidence - not enough for someone to judge
 the call themselves. This module exists to close that gap before the very
-first run against a real library, per docs/IDEAS.md's "Current Focus".
+first run against a real library.
 
 Sort order:
   SAFE TO DELETE   - a show whose last view only just cleared the quiet

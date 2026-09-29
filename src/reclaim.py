@@ -126,9 +126,8 @@ class Queue:
                 on_disk_items = on_disk.get("items", {})
                 on_disk_next_id = on_disk.get("next_id", 1)
             except (json.JSONDecodeError, OSError):
-                # Same corrupt-file tolerance as _load() (docs/IDEAS.md
-                # item 8): if the file on disk cannot be parsed, treat it
-                # as empty rather than letting a stale bad file block
+                # Same corrupt-file tolerance as _load() (audit finding): if the file
+                # on disk cannot be parsed, treat it as empty rather than letting a stale bad file block
                 # every future flag()/cancel()/mark_removed() forever.
                 # This instance's own in-memory items (self.items,
                 # self._next_id, both already validated at __init__ time)

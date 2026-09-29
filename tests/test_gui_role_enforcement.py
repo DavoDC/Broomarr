@@ -1,6 +1,6 @@
 """Role enforcement lives inside the mutating handlers themselves, not
-only in which buttons a viewer's page happens to render - docs/IDEAS.md
-item 4. gui/main.py's on_flag(), both do_cancel() closures in
+only in which buttons a viewer's page happens to render.
+gui/main.py's on_flag(), both do_cancel() closures in
 _build_hold(), and do_execute() each call auth.require_admin() before
 doing anything, and gui/data.py's record_removal_actor() only ever
 records an id it was actually given.

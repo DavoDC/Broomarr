@@ -20,13 +20,13 @@ It also does not get simpler on the unknown-blocks axis. Fewer facts to establis
 
 Sonarr's `/api/v3/series` carries `tvdbId`; Radarr's `/api/v3/movie` carries `tmdbId` and `imdbId`. Tautulli's `get_history` rows carry neither. They carry `title`, `year`, `rating_key`, `friendly_name`, `watched_status` and `stopped`.
 
-So the join key is **`(normalised_title, year)`**, a two-part identifier, not a title alone. This is strictly better than the TV side's current lowercased-title-only join, whose collision risk `docs/IDEAS.md` already tracks as a structural gap: two films sharing a title are common (remakes are the norm in film, not the exception) but two films sharing a title *and* a release year are not.
+So the join key is **`(normalised_title, year)`**, a two-part identifier, not a title alone. This is strictly better than the TV side's current lowercased-title-only join, whose collision risk the backlog already tracks as a structural gap: two films sharing a title are common (remakes are the norm in film, not the exception) but two films sharing a title *and* a release year are not.
 
 Normalisation is `title.strip().lower()` and nothing more. Resist the temptation to strip punctuation, articles or diacritics: every such rule makes the join looser, and a looser join on this side means crediting one film's watch history to a different film, which produces a false safe. A film that fails to match because of a stray colon blocks, which is the correct direction to fail.
 
 `year` is coerced through the existing `_to_int()`. A Tautulli row whose year will not coerce is skipped, exactly as a row with an uncoercible season or episode is skipped today. A Radarr movie with no year cannot be joined and must block with a named reason.
 
-**Ambiguity blocks.** If two Radarr movies normalise to the same `(title, year)` key, both block with "two library entries share this title and year, cannot tell which was watched." This is the warning `docs/IDEAS.md` asks for on the TV side, implemented on the movie side from the start rather than retrofitted. The TV-side equivalent is left as its existing backlog item; do not scope-creep it into this build.
+**Ambiguity blocks.** If two Radarr movies normalise to the same `(title, year)` key, both block with "two library entries share this title and year, cannot tell which was watched." This is the warning the backlog asks for on the TV side, implemented on the movie side from the start rather than retrofitted. The TV-side equivalent is left as its existing backlog item; do not scope-creep it into this build.
 
 ### 1.3 The movie facts, and the `None` discipline
 
@@ -111,7 +111,7 @@ A series that genuinely has zero episodes on disk is not a deletion candidate an
 
 The brief left this as my call. It is not close.
 
-The argument for deferring is that `docs/IDEAS.md` tracks it as a separate backlog item and this pass is already large. The argument against is decisive: **this pass attaches a delete button to the output of `verdict()`.** The known failure mode of the unfixed bug is "a series reads as safe when the real cause was an unreadable response." Today that costs a wrong line in a printed list that a human then has to act on manually, with the reasoning in front of them. After this pass it costs a title appearing in the safe list, getting flagged by a human who has no way to tell the difference between a genuinely-empty evidence panel and a correctly-empty one, and then being deleted with its files.
+The argument for deferring is that the backlog tracks it as a separate item and this pass is already large. The argument against is decisive: **this pass attaches a delete button to the output of `verdict()`.** The known failure mode of the unfixed bug is "a series reads as safe when the real cause was an unreadable response." Today that costs a wrong line in a printed list that a human then has to act on manually, with the reasoning in front of them. After this pass it costs a title appearing in the safe list, getting flagged by a human who has no way to tell the difference between a genuinely-empty evidence panel and a correctly-empty one, and then being deleted with its files.
 
 Shipping the delete path while leaving a known fail-open in the function that feeds it would be indefensible, and it would also be exactly the failure `docs/ALTERNATIVES.md` names in its own post-mortem: facts gathered correctly, and the conclusion they contradicted left standing next to them.
 
@@ -189,7 +189,7 @@ DELETE {sonarr_url}/api/v3/series/{id}?deleteFiles=true&addImportListExclusion=f
 X-Api-Key: <key>
 ```
 
-`deleteFiles=true` removes the files from disk as well as the database row. `addImportListExclusion=false` is deliberate and must be passed explicitly rather than left to the default: excluding the series from import lists is a separate, stickier decision that would quietly prevent it ever being re-added, and this tool has no mandate to make it. Re-downloadability is a load-bearing part of the risk argument in `docs/IDEAS.md`, and silently adding an exclusion would undermine it.
+`deleteFiles=true` removes the files from disk as well as the database row. `addImportListExclusion=false` is deliberate and must be passed explicitly rather than left to the default: excluding the series from import lists is a separate, stickier decision that would quietly prevent it ever being re-added, and this tool has no mandate to make it. Re-downloadability is a load-bearing part of the risk argument in the project's planning notes, and silently adding an exclusion would undermine it.
 
 **Radarr, delete a movie and its files:**
 
@@ -200,7 +200,7 @@ X-Api-Key: <key>
 
 Note the parameter name differs from Sonarr's (`addImportExclusion`, not `addImportListExclusion`). Verify both against the running instances' own `/api/v3/system/status` and their Swagger docs at build time rather than trusting this document; an API parameter typo on a delete call fails silently in exactly the wrong direction, because an unrecognised query parameter is ignored and the delete proceeds with the default.
 
-**The soft-delete option, considered and not chosen for this build.** `docs/IDEAS.md`'s auto-delete sketch proposes unmonitoring plus moving files to a holding location. Unmonitoring is available on both services in bulk (`PUT /api/v3/series/editor` with `{"seriesIds": [...], "monitored": false}`, `PUT /api/v3/movie/editor` with `{"movieIds": [...], "monitored": false}`) and does not touch files. It is not in this build because the hold queue already provides the reversal window it was meant to provide, and because moving files to a holding location means Broomarr gaining filesystem access and path-mapping awareness, which is a far larger change than the delete call itself and is where reaper's canary exists to catch broken path mappings. **The hold is the reversal window; a second one made of moved files is not worth its complexity here.** If that turns out to be wrong, the editor endpoints above are where it would be added, and the state machine already has the state to hang it on.
+**The soft-delete option, considered and not chosen for this build.** The backlog's auto-delete sketch proposes unmonitoring plus moving files to a holding location. Unmonitoring is available on both services in bulk (`PUT /api/v3/series/editor` with `{"seriesIds": [...], "monitored": false}`, `PUT /api/v3/movie/editor` with `{"movieIds": [...], "monitored": false}`) and does not touch files. It is not in this build because the hold queue already provides the reversal window it was meant to provide, and because moving files to a holding location means Broomarr gaining filesystem access and path-mapping awareness, which is a far larger change than the delete call itself and is where reaper's canary exists to catch broken path mappings. **The hold is the reversal window; a second one made of moved files is not worth its complexity here.** If that turns out to be wrong, the editor endpoints above are where it would be added, and the state machine already has the state to hang it on.
 
 ### 3.5 Rate and blast radius
 

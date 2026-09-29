@@ -758,7 +758,7 @@ def test_queue_file_write_is_atomic(tmp_path, monkeypatch):
 
 
 def test_a_corrupt_queue_file_does_not_crash_load(tmp_path):
-    """docs/IDEAS.md item 8 - one bad state/reclaim-queue.json must not
+    """One bad state/reclaim-queue.json must not
     take down every page for every viewer. Truncated/non-JSON content
     falls back to an empty queue instead of raising out of __init__.
     """

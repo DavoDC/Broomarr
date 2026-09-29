@@ -28,8 +28,7 @@ STORE = data.Data()
 
 # Guards the execute path specifically: a second do_execute() invocation
 # must not be able to proceed while one is already running against the
-# same queue - see docs/IDEAS.md item 5 and the re-entrancy audit finding
-# it references.
+# same queue (the re-entrancy audit finding).
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
@@ -83,7 +82,7 @@ def _build_dashboard(container):
                 # loading spinner for the duration - a full library scan
                 # can take minutes, and run synchronously on the click
                 # handler that used to block the event loop for every
-                # connected client. See docs/IDEAS.md item 5.
+                # connected client.
                 rescan_button.set_enabled(False)
                 rescan_button.props("loading")
                 try:
@@ -244,8 +243,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                                     on_click=lambda _, i=item: on_flag(
                                         kind, i))
                             # A viewer sees the same evidence with no
-                            # flag control at all - see docs/IDEAS.md
-                            # item 4.
+                            # flag control at all.
 
         show_all.on_value_change(lambda _: render_rows())
         render_rows()
@@ -306,7 +304,7 @@ def _build_hold(container):
 
         # Read-only rendering for a viewer role: the same two lists, the
         # same evidence, no Cancel and no remove/confirm controls at all
-        # - see docs/IDEAS.md item 4. can_mutate is True whenever auth is
+        # - can_mutate is True whenever auth is
         # off entirely, so a single-user localhost install is unaffected.
         can_mutate = auth.is_admin()
         if not can_mutate:
@@ -396,7 +394,7 @@ def _build_hold(container):
                             "before removing anything.").style(
                         "color:%s;" % AMBER_COLOR)
                 else:
-                    # Accessibility fix (docs/IDEAS.md item 6): a
+                    # Accessibility fix (audit finding): a
                     # persistent visible label rather than a placeholder
                     # that vanishes on the first keystroke, .strip()-
                     # tolerant matching so a trailing space does not
@@ -438,7 +436,7 @@ def _build_hold(container):
                         except PermissionError as exc:
                             ui.notify(str(exc), type="negative")
                             return
-                        # Module-level lock (docs/IDEAS.md item 5): a
+                        # Module-level lock (re-entrancy guard): a
                         # second invocation - a queued double-click, or a
                         # second tab - must not be able to start a
                         # concurrent reclaim.execute() run against items
@@ -514,7 +512,7 @@ def _build_history(container):
                 record.get("removed_at", 0)).strftime("%Y-%m-%d %H:%M")
             line = "%s   %.1f GB   removed %s" % (
                 record["title"], record["size_bytes"] / 1e9, when)
-            # Attribution recorded at execute time - docs/IDEAS.md item 4.
+            # Attribution recorded at execute time.
             # Absent on any record written before this field existed.
             if record.get("removed_by"):
                 line += "   by %s" % record["removed_by"]
@@ -546,8 +544,8 @@ def build_active_tab():
 @ui.page("/")
 def index():
     ui.dark_mode().enable()
-    # Visible focus rings everywhere - the accessibility finding in
-    # docs/IDEAS.md item 6 was not limited to the destructive confirm,
+    # Visible focus rings everywhere - the accessibility finding
+    # was not limited to the destructive confirm,
     # and this is the cheap global fix for all of it.
     ui.add_head_html(
         "<style>*:focus-visible{outline:2px solid #4caf50 !important;"

@@ -3,9 +3,8 @@
 Off by default: if config.json has no `gui_users`, nothing here is wired
 in and the GUI behaves exactly as it always has (localhost only, no
 login). Only once at least one account is configured does the login page
-and the middleware below start refusing requests. See docs/IDEAS.md
-"Tailscale access for a friend, prerequisites before giving it out" for
-the full reasoning.
+and the middleware below start refusing requests, so an existing install
+is unaffected.
 
 hash_password()/verify_password() are stdlib-only (hashlib.pbkdf2_hmac +
 hmac.compare_digest) - no new dependency, per the same file. current_user()
@@ -31,8 +30,7 @@ from nicegui import app, ui
 
 # Import gui.config first (not just gui/main.py, which happens to do
 # this already) so this module's own `import broomarr` below works
-# regardless of which module a caller imports first - see the "gui/data.py
-# only imports successfully by luck" finding in docs/IDEAS.md.
+# regardless of which module a caller imports first.
 from gui import config as _gui_config  # noqa: F401  (sys.path side effect)
 import broomarr
 

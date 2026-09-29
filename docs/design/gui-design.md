@@ -31,7 +31,7 @@ The test that keeps this honest, and which the builder must write: **`tests/test
 - **No JavaScript build step**, so the repo gains one `requirements.txt`, not a `node_modules`, a bundler config and a lockfile.
 - Quasar underneath supplies the dark theme, sortable data tables, dialogs, chips and the responsive grid for free, which is most of what this interface is.
 
-**What the choice costs, stated plainly:** the GUI pulls in FastAPI, uvicorn, starlette, Vue and Quasar. That is a very large amount of code sitting next to a tool whose pitch is smallness. The mitigation is the directory boundary above, and the fact that this surface is local-only for now. `docs/IDEAS.md` already argues that a hand-written app is a worse thing to expose to a network than a widely-used community one; that argument gets *stronger*, not weaker, under NiceGUI, because more of the exposed surface is then maintained upstream by people who publish advisories. It is still not a reason to expose it, and this design does not.
+**What the choice costs, stated plainly:** the GUI pulls in FastAPI, uvicorn, starlette, Vue and Quasar. That is a very large amount of code sitting next to a tool whose pitch is smallness. The mitigation is the directory boundary above, and the fact that this surface is local-only for now. The maintainer's planning notes already argue that a hand-written app is a worse thing to expose to a network than a widely-used community one; that argument gets *stronger*, not weaker, under NiceGUI, because more of the exposed surface is then maintained upstream by people who publish advisories. It is still not a reason to expose it, and this design does not.
 
 **Not chosen, and why:** a stdlib `http.server` plus hand-written frontend loses the argument on the delete-route point above. A desktop toolkit (Tkinter, Qt) cannot plausibly reach the *arr visual language and cannot be viewed from a phone on the same LAN later. Flask or FastAPI directly means hand-writing the frontend anyway, which is the `http.server` option with extra steps.
 
@@ -186,7 +186,7 @@ Every column sortable. The `On disk` column shows enumerated episodes with files
 +---------------------------------------------------------------------------+
 ```
 
-"THE SET DIFFERENCE" is named as its own section rather than folded into a verdict line, for the same reason `docs/IDEAS.md` wants the incomplete-series protection surfaced as a named reason in `explain()`: the thing that makes this tool worth trusting is the specific check it runs, and a user who cannot see that check running has no basis for trusting the answer over their own memory. On a blocked show this section lists the unwatched episode identifiers by name, which is the single most persuasive artifact the tool produces.
+"THE SET DIFFERENCE" is named as its own section rather than folded into a verdict line, for the same reason the planning notes want the incomplete-series protection surfaced as a named reason in `explain()`: the thing that makes this tool worth trusting is the specific check it runs, and a user who cannot see that check running has no basis for trusting the answer over their own memory. On a blocked show this section lists the unwatched episode identifiers by name, which is the single most persuasive artifact the tool produces.
 
 **Poster loading goes through the GUI's own server, never directly from the browser to Sonarr or Radarr.** Both services expose cover art at `/api/v3/MediaCover/{id}/poster.jpg`, which requires the API key. Letting the browser fetch that means putting the API key in page source or in a query string in the browser history. The GUI registers its own route that fetches server-side with the key in a header and streams the bytes back, caching to `state/covers/` (gitignored). The `images[].remoteUrl` field is a fallback only, and it reaches out to TheTVDB/TMDB from the browser, which is a small privacy leak and should be off by default.
 
@@ -245,7 +245,7 @@ Behaviour that the layout encodes, specified fully in the backend design:
 
 Append-only record of every executed removal: what, when, size reclaimed, and the evidence snapshot as it stood at flag time and at execute time. Read-only, no controls.
 
-This is not a nicety. `docs/IDEAS.md`'s auto-delete proposal wants "a persisted record of each run so the streak is evidence rather than recollection," and notes that building the run log is worth doing regardless of whether auto-delete ever follows, because a shortlist that changes between runs for no reason is a bug nobody would currently see. This tab is that record, and building it now means the evidence for any future reliability bar starts accumulating from the first removal rather than from the day somebody decides to measure.
+This is not a nicety. The planning notes' auto-delete proposal wants "a persisted record of each run so the streak is evidence rather than recollection," and notes that building the run log is worth doing regardless of whether auto-delete ever follows, because a shortlist that changes between runs for no reason is a bug nobody would currently see. This tab is that record, and building it now means the evidence for any future reliability bar starts accumulating from the first removal rather than from the day somebody decides to measure.
 
 ---
 
@@ -262,7 +262,7 @@ This is not a nicety. `docs/IDEAS.md`'s auto-delete proposal wants "a persisted 
 
 ## Running it
 
-`scripts/run-gui.bat` on Windows, following the existing `scripts/run.bat` thin-wrapper contract: check `config/config.json` exists and print the setup step if not, launch, `cmd /k` so the window survives. Host binds to `localhost` explicitly, not `0.0.0.0`, and this is asserted by a test rather than left to a default. Local-first means local-only until a separate design says otherwise, and `docs/IDEAS.md` already holds the mesh-network argument for the day that changes.
+`scripts/run-gui.bat` on Windows, following the existing `scripts/run.bat` thin-wrapper contract: check `config/config.json` exists and print the setup step if not, launch, `cmd /k` so the window survives. Host binds to `localhost` explicitly, not `0.0.0.0`, and this is asserted by a test rather than left to a default. Local-first means local-only until a separate design says otherwise, and the planning notes already hold the mesh-network argument for the day that changes.
 
 Hot-reload during development follows `AudioManager/gui/hot_reload.py`'s contract if it is wanted, but it is not part of this build.
 
@@ -270,4 +270,4 @@ Hot-reload during development follows `AudioManager/gui/hot_reload.py`'s contrac
 
 ## Out of scope for this design
 
-Remote or hosted access, authentication, multi-user, and the mesh-network deployment. All held in `docs/IDEAS.md`, all deliberately excluded here. Also excluded: overriding a block, editing config from the GUI, and any bulk "select all safe items" control, which would make a fifty-item mistake exactly as cheap as a one-item one.
+Remote or hosted access, authentication, multi-user, and the mesh-network deployment. All held in the planning notes, all deliberately excluded here. Also excluded: overriding a block, editing config from the GUI, and any bulk "select all safe items" control, which would make a fifty-item mistake exactly as cheap as a one-item one.

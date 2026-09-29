@@ -22,8 +22,7 @@ COVERS_CACHE_DIR = os.path.join(GUI_ROOT, ".cache", "covers")
 # no config changes keeps working unchanged. 0.0.0.0 must never be one of
 # these values, in config or here: that would publish the app to the
 # whole home LAN, a strictly larger audience than the tailnet reverse
-# proxy this is meant for - see docs/IDEAS.md "Tailscale access for a
-# friend, prerequisites before giving it out".
+# proxy this is meant for.
 DEFAULT_GUI_HOST = "127.0.0.1"
 DEFAULT_GUI_PORT = 8472
 

@@ -32,7 +32,7 @@ This is first because everything after it attaches a delete button to `verdict()
 - In `verdict()`'s deep branch, add an explicit `if on_disk_eps is None:` block, and separately `if not on_disk_eps:` appending "no episodes with files found on disk, nothing to verify against." `verdict()`'s existing `except Exception` already catches `UnreadableFacts`; leave that handler as it is.
 - Update `explain()` and `dry_run_report.evaluate()` for the new `None` case. `evaluate()`'s `except Exception: pass` at line 91 must also handle `on_disk_eps is None` explicitly rather than silently keeping its initialised empty set.
 
-Update `CLAUDE.md`'s Invariants with one sentence recording that an empty or unreadable episode list blocks, and add a `docs/HISTORY.md` entry. Per `feedback_doc_follows_fix`, the doc update is part of this commit, not a follow-up.
+Update `CLAUDE.md`'s Invariants with one sentence recording that an empty or unreadable episode list blocks, and record the change in the project history. Per `feedback_doc_follows_fix`, the doc update is part of this commit, not a follow-up.
 
 ---
 
@@ -110,7 +110,7 @@ Non-negotiables from the design: the two-group sidebar with REVIEW and RECLAIM v
 
 Apply the drafted replacement text from `reclaim-backend-design.md` section 5 to `CLAUDE.md`, `README.md` and `docs/References/DevContext.md` **verbatim unless the code you actually built diverges from the design**, in which case correct the text to match the code and say so in the commit message. If you find yourself softening the "what is genuinely worse than before" paragraph, stop: that paragraph is the point of the rewrite.
 
-Then add a `docs/HISTORY.md` entry in the existing style (prose, dated, leading with what changed and why, naming the specific thing that was wrong before) and move the now-settled `docs/IDEAS.md` entries across per that file's own convention.
+Then add a project-history entry in the existing style (prose, dated, leading with what changed and why, naming the specific thing that was wrong before) and move the now-settled backlog entries into the history per the maintainer's convention.
 
 Before editing `CLAUDE.md`, check its size budget; it is close to the point where the workspace's BLOAT limits bite. The replacement text is longer than what it replaces, so trim elsewhere in the same edit rather than editing twice.
 
