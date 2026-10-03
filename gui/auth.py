@@ -231,7 +231,8 @@ def login_page():
         ui.navigate.to("/")
         return
 
-    from gui import chrome
+    from gui import chrome, tokens
+    ui.add_head_html(tokens.style_block())
     chrome.render_footer()
     with ui.column().style(
             "max-width:320px;margin:80px auto;gap:8px;"):
@@ -239,7 +240,7 @@ def login_page():
         name_input = ui.input("Username").props("autofocus")
         password_input = ui.input(
             "Password", password=True, password_toggle_button=True)
-        message = ui.label("").style("color:#e53935;min-height:20px;")
+        message = ui.label("").style("color:var(--red);min-height:20px;")
 
         async def do_login():
             role = check_credentials(

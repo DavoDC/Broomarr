@@ -57,7 +57,7 @@ def removed_ids(kind, scanned_at, queue_items, history):
 
 
 ACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
-                    "background:#262626;border-left:3px solid #4caf50;")
+                    "background:var(--bg-active);border-left:3px solid var(--safe);")
 INACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
                       "border-left:3px solid transparent;")
 

@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, hot_reload, status, view
+from gui import auth, chrome, config, data, hot_reload, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -59,19 +59,19 @@ TAB_LABELS = {
 
 # Colour discipline (docs/design/gui-design.md "Visual system"): red
 # appears in exactly one place, the execute control in the Hold Queue.
-SAFE_COLOR = "#4caf50"
-AMBER_COLOR = "#ffb300"
-SLATE_COLOR = "#78909c"
-RED_COLOR = "#e53935"
+SAFE_COLOR = "var(--safe)"
+AMBER_COLOR = "var(--amber)"
+SLATE_COLOR = "var(--slate)"
+RED_COLOR = "var(--red)"
 
 
 def _card_style(extra=""):
-    return ("background:#1e1e1e;border:1px solid #333;border-radius:8px;"
+    return ("background:var(--bg-card);border:1px solid var(--border-card);border-radius:8px;"
            "padding:12px 16px;" + extra)
 
 
 def _badge(text, color):
-    return ('<span style="background:%s;color:#111;padding:1px 8px;'
+    return ('<span style="background:%s;color:var(--on-accent);padding:1px 8px;'
            'border-radius:10px;font-size:11px;font-weight:600;">%s</span>'
            % (color, text))
 
@@ -88,7 +88,7 @@ def render_watcher_banner(container):
     with container:
         with ui.column().classes("w-full").props(
                 "data-testid=watcher-banner role=alert").style(
-                "background:#3a2c00;border:2px solid %s;border-radius:8px;"
+                "background:var(--bg-warn);border:2px solid %s;border-radius:8px;"
                 "padding:12px 16px;" % AMBER_COLOR):
             ui.label("WATCHER MATCHES NOBODY").classes(
                 "text-lg font-bold").style("color:%s;" % AMBER_COLOR)
@@ -105,11 +105,11 @@ def render_service_error(container):
     with container:
         with ui.column().classes("w-full").props(
                 "data-testid=service-error role=alert").style(
-                "background:#3a1a1a;border:2px solid %s;border-radius:8px;"
+                "background:var(--bg-error);border:2px solid %s;border-radius:8px;"
                 "padding:12px 16px;gap:4px;" % RED_COLOR):
             ui.label(err.title).classes("text-lg font-bold").style(
                 "color:%s;" % RED_COLOR)
-            ui.label(err.detail).style("color:#ccc;")
+            ui.label(err.detail).style("color:var(--text-soft);")
             for number, step in enumerate(err.steps, 1):
                 ui.label("%d. %s" % (number, step))
 
@@ -122,7 +122,7 @@ def render_config_error(err, container=None):
                 _card_style("max-width:640px;margin:60px auto;gap:8px;")):
             ui.label(err.title).classes("text-xl font-bold").style(
                 "color:%s;" % AMBER_COLOR)
-            ui.label(err.detail).style("color:#ccc;")
+            ui.label(err.detail).style("color:var(--text-soft);")
             for number, step in enumerate(err.steps, 1):
                 ui.label("%d. %s" % (number, step))
 
@@ -192,7 +192,7 @@ def _build_dashboard(container):
             ):
                 with ui.column().style(_card_style("min-width:140px;")):
                     ui.label(str(value)).classes("text-2xl font-bold")
-                    ui.label(caption).style("color:#999;font-size:12px;")
+                    ui.label(caption).style("color:var(--text-secondary);font-size:12px;")
 
         if movies is not None:
             with ui.row().classes("w-full flex-wrap"):
@@ -205,10 +205,10 @@ def _build_dashboard(container):
                 ):
                     with ui.column().style(_card_style("min-width:140px;")):
                         ui.label(str(value)).classes("text-2xl font-bold")
-                        ui.label(caption).style("color:#999;font-size:12px;")
+                        ui.label(caption).style("color:var(--text-secondary);font-size:12px;")
 
         ui.label("SERVICE HEALTH").classes("text-sm font-bold").style(
-            "margin-top:16px;color:#999;")
+            "margin-top:16px;color:var(--text-secondary);")
 
         health_button = ui.button("Run health check").props(
             "outline data-testid=health-button")
@@ -243,7 +243,7 @@ def _build_dashboard(container):
         health_button.on_click(do_check)
 
         ui.label("IN HOLD").classes("text-sm font-bold").style(
-            "margin-top:16px;color:#999;")
+            "margin-top:16px;color:var(--text-secondary);")
         pending = [r for r in STORE.queue().items.values()
                   if r["state"] == "PENDING"]
         if pending:
@@ -288,10 +288,10 @@ def _evidence_drawer(kind, item, quiet_days):
             for label, value in view.evidence_facts(kind, item, quiet_days):
                 with ui.row().classes("w-full no-wrap").style("gap:8px;"):
                     ui.label(label).style(
-                        "color:#999;font-size:12px;min-width:130px;")
+                        "color:var(--text-secondary);font-size:12px;min-width:130px;")
                     ui.label(value).style("font-size:13px;")
             ui.label("VERDICT").classes("text-sm font-bold").style(
-                "margin-top:8px;color:#999;")
+                "margin-top:8px;color:var(--text-secondary);")
             if item["safe"]:
                 ui.label("All conditions hold.")
             for reason in item["reasons"]:
@@ -388,7 +388,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                                 title += " (%s)" % item["year"]
                             ui.label(title).classes("font-bold")
                             ui.label("%.1f GB" % item["size_gb"]).style(
-                                "color:#999;font-size:12px;")
+                                "color:var(--text-secondary);font-size:12px;")
                         drawer = _evidence_drawer(kind, item, quiet_days)
                         ui.button("Evidence", on_click=drawer.open).props(
                             "outline dense data-testid=evidence-%s-%s"
@@ -397,7 +397,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                             ui.label("Removed - re-scan to refresh").props(
                                 "data-testid=removed-%s-%s"
                                 % (kind, item["id"])).style(
-                                "color:#999;font-size:12px;")
+                                "color:var(--text-secondary);font-size:12px;")
                         elif item["safe"]:
                             if item["id"] in flagged_ids:
                                 ui.button("Already flagged").props(
@@ -449,7 +449,7 @@ def _build_blocked(container):
         ui.label("Blocked").classes("text-xl font-bold")
         ui.label("Everything a count-based rule would get wrong. Read-only "
                 "- there is no override control here, deliberately.").style(
-            "color:#999;")
+            "color:var(--text-secondary);")
         scan = STORE.load_cached_scan() or {}
         tv_blocked = (scan.get("tv") or {}).get("blocked", [])
         movie_blocked = ((scan.get("movies") or {}).get("blocked", [])
@@ -474,7 +474,7 @@ def _build_hold(container):
             "border-left:3px solid %s;padding-left:8px;" % AMBER_COLOR)
         ui.label("These are flagged, not deleted. Nothing here is removed "
                 "by a timer. When the hold elapses you confirm a second "
-                "time, or cancel.").style("color:#999;")
+                "time, or cancel.").style("color:var(--text-secondary);")
 
         # Read-only rendering for a viewer role: the same two lists, the
         # same evidence, no Cancel and no remove/confirm controls at all
@@ -483,7 +483,7 @@ def _build_hold(container):
         can_mutate = auth.is_admin()
         if not can_mutate:
             ui.label("View-only - this account cannot cancel or remove "
-                    "anything.").style("color:#999;font-style:italic;")
+                    "anything.").style("color:var(--text-secondary);font-style:italic;")
 
         queue = STORE.queue()
         cfg = STORE.ensure_libraries()
@@ -497,7 +497,7 @@ def _build_hold(container):
                 (item_id, record))
 
         ui.label("ON HOLD").classes("text-sm font-bold").style(
-            "margin-top:12px;color:#999;")
+            "margin-top:12px;color:var(--text-secondary);")
         if not pending:
             ui.label("Nothing on hold.")
         for item_id, record in pending:
@@ -528,7 +528,7 @@ def _build_hold(container):
                         % item_id)
 
         ui.label("READY TO REMOVE").classes("text-sm font-bold").style(
-            "margin-top:16px;color:#999;")
+            "margin-top:16px;color:var(--text-secondary);")
         if not due:
             ui.label("Nothing is ready to remove.")
         for item_id, record in due:
@@ -538,7 +538,7 @@ def _build_hold(container):
                 with ui.column().style("flex:1;"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
-                    ui.label("hold elapsed").style("color:#999;font-size:12px;")
+                    ui.label("hold elapsed").style("color:var(--text-secondary);font-size:12px;")
 
                 if can_mutate:
                     def do_cancel(i=item_id):
@@ -579,7 +579,7 @@ def _build_hold(container):
                     # disabled with no explanation.
                     ui.label("Type REMOVE (exact, case-sensitive) to "
                             "enable removal:").style(
-                        "font-size:12px;color:#ccc;")
+                        "font-size:12px;color:var(--text-soft);")
                     confirm_input = ui.input().props(
                         'aria-label="Type REMOVE to enable removal" '
                         'autofocus data-testid=confirm-input')
@@ -684,7 +684,7 @@ def _build_history(container):
     with container:
         ui.label("History").classes("text-xl font-bold")
         ui.label("Append-only record of every executed removal. "
-                "Read-only.").style("color:#999;")
+                "Read-only.").style("color:var(--text-secondary);")
         history = STORE.history()
         if not history:
             ui.label("Nothing has been removed yet.")
@@ -770,6 +770,7 @@ app.add_api_route("/status.json", status_json, methods=["GET"])
 @ui.page("/")
 def index(tab: str = "dashboard"):
     ui.dark_mode().enable()
+    ui.add_head_html(tokens.style_block())
     client = ui.context.client
     client_id = client.id
     client.on_delete(lambda: forget_client(client_id))
@@ -779,7 +780,7 @@ def index(tab: str = "dashboard"):
     # was not limited to the destructive confirm,
     # and this is the cheap global fix for all of it.
     ui.add_head_html(
-        "<style>*:focus-visible{outline:2px solid #4caf50 !important;"
+        "<style>*:focus-visible{outline:2px solid var(--safe) !important;"
         "outline-offset:2px;}"
         ".bm-content{min-width:0;}"
         "@media (max-width:768px){"
@@ -808,19 +809,19 @@ def index(tab: str = "dashboard"):
     with ui.row().classes("w-full no-wrap bm-shell").style(
             "gap:0;align-items:stretch;"):
         with ui.column().classes("bm-side").style(
-                "width:220px;background:#161616;padding:16px 0;"
+                "width:220px;background:var(--bg-sidebar);padding:16px 0;"
                 "min-height:100vh;gap:4px;"):
             ui.label("BROOMARR").classes("text-lg font-bold").style(
                 "padding:0 16px;")
             if DEMO:
                 ui.label("DEMO DATA").props("data-testid=demo-badge").style(
-                    "margin:0 16px;background:%s;color:#111;padding:1px 8px;"
+                    "margin:0 16px;background:%s;color:var(--on-accent);padding:1px 8px;"
                     "border-radius:10px;font-size:11px;font-weight:700;"
                     "width:fit-content;" % AMBER_COLOR)
             age_days = STORE.scan_age_days()
             ui.label(data.format_age(age_days)).props(
                 "data-testid=scan-banner").style(
-                "padding:0 16px;color:#999;font-size:12px;")
+                "padding:0 16px;color:var(--text-secondary);font-size:12px;")
 
             if auth.is_enabled():
                 user = auth.current_user()
@@ -828,7 +829,7 @@ def index(tab: str = "dashboard"):
                     with ui.row().classes("items-center justify-between"
                                           ).style("padding:4px 16px;"):
                         ui.label("%s (%s)" % (user["name"], user["role"])
-                                ).style("color:#999;font-size:11px;")
+                                ).style("color:var(--text-secondary);font-size:11px;")
 
                         def do_logout():
                             auth.log_out()
@@ -858,7 +859,7 @@ def index(tab: str = "dashboard"):
                 border = ("border-top:2px solid %s;" % AMBER_COLOR
                           if group_label == "RECLAIM" else "")
                 ui.label(group_label).classes("bm-group").style(
-                    "padding:12px 16px 4px;color:#777;font-size:11px;"
+                    "padding:12px 16px 4px;color:var(--text-group);font-size:11px;"
                     "font-weight:600;letter-spacing:.08em;" + border)
                 for key in keys:
                     nav_buttons[key] = ui.button(
@@ -870,7 +871,7 @@ def index(tab: str = "dashboard"):
             status_box = ui.column().props(
                 "data-testid=sidebar-status").classes("bm-side-status").style(
                 "padding:12px 16px;margin-top:auto;gap:2px;"
-                "border-top:1px solid #333;")
+                "border-top:1px solid var(--border-card);")
 
             def refresh_nav():
                 nav_buttons["hold"].set_text(view.hold_label(
@@ -883,7 +884,7 @@ def index(tab: str = "dashboard"):
                             cfg, data.format_age(STORE.scan_age_days()),
                             default_hold=reclaim.DEFAULT_HOLD_DAYS):
                         ui.label("%s: %s" % (label, value)).style(
-                            "color:#999;font-size:11px;")
+                            "color:var(--text-secondary);font-size:11px;")
 
             tab_state_for(client_id)["refresh_nav"] = refresh_nav
             refresh_nav()

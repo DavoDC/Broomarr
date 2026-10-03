@@ -1,0 +1,65 @@
+"""The one place the GUI palette is defined (GUI-15). Every colour the GUI
+paints is a CSS custom property declared here and injected once per page by
+style_block(); call sites reference it as var(name), never as a hex string.
+Pure data and a contrast helper: no NiceGUI import, no safety logic.
+"""
+
+PALETTE = {
+    # Surfaces
+    "bg-sidebar": "#161616",
+    "bg-card": "#1e1e1e",
+    "bg-active": "#262626",
+    "bg-warn": "#3a2c00",
+    "bg-error": "#3a1a1a",
+    "border-card": "#333",
+    # Text
+    "text-soft": "#ccc",
+    "text-secondary": "#999",
+    "text-tertiary": "#888",
+    "text-group": "#a8a8a8",
+    "on-accent": "#111",
+    # Status colours (docs/design/gui-design.md "Visual system": red
+    # appears in exactly one place, the execute control in the Hold Queue)
+    "safe": "#4caf50",
+    "amber": "#ffb300",
+    "slate": "#78909c",
+    "red": "#e53935",
+}
+
+
+def var(name):
+    """The CSS reference for a palette entry, e.g. var(--safe)."""
+    if name not in PALETTE:
+        raise KeyError("unknown palette token %r" % name)
+    return "var(--%s)" % name
+
+
+def css_root():
+    return ":root{%s}" % "".join(
+        "--%s:%s;" % (name, value) for name, value in PALETTE.items())
+
+
+def style_block():
+    """<style> declaring every token; add it to a page's head first."""
+    return "<style>%s</style>" % css_root()
+
+
+def _channel(value):
+    value /= 255.0
+    return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def _luminance(hex_colour):
+    digits = hex_colour.lstrip("#")
+    if len(digits) == 3:
+        digits = "".join(ch * 2 for ch in digits)
+    r, g, b = (int(digits[i:i + 2], 16) for i in (0, 2, 4))
+    return (0.2126 * _channel(r) + 0.7152 * _channel(g)
+            + 0.0722 * _channel(b))
+
+
+def contrast_ratio(fg_name, bg_name):
+    """WCAG contrast ratio between two palette tokens."""
+    a, b = _luminance(PALETTE[fg_name]), _luminance(PALETTE[bg_name])
+    hi, lo = max(a, b), min(a, b)
+    return (hi + 0.05) / (lo + 0.05)
