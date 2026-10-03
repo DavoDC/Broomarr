@@ -234,27 +234,39 @@ def login_page():
     from gui import chrome, tokens
     ui.add_head_html(tokens.style_block())
     chrome.render_footer()
-    with ui.column().style(
-            "max-width:320px;margin:80px auto;gap:8px;"):
-        ui.label("Broomarr").classes("text-xl font-bold")
-        name_input = ui.input("Username").props("autofocus")
-        password_input = ui.input(
-            "Password", password=True, password_toggle_button=True)
-        message = ui.label("").style("color:var(--red);min-height:20px;")
+    with ui.column().props("data-testid=login-card").style(
+            "max-width:340px;margin:80px auto;gap:8px;"
+            "background:var(--bg-card);border:1px solid var(--border-card);"
+            "border-radius:8px;padding:24px;"):
+        with ui.row().classes("items-center").style("gap:8px;"):
+            ui.icon("cleaning_services", size="28px").props(
+                "data-testid=login-icon").style("color:var(--safe);")
+            ui.label("Broomarr").classes("text-xl font-bold")
+        ui.label("Log in to continue").style(
+            "color:var(--text-secondary);font-size:13px;")
+        # A real <form> so Enter submits from either field and password
+        # managers recognise the pair; submit.prevent stops a page reload.
+        with ui.element("form").classes("w-full").style(
+                "display:flex;flex-direction:column;gap:8px;") as form:
+            name_input = ui.input("Username").props(
+                "autofocus name=username autocomplete=username")
+            password_input = ui.input(
+                "Password", password=True, password_toggle_button=True
+            ).props("name=password autocomplete=current-password")
+            message = ui.label("").style(
+                "color:var(--red);min-height:20px;")
 
-        async def do_login():
-            role = check_credentials(
-                name_input.value or "", password_input.value or "")
-            if role is None:
-                # Non-blocking - a blocking time.sleep() here would freeze
-                # the event loop for every connected client, the same
-                # mistake flagged elsewhere in the GUI's long-running
-                # handlers.
-                await asyncio.sleep(FAILED_LOGIN_DELAY_SECONDS)
-                message.text = "Incorrect username or password."
-                return
-            log_in(name_input.value, role)
-            ui.navigate.to("/")
+            async def do_login():
+                role = check_credentials(
+                    name_input.value or "", password_input.value or "")
+                if role is None:
+                    # Non-blocking - a blocking time.sleep() here would
+                    # freeze the event loop for every connected client.
+                    await asyncio.sleep(FAILED_LOGIN_DELAY_SECONDS)
+                    message.text = "Incorrect username or password."
+                    return
+                log_in(name_input.value, role)
+                ui.navigate.to("/")
 
-        password_input.on("keydown.enter", do_login)
-        ui.button("Log in", on_click=do_login)
+            form.on("submit.prevent", do_login)
+            ui.button("Log in").props("type=submit")
