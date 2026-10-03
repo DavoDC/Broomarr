@@ -235,3 +235,17 @@ def hold_section_style(section):
 def header_text(group, tab_label):
     """Header-bar breadcrumb: which group, and so which kind of page."""
     return "%s / %s" % (group, tab_label)
+
+
+# GUI-32: one Material icon per tab and per sidebar group, so the nav is
+# not text-only. Pure data; main.py passes these to NiceGUI.
+TAB_ICONS = {
+    "dashboard": "dashboard",
+    "tv": "tv",
+    "movies": "movie",
+    "blocked": "block",
+    "hold": "pause_circle",
+    "history": "history",
+}
+
+GROUP_ICONS = {"REVIEW": "visibility", "RECLAIM": "delete_sweep"}

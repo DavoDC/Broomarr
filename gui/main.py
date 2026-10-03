@@ -887,13 +887,15 @@ def index(tab: str = "dashboard"):
 
             nav_buttons = {}
             for group_label, keys in NAV_GROUPS:
-                ui.label(group_label).classes("bm-group").style(
-                    view.group_label_style(group_label))
+                with ui.row().classes("bm-group items-center").style(
+                        view.group_label_style(group_label)):
+                    ui.icon(view.GROUP_ICONS[group_label], size="14px")
+                    ui.label(group_label)
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
-                    ).props("flat align=left data-testid=tab-%s"
-                            % key).style(
+                    ).props("flat align=left icon=%s data-testid=tab-%s"
+                            % (view.TAB_ICONS[key], key)).style(
                         view.nav_button_style(False))
 
             status_box = ui.column().props(
