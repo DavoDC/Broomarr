@@ -51,13 +51,13 @@ NAV_GROUPS = [
 ]
 
 TAB_LABELS = {
-    "dashboard": "Dashboard",
-    "tv": "TV Shows",
-    "movies": "Movies",
-    "blocked": "Blocked",
-    "hold": "Hold Queue",
-    "history": "History",
-    "howto": "How it works",
+    "dashboard": "dashboard",
+    "tv": "tv shows",
+    "movies": "movies",
+    "blocked": "blocked",
+    "hold": "hold queue",
+    "history": "history",
+    "howto": "how it works",
 }
 
 # Colour discipline (docs/design/gui-design.md "Visual system"): red
@@ -69,8 +69,8 @@ RED_COLOR = "var(--red)"
 
 
 def _card_style(extra=""):
-    return ("background:var(--bg-card);border:1px solid var(--border-card);border-radius:8px;"
-           "padding:12px 16px;" + extra)
+    return ("background:var(--bg-card);border:1px solid var(--border-card);border-radius:3px;"
+           "padding:6px 12px;" + extra)
 
 
 def _badge(text, color):
@@ -123,7 +123,7 @@ def render_config_error(err, container=None):
     def body():
         with ui.column().props("data-testid=config-error").style(
                 _card_style("max-width:640px;margin:60px auto;gap:8px;")):
-            ui.label(err.title).classes("text-xl font-bold").style(
+            ui.label(err.title).classes("text-lg font-bold").style(
                 "color:%s;" % AMBER_COLOR)
             ui.label(err.detail).style("color:var(--text-soft);")
             for number, step in enumerate(err.steps, 1):
@@ -142,7 +142,7 @@ def _build_dashboard(container):
         age_days = STORE.scan_age_days()
 
         with ui.row().classes("w-full items-center justify-between"):
-            ui.label("Dashboard").classes("text-xl font-bold")
+            ui.label(TAB_LABELS["dashboard"]).classes("text-lg font-bold")
             age_label = ui.label(data.format_age(age_days)).props(
                 "data-testid=scan-age")
             if age_days is not None and age_days > 3:
@@ -448,7 +448,7 @@ def _build_movies(container):
     movies = (scan or {}).get("movies")
     with container:
         if movies is None:
-            ui.label("Movies").classes("text-xl font-bold")
+            ui.label(TAB_LABELS["movies"]).classes("text-lg font-bold")
             if STORE.ensure_libraries() and STORE.movie_lib is None:
                 ui.label("Radarr is not configured in config.json - "
                         "movies are optional. Set radarr_url and "
@@ -461,7 +461,7 @@ def _build_movies(container):
 
 def _build_blocked(container):
     with container:
-        ui.label("Blocked").classes("text-xl font-bold")
+        ui.label(TAB_LABELS["blocked"]).classes("text-lg font-bold")
         ui.label("Everything a count-based rule would get wrong. Read-only "
                 "- there is no override control here, deliberately.").style(
             "color:var(--text-secondary);")
@@ -485,7 +485,7 @@ def _build_blocked(container):
 
 def _build_hold(container):
     with container:
-        ui.label("Hold Queue").classes("text-xl font-bold").style(
+        ui.label(TAB_LABELS["hold"]).classes("text-lg font-bold").style(
             "border-left:3px solid %s;padding-left:8px;" % AMBER_COLOR)
         ui.label("These are flagged, not deleted. Nothing here is removed "
                 "by a timer. When the hold elapses you confirm a second "
@@ -706,7 +706,7 @@ def _build_hold(container):
 
 def _build_history(container):
     with container:
-        ui.label("History").classes("text-xl font-bold")
+        ui.label(TAB_LABELS["history"]).classes("text-lg font-bold")
         ui.label("Append-only record of every executed removal. "
                 "Read-only.").style("color:var(--text-secondary);")
         history = STORE.history()
@@ -731,7 +731,7 @@ def _build_history(container):
 
 def _build_howto(container):
     with container:
-        ui.label("How it works").classes("text-xl font-bold")
+        ui.label(TAB_LABELS["howto"]).classes("text-lg font-bold")
         ui.label("A short guide to flagging, holding and removing."
                  ).style("color:var(--text-secondary);")
         for heading, paragraphs in view.HOWTO_SECTIONS:
@@ -888,7 +888,10 @@ def index(tab: str = "dashboard"):
     # was not limited to the destructive confirm,
     # and this is the cheap global fix for all of it.
     ui.add_head_html(
-        "<style>*:focus-visible{outline:2px solid var(--safe) !important;"
+        "<style>*:focus-visible{outline:2px solid var(--accent) !important;"
+        "body,.q-btn,.q-field{font-family:Roboto,'Open Sans',system-ui,"
+        "'Segoe UI',sans-serif;font-size:13px;}"
+        "body.body--dark,.q-page,.q-layout{background:var(--bg-page) !important;}"
         "outline-offset:2px;}"
         ".bm-content{min-width:0;}"
         "@media (max-width:768px){"
@@ -923,7 +926,7 @@ def index(tab: str = "dashboard"):
         with ui.column().classes("bm-side").style(
                 "width:220px;background:var(--bg-sidebar);padding:16px 0;"
                 "min-height:100vh;gap:4px;"):
-            ui.label("BROOMARR").classes("text-lg font-bold").style(
+            ui.label("Broomarr").classes("text-lg font-bold").style(
                 "padding:0 16px;")
             if DEMO:
                 ui.label("DEMO DATA").props("data-testid=demo-badge").style(
@@ -980,7 +983,7 @@ def index(tab: str = "dashboard"):
                 with ui.row().classes("bm-group items-center").style(
                         view.group_label_style(group_label)):
                     ui.icon(view.GROUP_ICONS[group_label], size="14px")
-                    ui.label(group_label)
+                    ui.label(group_label.lower())
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)

@@ -6,24 +6,26 @@ Pure data and a contrast helper: no NiceGUI import, no safety logic.
 
 PALETTE = {
     # Surfaces
-    "bg-sidebar": "#161616",
-    "bg-card": "#1e1e1e",
-    "bg-active": "#262626",
+    "bg-page": "#202020",
+    "bg-sidebar": "#2a2a2a",
+    "bg-card": "#262626",
+    "bg-active": "#202020",
     "bg-warn": "#3a2c00",
     "bg-error": "#3a1a1a",
-    "border-card": "#333",
+    "border-card": "#3a3a3a",
+    "accent": "#35c5f4",
     # Text
     "text-soft": "#ccc",
     "text-secondary": "#999",
     "text-tertiary": "#888",
     "text-group": "#a8a8a8",
     "on-accent": "#111",
-    # Status colours (docs/design/gui-design.md "Visual system": red
+    # Status colours (Sonarr's success, warning and danger; docs/design/gui-design.md "Visual system": red
     # appears in exactly one place, the execute control in the Hold Queue)
-    "safe": "#4caf50",
-    "amber": "#ffb300",
+    "safe": "#27c24c",
+    "amber": "#ff902b",
     "slate": "#78909c",
-    "red": "#e53935",
+    "red": "#f05050",
 }
 
 

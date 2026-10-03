@@ -81,7 +81,7 @@ def test_binds_loopback_only(server):
 def test_root_renders_with_markers(server):
     code, body = _get(server, "/")
     assert code == 200
-    for marker in ("BROOMARR", "DEMO DATA", "demo-badge", "tab-hold",
+    for marker in ("Broomarr", "DEMO DATA", "demo-badge", "tab-hold",
                    "tab-dashboard", "window.__debug"):
         assert marker in body, marker
 

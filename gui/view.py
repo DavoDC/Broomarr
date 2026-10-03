@@ -57,9 +57,12 @@ def removed_ids(kind, scanned_at, queue_items, history):
 
 
 ACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
-                    "background:var(--bg-active);border-left:3px solid var(--safe);")
+                    "background:var(--bg-active);color:var(--accent);"
+                    "border-left:3px solid var(--accent);text-transform:none;"
+                    "font-size:13px;")
 INACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
-                      "border-left:3px solid transparent;")
+                      "border-left:3px solid transparent;"
+                      "text-transform:none;font-size:13px;")
 
 
 def nav_button_style(active):
@@ -210,7 +213,7 @@ def group_label_style(group):
     code can mutate a service, is amber and ruled off from the read-only
     REVIEW group above it; REVIEW stays neutral."""
     base = ("padding:12px 16px 4px;font-size:11px;font-weight:600;"
-            "letter-spacing:.08em;")
+            "text-transform:lowercase;")
     if group == "RECLAIM":
         return (base + "color:var(--amber);border-top:2px solid var(--amber);"
                 "margin-top:8px;")
@@ -234,7 +237,7 @@ def hold_section_style(section):
 
 def header_text(group, tab_label):
     """Header-bar breadcrumb: which group, and so which kind of page."""
-    return "%s / %s" % (group, tab_label)
+    return "%s / %s" % (group.lower(), tab_label)
 
 
 # GUI-32: one Material icon per tab and per sidebar group, so the nav is

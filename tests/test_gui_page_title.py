@@ -19,8 +19,8 @@ def test_each_tab_gets_its_own_served_title(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
         _, hold = get(port, "/?tab=hold")
         _, history = get(port, "/?tab=history")
-    assert "<title>Broomarr - Hold Queue (2)</title>" in hold
-    assert "<title>Broomarr - History (2)</title>" in history
+    assert "<title>Broomarr - hold queue (2)</title>" in hold
+    assert "<title>Broomarr - history (2)</title>" in history
 
 
 def test_switch_updates_the_title_on_every_tab_change():

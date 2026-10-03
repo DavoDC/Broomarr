@@ -154,6 +154,8 @@ Every GUI page (login included) carries a small footer such as `Broomarr 1a2b3c4
 
 `GET /status.json` returns read-only JSON: `tabs`, `counts` per tab, `last_scan` (epoch seconds or null), `demo`, `build_sha` and `build_id`. When `gui_users` is configured it needs a login like every other route. The same snapshot is on the page as `window.__debug` (plus `active_tab`). Each tab has a deep link, `/?tab=hold` (`dashboard`, `tv`, `movies`, `blocked`, `hold`, `history`, `howto`), and the interactive parts carry `data-testid` attributes such as `tab-hold`, `row-tv-<id>`, `flag-tv-<id>`, `cancel-<id>`, `confirm-input` and `demo-badge`.
 
+The GUI follows Sonarr's look so it sits naturally beside it: lowercase nav labels, a dark left sidebar with a blue active marker, dense rows, Sonarr's success, warning and danger colours and its font stack. Broomarr's own content (verdicts, criteria, hold queue) is unchanged.
+
 `GET /state.json` and `GET /state/<tab>.json` return what each tab shows as data: its rows (id, title, verdict, reasons, size) and counts, so a tool can read the GUI without scraping it. Every page has a small **feedback** control; a note is appended with its tab and a state snapshot to `data/feedback/feedback.jsonl` (gitignored) and is readable at `GET /feedback.json`. `python -m gui.ui_check --port 8473` checks that every tab paints exactly the rows its state endpoint lists. All of these follow the login rule above when `gui_users` is configured.
 
 ### Giving someone else access

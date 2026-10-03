@@ -16,7 +16,7 @@ def _text():
 def test_howto_is_reachable_from_the_nav():
     keys = [k for _, ks in main.NAV_GROUPS for k in ks]
     assert "howto" in keys
-    assert main.TAB_LABELS["howto"] == "How it works"
+    assert main.TAB_LABELS["howto"] == "how it works"
     assert view.TAB_ICONS["howto"]
     assert "howto" in main.BUILDERS
 
@@ -43,5 +43,5 @@ def test_howto_page_is_served_with_its_sections(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
         status, body = get(port, "/?tab=howto")
     assert status == 200
-    assert "How it works" in body
+    assert "how it works" in body
     assert "tab-howto" in body
