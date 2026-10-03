@@ -158,7 +158,7 @@ def _build_dashboard(container):
                 rescan_button.props("loading")
                 try:
                     await nicegui_run.io_bound(STORE.run_scan)
-                    ui.notify("Scan complete.")
+                    ui.notify("Scan complete.", type="positive")
                 except data.ConfigError as exc:  # includes ServiceError
                     ui.notify("%s. %s" % (exc.title, exc.steps[0]),
                               type="negative", timeout=0,
@@ -339,7 +339,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             # button and with it the slot context.
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
             ui.notify("Flagged %r for the hold queue (item %s)."
-                      % (item_["title"], item_id))
+                      % (item_["title"], item_id), type="positive")
             render_rows()
             if refresh is not None:
                 refresh()
@@ -520,7 +520,7 @@ def _build_hold(container):
                             ui.notify(str(exc), type="negative")
                             return
                         queue.cancel(i)
-                        ui.notify("Cancelled.")
+                        ui.notify("Cancelled.", type="positive")
                         build_active_tab()
 
                     ui.button("Cancel", on_click=do_cancel).props(
@@ -548,7 +548,7 @@ def _build_hold(container):
                             ui.notify(str(exc), type="negative")
                             return
                         queue.cancel(i)
-                        ui.notify("Cancelled.")
+                        ui.notify("Cancelled.", type="positive")
                         build_active_tab()
 
                     ui.button("Cancel", on_click=do_cancel).props(
@@ -591,6 +591,8 @@ def _build_hold(container):
                     remove_button.props(view.remove_button_props(False))
                     remove_button.set_enabled(False)
 
+                    # Deliberately a label, not a toast (GUI-28): a toast
+                    # per keystroke would be a toast storm.
                     def check_confirm(e):
                         typed = (confirm_input.value or "").strip()
                         matched = view.confirm_matches(typed)
@@ -660,7 +662,8 @@ def _build_hold(container):
                                     result["removed"],
                                     auth.username_for_record())
                                 ui.notify("Removed %d item(s)."
-                                         % len(result["removed"]))
+                                         % len(result["removed"]),
+                                         type="positive")
                             except reclaim.ReclaimError as exc:
                                 ui.notify("Run aborted: %s" % exc,
                                          type="negative")
@@ -833,6 +836,7 @@ def index(tab: str = "dashboard"):
 
                         def do_logout():
                             auth.log_out()
+                            ui.notify("Logged out.", type="positive")
                             ui.navigate.to("/login")
 
                         ui.button("Log out", on_click=do_logout).props(
