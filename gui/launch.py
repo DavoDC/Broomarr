@@ -205,7 +205,8 @@ def listening_pids(port):
                 text=True, timeout=15,
                 creationflags=subprocess.CREATE_NO_WINDOW).stdout
             return parse_netstat_pids(out, port)
-        out = subprocess.run(
+        # POSIX only: there is no console window to flash.
+        out = subprocess.run(  # window-ok
             ["lsof", "-t", "-i", "tcp:%d" % port, "-sTCP:LISTEN"],
             capture_output=True, text=True, timeout=15).stdout
         return [int(p) for p in out.split()]
