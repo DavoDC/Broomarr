@@ -1067,6 +1067,8 @@ def check(lib, movie_lib=None):
         except SERVICE_ERRORS as exc:
             print("[FAIL] %s" % exc)
             all_ok = False
+    else:
+        print("[SKIP] Radarr not configured, movies skipped")
 
     friendly_names = set()
     try:
@@ -1101,6 +1103,9 @@ Broomarr - which TV shows and movies are actually safe to delete?
   python src/broomarr.py "Some Show"        explain one show
   python src/broomarr.py --check            check config.json against every configured service
   python src/broomarr.py --help             show this message
+  python src/queue_cli.py --flag "Title"    flag one safe show into the Hold Queue (--flag-movie for movies)
+  python src/queue_cli.py --queue           list the Hold Queue and History
+  python src/queue_cli.py --cancel <id|title>  cancel a PENDING item
 
 This command-line scan never deletes anything - it only ever prints a list;
 you delete through Sonarr or Radarr yourself. Removing something for real

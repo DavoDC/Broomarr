@@ -8,12 +8,12 @@ docs/design/gui-design.md "No auto-scan on launch".
 """
 import datetime
 import json
-import math
 import os
 import time
 
 import broomarr
 import dry_run_report
+import queue_cli
 import reclaim
 
 from gui import config
@@ -319,18 +319,8 @@ class Data:
         what reclaim.execute()'s scan-freshness interlock checks later.
         """
         self.ensure_libraries()
-        reclaim.refuse_if_keep(self.lib, self.movie_lib, kind, item["id"],
-                               item["title"])
-        scan = self.load_cached_scan()
-        evidence = dict(item, scanned_at=scan["scanned_at"] if scan else None)
-        service_id = item["id"]
-        size_bytes = item.get("size_bytes")
-        if size_bytes is None:
-            # A cached scan from before size_bytes existed: round UP so
-            # the max_bytes cap is never checked against less than real.
-            size_bytes = math.ceil(item["size_gb"] * 1e9)
-        return self.queue().flag(kind, service_id, item["title"],
-                                 size_bytes, evidence)
+        return queue_cli.flag_item(self.lib, self.movie_lib, self.queue(),
+                                   self.load_cached_scan(), kind, item)
 
 
 def watcher_mismatch(scan):
