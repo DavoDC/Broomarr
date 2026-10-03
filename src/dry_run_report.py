@@ -91,7 +91,8 @@ def evaluate(lib):
         except Exception:
             pass  # verdict() already turned this into a blocking reason.
 
-        watcher = lib.resolve_watcher(users)[0]
+        judge = lib.watcher_for(series)
+        watcher = lib.resolve_watcher(users, judge)[0]
         watched_eps = users[watcher]["eps"] if watcher else set()
         # on_disk_eps is None when episode_facts() could not establish it
         # (the try/except above) - treat that the same as "nothing on disk
@@ -110,6 +111,7 @@ def evaluate(lib):
             "status": series.get("status"),
             "ended": series.get("ended"),
             "watcher_matched": watcher,
+            "watcher_configured": judge,
             "last_watched": (
                 datetime.datetime.fromtimestamp(last_ts).strftime("%Y-%m-%d")
                 if last_ts else None),
@@ -150,7 +152,8 @@ def _render_safe(lib, item):
     lines.append("    proposed action : candidate for deletion (Broomarr "
                 "does not delete - you would do this in Sonarr)")
     lines.append("    watcher         : %s (matched %r)"
-                % (item["watcher_matched"], lib.watcher))
+                % (item["watcher_matched"],
+                   item.get("watcher_configured", lib.watcher)))
     lines.append("    last watched    : %s" % (item["last_watched"] or "unknown"))
     lines.append("    episodes        : %d on disk, all %d watched by %s"
                 % (item["episodes_on_disk"], item["episodes_watched"],

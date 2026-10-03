@@ -311,6 +311,14 @@ class _ServiceClient:
         return any(labels.get(tag_id) is None or labels[tag_id] in names
                    for tag_id in tags)
 
+    def watcher_for(self, obj):
+        """The watcher name to DISPLAY for `obj`: the parents user for a
+        parents-tagged item, else the configured owner. Display only -
+        verdict() makes its own choice and this never feeds it.
+        """
+        return (self.parents_watcher_name() if self.is_parents_tagged(obj)
+                else self.watcher)
+
     def _protected_list(self, key):
         """(set_of_lowercased_names, malformed). Absent or empty config is
         an empty set; anything that is not a list of non-empty strings is
@@ -923,7 +931,7 @@ def explain(lib, series, users):
     safe, reasons = lib.verdict(series, users)
     if safe:
         print("VERDICT: safe to delete - %s finished every episode that "
-              "exists," % lib.watcher)
+              "exists," % lib.watcher_for(series))
         print("         the series has ended, and nothing is missing or pending.")
     else:
         print("VERDICT: DO NOT DELETE")

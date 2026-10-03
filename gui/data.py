@@ -40,7 +40,8 @@ def _gather_movies(movie_lib):
         key = broomarr._movie_key(movie)
         users = index.get(key, {}) if key is not None else {}
         ok, reasons = movie_lib.verdict(movie, users)
-        watcher = movie_lib.resolve_watcher(users)[0]
+        watcher = movie_lib.resolve_watcher(
+            users, movie_lib.watcher_for(movie))[0]
         last_ts = users[watcher]["last"] if watcher else None
         item = {
             "id": movie.get("id"),

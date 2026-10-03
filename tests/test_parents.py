@@ -134,3 +134,48 @@ def test_keep_tag_still_outranks_a_parents_tag():
     lib, show = tv_lib([1, 2], [history_row(user="Parents")])
     safe, reasons = tv_verdict(lib, show)
     assert not safe and "never selected" in reasons[0]
+
+
+# --- display follows the judge: parents items name the parents watcher ---
+
+def test_dry_run_report_names_the_parents_watcher_for_a_parents_item():
+    import dry_run_report
+    lib, show = tv_lib([2], [history_row(user="Parents")])
+    safe, blocked, _, _ = dry_run_report.evaluate(lib)
+    assert [i["watcher_matched"] for i in safe] == ["Parents"]
+    assert safe[0]["last_watched"] is not None
+    text = dry_run_report._render_safe(lib, safe[0])
+    assert "(matched 'Parents')" in text and "'Watcher'" not in text
+
+
+def test_dry_run_report_still_names_the_owner_for_an_untagged_item():
+    import dry_run_report
+    lib, show = tv_lib([], [history_row(user="Watcher")])
+    safe, _, _, _ = dry_run_report.evaluate(lib)
+    assert safe[0]["watcher_matched"] == "Watcher"
+
+
+def test_explain_safe_message_names_the_parents_watcher(capsys):
+    lib, show = tv_lib([2], [history_row(user="Parents")])
+    users = lib.users_for(show, lib.watch_index(), [show])
+    broomarr.explain(lib, show, users)
+    out = capsys.readouterr().out
+    assert "VERDICT: safe to delete - Parents finished" in out
+
+
+def test_explain_safe_message_names_the_owner_when_untagged(capsys):
+    lib, show = tv_lib([], [history_row(user="Watcher")])
+    users = lib.users_for(show, lib.watch_index(), [show])
+    broomarr.explain(lib, show, users)
+    assert "safe to delete - Watcher finished" in capsys.readouterr().out
+
+
+def test_gui_movie_item_shows_the_parents_last_watched():
+    import sys, os
+    sys.path.insert(0, os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))))
+    from gui import data
+    lib, film = movie_lib([2], [movie_history_row(user="Parents")])
+    safe, _, _ = data._gather_movies(lib)
+    assert safe[0]["watcher_matched"] == "Parents"
+    assert safe[0]["last_watched"] is not None
