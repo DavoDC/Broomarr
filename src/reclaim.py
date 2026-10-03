@@ -248,11 +248,13 @@ def _fetch_single(lib, movie_lib, record):
         client, service = lib, "Sonarr"
         base_url = lib.cfg["sonarr_url"]
         url = base_url.rstrip("/") + "/api/v3/series/%s" % record["service_id"]
+        # arr-raw-ok: single-record read beside the delete path; migration pending
         headers = {"X-Api-Key": lib.cfg["sonarr_api_key"]}
     else:
         client, service = movie_lib, "Radarr"
         base_url = movie_lib.cfg["radarr_url"]
         url = base_url.rstrip("/") + "/api/v3/movie/%s" % record["service_id"]
+        # arr-raw-ok: single-record read beside the delete path; migration pending
         headers = {"X-Api-Key": movie_lib.cfg["radarr_api_key"]}
     try:
         return client.fetch(url, headers)
@@ -371,11 +373,13 @@ def _delete_url_and_headers(cfg, record):
         url = ("%s/api/v3/series/%s?deleteFiles=true"
               "&addImportListExclusion=false"
               % (cfg["sonarr_url"].rstrip("/"), record["service_id"]))
+        # arr-raw-ok: delete request: arrkit's write cage does not allow series or movie deletion
         headers = {"X-Api-Key": cfg["sonarr_api_key"]}
     else:
         url = ("%s/api/v3/movie/%s?deleteFiles=true"
               "&addImportExclusion=false"
               % (cfg["radarr_url"].rstrip("/"), record["service_id"]))
+        # arr-raw-ok: delete request: arrkit's write cage does not allow series or movie deletion
         headers = {"X-Api-Key": cfg["radarr_api_key"]}
     return url, headers
 

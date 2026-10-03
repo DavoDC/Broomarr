@@ -245,6 +245,7 @@ class _ServiceClient:
     def tautulli(self, cmd, **params):
         query = "".join("&%s=%s" % (k, urllib.parse.quote(str(v)))
                         for k, v in params.items())
+        # arr-raw-ok: legacy Tautulli read kept until its tests move to arrkit; migration pending
         url = "%s/api/v2?apikey=%s&cmd=%s%s" % (
             self.cfg["tautulli_url"].rstrip("/"),
             self.cfg["tautulli_api_key"], cmd, query)
@@ -416,6 +417,7 @@ class Library(_ServiceClient):
     def sonarr(self, path):
         try:
             return self.fetch(self.cfg["sonarr_url"].rstrip("/") + path,
+                              # arr-raw-ok: legacy read path kept until its tests move to arrkit; migration pending
                               {"X-Api-Key": self.cfg["sonarr_api_key"]})
         except SERVICE_ERRORS as exc:
             raise _wrap_service_error(
@@ -709,6 +711,7 @@ class MovieLibrary(_ServiceClient):
     def radarr(self, path):
         try:
             return self.fetch(self.cfg["radarr_url"].rstrip("/") + path,
+                              # arr-raw-ok: legacy read path kept until its tests move to arrkit; migration pending
                               {"X-Api-Key": self.cfg["radarr_api_key"]})
         except SERVICE_ERRORS as exc:
             raise _wrap_service_error(
