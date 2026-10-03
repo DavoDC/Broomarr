@@ -35,6 +35,12 @@ BROOMARR_WATCH=1 python -m gui.main ...   hot reload: restarts on gui/ or src/ e
 curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo flag, sha (demo port)
 ```
 
+## GUI feedback loop (how an agent observes and verifies the GUI)
+
+Read, in order of cost: (1) `GET /state.json` or `GET /state/<tab>.json` is each tab's rows (id, title, verdict, reasons, size) and counts as JSON, no scraping and no browser; (2) `GET /status.json` is the cross-tab counts, scan time, demo flag and build id; (3) `GET /feedback.json?limit=N` (or the file `data/feedback/feedback.jsonl`, gitignored, one JSON object per line) is what a person wrote in the in-app **feedback** control: `{timestamp, tab, text, snapshot}` where the snapshot holds the status counts, that tab's state payload and the browser's own view (url, viewport, painted row test ids, active tab); (4) a screenshot or `read_page` through the Chrome browser tool for anything visual. Read the feedback file at the start of a GUI session and treat each note as a bug report against its tab.
+
+Loop: start the demo (`scriptsun-gui.bat --demo --no-browser --no-pause`, port 8473, hot reload on), read the state endpoints, open `http://localhost:8473/?tab=<tab>` in the browser tool (deep links per tab, `window.__debug` holds the status snapshot), make the edit, let hot reload restart the server and reload the page, read the state again and screenshot. After any UI change run `python -m gui.ui_check --port 8473`: it fetches every tab's page and `/state.json` and fails when a row the state lists is not painted, or the reverse. `--demo-scenario missing-config|watcher-mismatch|never-scanned|service-down` forces the rare states; `BROOMARR_FEEDBACK_DIR` redirects the feedback file (tests use it). Never open the real GUI's REMOVE flow while testing.
+
 ## Layout
 
 `src/broomarr.py` is the decision engine and `src/reclaim.py` is the write path: both standard library only, no dependencies, Python 3.8+, both unit-testable with an injectable `fetch` and `now` and no network. The CLI must keep working on a bare Python install with no `pip install` step, forever. `gui/` is the interactive interface and is the only part of the repo permitted a dependency (NiceGUI); it contains no safety logic, and `tests/test_no_gui_dependency.py` asserts that neither core module imports it.

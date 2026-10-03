@@ -1,0 +1,93 @@
+"""UI invariant check: what a tab paints must equal what its state endpoint
+says. Fetches the served page and /state.json from a running server and
+compares row test ids. Standard library only, read-only GETs, so it is
+safe against the live GUI too.
+
+    python -m gui.ui_check [--port 8473] [--host 127.0.0.1]
+
+Exit 0 and "ok" when every tab agrees, exit 1 with one line per problem.
+"""
+import argparse
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+
+ROW_KINDS = {"tv": ("tv",), "movies": ("movie",), "blocked": ("blocked",),
+             "hold": ("hold", "ready"), "history": ("history",)}
+
+
+def _get(url):
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", "replace")
+
+
+def rendered_ids(tab, html):
+    """Every row test id the page paints for `tab`, whole."""
+    kinds = "|".join(re.escape(k) for k in ROW_KINDS[tab])
+    pattern = r'data-testid\\?":\\?"(row-(?:%s)-[^"\\]+)' % kinds
+    return set(re.findall(pattern, html))
+
+
+def _expected_ids(tab, state):
+    rows = state.get("rows", [])
+    if tab in ("tv", "movies"):
+        # Default view: safe rows only (blocked ones need the checkbox).
+        kind = ROW_KINDS[tab][0]
+        return {"row-%s-%s" % (kind, r["id"]) for r in rows
+                if r["verdict"] == "safe"}
+    if tab == "blocked":
+        return {"row-blocked-%s" % r["id"] for r in rows}
+    if tab == "hold":
+        return {"row-%s-%s" % ("ready" if r["section"] == "ready" else "hold",
+                               r["item_id"]) for r in rows}
+    return {"row-history-%s" % r["item_id"] for r in rows}
+
+
+def compare_rows(tab, state, html):
+    if tab not in ROW_KINDS:
+        return []
+    want, got = _expected_ids(tab, state), rendered_ids(tab, html)
+    problems = []
+    for missing in sorted(want - got):
+        problems.append("%s: state lists %s but the page does not paint it"
+                        % (tab, missing))
+    for extra in sorted(got - want):
+        problems.append("%s: page paints %s but state does not list it"
+                        % (tab, extra))
+    return problems
+
+
+def check(base):
+    code, body = _get(base + "/state.json")
+    if code != 200:
+        return ["/state.json returned %s" % code]
+    problems = []
+    for tab, state in json.loads(body)["tabs"].items():
+        code, html = _get("%s/?tab=%s" % (base, tab))
+        if code != 200:
+            problems.append("%s: page returned %s" % (tab, code))
+            continue
+        problems.extend(compare_rows(tab, state, html))
+    return problems
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="python -m gui.ui_check")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8473)
+    args = parser.parse_args(argv)
+    problems = check("http://%s:%d" % (args.host, args.port))
+    for line in problems:
+        print(line)
+    if not problems:
+        print("ok")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
