@@ -30,7 +30,27 @@ def test_git_missing_falls_back(monkeypatch):
     def boom(*a, **k):
         raise OSError("no git")
     monkeypatch.setattr(subprocess, "run", boom)
+    buildinfo.clear_cache()
     assert buildinfo.describe()["sha"] == "unknown"
+    buildinfo.clear_cache()
+
+
+def test_git_runs_once_per_ttl_and_never_opens_a_console(monkeypatch):
+    """/status.json is polled every 2 s per open tab; under pythonw each
+    git spawn without CREATE_NO_WINDOW flashed a console window."""
+    calls = []
+
+    def fake(argv, **kw):
+        calls.append(kw)
+        return subprocess.CompletedProcess(argv, 0, "abc1234 2026-01-02", "")
+    monkeypatch.setattr(subprocess, "run", fake)
+    buildinfo.clear_cache()
+    for _ in range(50):
+        assert buildinfo.describe()["sha"] == "abc1234"
+    buildinfo.clear_cache()
+    assert len(calls) == 1
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        assert calls[0]["creationflags"] & subprocess.CREATE_NO_WINDOW
 
 
 def test_cli_prints_the_build_line_on_start(capsys, monkeypatch):

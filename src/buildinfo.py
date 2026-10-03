@@ -6,18 +6,41 @@ or when git is not installed; it never raises.
 """
 import os
 import subprocess
+import time
 
 REPO_NAME = "Broomarr"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+CACHE_SECONDS = 30
+# CREATE_NO_WINDOW: under pythonw every git spawn otherwise opens a console.
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_cache = {}
+
+
+def clear_cache():
+    _cache.clear()
+
+
 def describe(repo_root=None):
+    """Cached per root for CACHE_SECONDS: /status.json calls this on every
+    2 s browser poll, so git must not run per request."""
     root = repo_root or REPO_ROOT
+    hit = _cache.get(root)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        return dict(hit[1])
+    info = _describe(root)
+    _cache[root] = (time.monotonic(), info)
+    return dict(info)
+
+
+def _describe(root):
     sha = date = "unknown"
     try:
         out = subprocess.run(
             ["git", "log", "-1", "--format=%h %cs"], cwd=root,
-            capture_output=True, text=True, timeout=5)
+            capture_output=True, text=True, timeout=5,
+            creationflags=_NO_WINDOW)
         parts = out.stdout.split()
         if out.returncode == 0 and len(parts) == 2:
             sha, date = parts
