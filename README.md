@@ -66,7 +66,7 @@ Fill in `config/config.json`, which is gitignored so your keys stay local:
 | `sonarr_url`, `sonarr_api_key` | Sonarr, Settings - General - API Key |
 | `tautulli_url`, `tautulli_api_key` | Tautulli, Settings - Web Interface - API Key |
 | `radarr_url`, `radarr_api_key` (optional) | Radarr, Settings - General - API Key. Set both to enable movies, or leave both out - one without the other is refused at startup rather than silently half-working. |
-| `watcher` | the Tautulli friendly name whose viewing decides, matched case-insensitively as a substring |
+| `watcher` | the Tautulli friendly name whose viewing decides, matched case-insensitively against the whole name, never a substring (`sam` does not match `samantha`); if two users match, everything blocks as ambiguous |
 | `quiet_days` | how long a show must be left alone, default 14 |
 
 ## Running it
@@ -115,7 +115,7 @@ With `BROOMARR_WATCH=1` set (the Windows launcher does this by default) the GUI 
 
 #### Watcher matches nobody
 
-Every show and movie blocks when the `watcher` in `config/config.json` is not a substring of any Tautulli friendly name, which makes "0 safe" look like a clean result when it is really a misconfiguration. Each scan records whether the watcher matched anyone, and when it did not, all four REVIEW tabs (Dashboard, TV Shows, Movies, Blocked) open with a full-width amber banner saying the result is untrustworthy and how to fix it. The banner is display only; the verdict logic is unchanged.
+Every show and movie blocks when the `watcher` in `config/config.json` does not equal any Tautulli friendly name, which makes "0 safe" look like a clean result when it is really a misconfiguration. Each scan records whether the watcher matched anyone, and when it did not, all four REVIEW tabs (Dashboard, TV Shows, Movies, Blocked) open with a full-width amber banner saying the result is untrustworthy and how to fix it. The banner is display only; the verdict logic is unchanged.
 
 #### Missing or broken config
 

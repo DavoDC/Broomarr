@@ -357,27 +357,55 @@ def test_missing_config_is_a_clear_error(tmp_path):
         broomarr.load_config(str(tmp_path / "nope.json"))
 
 
-def test_matches_watcher_is_case_insensitive_substring():
+def test_matches_watcher_is_case_insensitive_exact():
     """The rule reused everywhere a Tautulli friendly name is checked
-    against the configured watcher: case-insensitive substring."""
+    against the configured watcher: case-insensitive, the whole name."""
     lib = library([])
     assert lib.matches_watcher("Watcher")
-    assert lib.matches_watcher("SuperWatcherFan")
     assert lib.matches_watcher("watcher")
+    assert lib.matches_watcher("WATCHER")
     assert not lib.matches_watcher("Someone Else")
 
 
-def test_verdict_uses_the_same_matching_rule_as_matches_watcher():
-    """verdict() must not reimplement the matching rule - it has to call
-    matches_watcher() so a fix to one rule fixes both call sites. Proven
-    behaviourally: a name that only matches via case-insensitive substring
-    (not equality) still gets picked up as the watcher inside verdict().
-    """
+def test_watcher_sam_does_not_match_samantha():
+    """WATCH-2: substring matching consulted the wrong person's history."""
+    lib = library([])
+    lib.watcher = "sam"
+    assert lib.matches_watcher("Sam")
+    assert not lib.matches_watcher("samantha")
+    assert not lib.matches_watcher("Watcher Fan sam")
+
+
+def test_substring_only_user_blocks_the_show():
+    """A user whose name merely contains the watcher is not the watcher, so
+    the show blocks with no-history rather than reading their history."""
     lib = library([episode(1, n) for n in range(1, 7)])
     users = {"SuperWatcherFan": {"eps": {(1, n) for n in range(1, 7)},
                                  "last": LONG_AGO}}
     safe, reasons = lib.verdict(series(), users)
-    assert safe, reasons
+    assert not safe
+    assert any("no watch history for this show" in r for r in reasons)
+
+
+def test_watcher_matching_several_users_blocks_with_a_reason():
+    """WATCH-2: two users that both match the watcher (case variants) are
+    ambiguous; fail closed instead of picking one."""
+    lib = library([episode(1, n) for n in range(1, 7)])
+    eps = {(1, n) for n in range(1, 7)}
+    users = {"Watcher": {"eps": eps, "last": LONG_AGO},
+             "watcher": {"eps": eps, "last": LONG_AGO}}
+    safe, reasons = lib.verdict(series(), users)
+    assert not safe
+    assert any("matches several" in r for r in reasons)
+
+
+def test_watcher_resolution_prefers_the_single_exact_match():
+    lib = library([])
+    users = {"Watcher": 1, "Other": 2}
+    assert lib.resolve_watcher(users) == ("Watcher", [])
+    name, many = lib.resolve_watcher({"Watcher": 1, "watcher": 2})
+    assert name is None and sorted(many) == ["Watcher", "watcher"]
+    assert lib.resolve_watcher({"Other": 2}) == (None, [])
 
 
 def test_empty_episode_list_blocks_rather_than_passes():

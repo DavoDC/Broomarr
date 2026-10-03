@@ -91,7 +91,7 @@ def evaluate(lib):
         except Exception:
             pass  # verdict() already turned this into a blocking reason.
 
-        watcher = next((n for n in users if lib.matches_watcher(n)), None)
+        watcher = lib.resolve_watcher(users)[0]
         watched_eps = users[watcher]["eps"] if watcher else set()
         # on_disk_eps is None when episode_facts() could not establish it
         # (the try/except above) - treat that the same as "nothing on disk

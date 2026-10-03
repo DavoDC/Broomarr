@@ -141,11 +141,12 @@ class UnreadableFacts(Exception):
 
 def matches_watcher(watcher, name):
     """The one matching rule for "is this Tautulli friendly name the
-    configured watcher" - case-insensitive substring. Module-level so
-    Library (TV) and MovieLibrary (movies) share exactly one copy; a fix
-    to the rule cannot drift between the two sides.
+    configured watcher" - case-insensitive, the whole name, never a
+    substring (a watcher "sam" must not read "samantha"'s history).
+    Module-level so Library (TV) and MovieLibrary (movies) share exactly
+    one copy; a fix to the rule cannot drift between the two sides.
     """
-    return watcher.lower() in name.lower()
+    return watcher.strip().lower() == name.strip().lower()
 
 
 # Radarr statuses this side actually recognises. Anything else - a status
@@ -225,6 +226,16 @@ class _ServiceClient:
         check() so a fix to the rule cannot drift between call sites.
         """
         return matches_watcher(self.watcher, name)
+
+    def resolve_watcher(self, users):
+        """(name, []) when exactly one user in `users` is the watcher,
+        (None, []) when none is, (None, names) when several are (case
+        variants of one name). Ambiguity never picks one: callers block.
+        """
+        found = [n for n in users if self.matches_watcher(n)]
+        if len(found) == 1:
+            return found[0], []
+        return None, (found if found else [])
 
     def keep_tag_names(self):
         """Lowercased tag labels that mean "never touch this". Config key
@@ -526,7 +537,11 @@ class Library(_ServiceClient):
             return False, ["no watch history at all - "
                            "cannot confirm anyone finished it"]
 
-        watcher = next((n for n in users if self.matches_watcher(n)), None)
+        watcher, several = self.resolve_watcher(users)
+        if several:
+            return False, ["watcher %r matches several Tautulli users (%s) - "
+                           "cannot tell whose history to trust"
+                           % (self.watcher, ", ".join(sorted(several)))]
         if watcher is None:
             return False, ["%s has no watch history for this show"
                            % self.watcher]
@@ -740,9 +755,12 @@ class MovieLibrary(_ServiceClient):
             reasons.append("no watch history at all - "
                            "cannot confirm anyone finished it")
         else:
-            watcher = next((n for n in users if self.matches_watcher(n)),
-                           None)
-            if watcher is None:
+            watcher, several = self.resolve_watcher(users)
+            if several:
+                reasons.append("watcher %r matches several Tautulli users "
+                               "(%s) - cannot tell whose history to trust"
+                               % (self.watcher, ", ".join(sorted(several))))
+            elif watcher is None:
                 reasons.append("%s has no watch history for this movie"
                                % self.watcher)
             elif not users[watcher]["watched"]:

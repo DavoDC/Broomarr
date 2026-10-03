@@ -241,3 +241,20 @@ def test_movie_config_requires_both_radarr_keys_together(tmp_path):
         encoding="utf-8")
     with pytest.raises(SystemExit):
         broomarr.load_config(str(path))
+
+
+def test_movie_watcher_matching_several_users_blocks():
+    """WATCH-2: ambiguous watcher (case variants) blocks on the movie side."""
+    lib = movie_library(
+        [movie()],
+        [movie_history_row(user="Watcher"), movie_history_row(user="watcher")])
+    safe, reasons = verdict_of(lib, movie())
+    assert not safe
+    assert any("matches several" in r for r in reasons)
+
+
+def test_movie_substring_user_is_not_the_watcher():
+    lib = movie_library([movie()], [movie_history_row(user="WatcherFan")])
+    safe, reasons = verdict_of(lib, movie())
+    assert not safe
+    assert any("no watch history for this movie" in r for r in reasons)

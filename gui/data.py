@@ -39,8 +39,7 @@ def _gather_movies(movie_lib):
         key = broomarr._movie_key(movie)
         users = index.get(key, {}) if key is not None else {}
         ok, reasons = movie_lib.verdict(movie, users)
-        watcher = next((n for n in users if movie_lib.matches_watcher(n)),
-                       None)
+        watcher = movie_lib.resolve_watcher(users)[0]
         last_ts = users[watcher]["last"] if watcher else None
         item = {
             "id": movie.get("id"),
@@ -295,7 +294,7 @@ def watcher_mismatch(scan):
             "watch history, so every show and movie is blocked. A result "
             "of \"0 safe\" here is untrustworthy: it does not mean nothing "
             "is watched, it means nobody was recognised. Fix `watcher` in "
-            "config/config.json (it must be a substring of a Tautulli "
+            "config/config.json (it must equal a Tautulli "
             "friendly name), then Re-scan." % scan.get("watcher", ""))
 
 
