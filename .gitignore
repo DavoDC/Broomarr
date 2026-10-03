@@ -26,3 +26,6 @@ gui/.cache/
 # Claude Code local state. The guard hook is registered at machine (user) level,
 # not per-repo - never commit anything under .claude/ in this repo.
 .claude/
+
+# Runtime data: launcher logs, hot-reload trigger
+data/

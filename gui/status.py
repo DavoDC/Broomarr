@@ -13,7 +13,7 @@ def build_sha():
     return buildinfo.describe()["sha"]
 
 
-def build_status(store, tabs, demo=False, sha=None):
+def build_status(store, tabs, demo=False, sha=None, build_id=None):
     """Counts per tab: dashboard = safe candidates (tv + movies), tv and
     movies = items listed on the tab (safe + blocked), blocked = blocked
     items across both, hold = PENDING queue items, history = removals.
@@ -37,4 +37,5 @@ def build_status(store, tabs, demo=False, sha=None):
         "last_scan": scan.get("scanned_at"),
         "demo": bool(demo),
         "build_sha": sha if sha is not None else build_sha(),
+        "build_id": build_id,
     }

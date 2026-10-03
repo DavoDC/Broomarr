@@ -99,6 +99,10 @@ Serves the whole GUI from invented fixture data at `http://localhost:8473` with 
 
 `--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below) or `watcher-mismatch` (the warning banner, see below).
 
+#### Hot reload
+
+With `BROOMARR_WATCH=1` set (the Windows launcher does this by default) the GUI watches `gui/*.py` and `src/*.py`. After a change settles it syntax-checks every file and, only if they all compile, restarts itself; a syntax error is logged and the old process keeps running. The open page polls `/status.json` and reloads itself when its `build_id` changes, so an edit shows up within a few seconds. Creating `data/reload.trigger` restarts immediately. A passing syntax check does not prove the new code works at runtime, so glance at the page after a risky edit.
+
 #### Watcher matches nobody
 
 Every show and movie blocks when the `watcher` in `config/config.json` is not a substring of any Tautulli friendly name, which makes "0 safe" look like a clean result when it is really a misconfiguration. Each scan records whether the watcher matched anyone, and when it did not, all four REVIEW tabs (Dashboard, TV Shows, Movies, Blocked) open with a full-width amber banner saying the result is untrustworthy and how to fix it. The banner is display only; the verdict logic is unchanged.
@@ -113,7 +117,7 @@ Every GUI page (login included) carries a small footer such as `Broomarr 1a2b3c4
 
 #### Status endpoint and test handles
 
-`GET /status.json` returns read-only JSON: `tabs`, `counts` per tab, `last_scan` (epoch seconds or null), `demo` and `build_sha`. When `gui_users` is configured it needs a login like every other route. The same snapshot is on the page as `window.__debug` (plus `active_tab`). Each tab has a deep link, `/?tab=hold` (`dashboard`, `tv`, `movies`, `blocked`, `hold`, `history`), and the interactive parts carry `data-testid` attributes such as `tab-hold`, `row-tv-<id>`, `flag-tv-<id>`, `cancel-<id>`, `confirm-input` and `demo-badge`.
+`GET /status.json` returns read-only JSON: `tabs`, `counts` per tab, `last_scan` (epoch seconds or null), `demo`, `build_sha` and `build_id`. When `gui_users` is configured it needs a login like every other route. The same snapshot is on the page as `window.__debug` (plus `active_tab`). Each tab has a deep link, `/?tab=hold` (`dashboard`, `tv`, `movies`, `blocked`, `hold`, `history`), and the interactive parts carry `data-testid` attributes such as `tab-hold`, `row-tv-<id>`, `flag-tv-<id>`, `cancel-<id>`, `confirm-input` and `demo-badge`.
 
 ### Giving someone else access
 

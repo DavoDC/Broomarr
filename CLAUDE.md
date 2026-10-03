@@ -30,6 +30,7 @@ python -m gui.main                 GUI, localhost only - scripts/run-gui.bat wra
 python -m gui.main --demo          GUI on fixture data, port 8473, no network or config
 python -m gui.main --demo --demo-scenario missing-config|watcher-mismatch   demo in a named state
 (every CLI run prints the "Broomarr <sha> <date>" build line to stderr; the GUI shows it as a footer)
+BROOMARR_WATCH=1 python -m gui.main ...   hot reload: restarts on gui/ or src/ edits, open page reloads itself
 curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo flag, sha (demo port)
 ```
 

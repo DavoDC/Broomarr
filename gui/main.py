@@ -26,10 +26,13 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, status
+from gui import auth, chrome, config, data, hot_reload, status
 from gui import demo as demo_mod
 
 STORE = data.Data()
+# Changes on every restart and every watched-file edit (GUI-5): an open page
+# polls /status.json and reloads itself when this differs from its own.
+BUILD_ID = hot_reload.compute_build_id()
 DEMO = False
 
 # Guards the execute path specifically: a second do_execute() invocation
@@ -641,7 +644,8 @@ def status_json():
     login middleware, so the gate does not depend on middleware order."""
     if auth.is_enabled() and auth.current_user() is None:
         return JSONResponse({"error": "login required"}, status_code=401)
-    return JSONResponse(status.build_status(STORE, TAB_LABELS, demo=DEMO))
+    return JSONResponse(status.build_status(STORE, TAB_LABELS, demo=DEMO,
+                                         build_id=BUILD_ID))
 
 
 app.add_api_route("/status.json", status_json, methods=["GET"])
@@ -668,8 +672,11 @@ def index(tab: str = "dashboard"):
     if problem is not None:
         render_config_error(problem)
         return
-    snapshot = status.build_status(STORE, TAB_LABELS, demo=DEMO)
+    snapshot = status.build_status(STORE, TAB_LABELS, demo=DEMO,
+                                         build_id=BUILD_ID)
     snapshot["active_tab"] = tab
+    if hot_reload.watch_enabled():
+        ui.add_head_html(hot_reload.reload_snippet(BUILD_ID))
     ui.add_head_html("<script>window.__debug = %s;</script>"
                      % json.dumps(snapshot).replace("</", "<\\/"))
 
@@ -772,6 +779,8 @@ def run_demo(port=None, scenario=None):
     chrome.set_demo(True)
     # Auth stays off in demo whatever the live config says.
     auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
+    if hot_reload.watch_enabled():
+        hot_reload.start_watcher()
     ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,
            reload=False, favicon="\U0001F9F9", dark=True, show=False)
 
@@ -805,6 +814,8 @@ def run():
         # docstring for why the order matters.
         app.add_middleware(auth.RequireLoginMiddleware)
 
+    if hot_reload.watch_enabled():
+        hot_reload.start_watcher()
     ui.run(title="Broomarr", host=host, port=port,
           storage_secret=storage_secret, reload=False,
           favicon="\U0001F9F9", dark=True, show=False)
