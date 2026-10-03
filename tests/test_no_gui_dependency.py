@@ -88,3 +88,20 @@ def test_gui_binds_localhost_not_0000():
         source = fh.read()
     assert '"0.0.0.0"' not in source and "'0.0.0.0'" not in source
     assert "localhost" in source
+
+
+def test_broomarr_never_imports_reclaim():
+    """CLAUDE.md invariant: the decision engine never imports the write
+    engine. Checked on the parsed imports, not a text grep, so a comment
+    or docstring mentioning reclaim does not trip it and an aliased or
+    from-import cannot slip past."""
+    import ast
+    tree = ast.parse(_source_of("broomarr.py"))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add((node.module or "").split(".")[0])
+            imported.update(a.name for a in node.names)
+    assert "reclaim" not in imported

@@ -409,6 +409,11 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
     # Interlock 2: hold elapsed. The cooling-off period cannot be
     # bypassed by calling execute() directly.
     for item_id in item_ids:
+        if queue.items[item_id]["state"] != "PENDING":
+            raise ReclaimError(
+                "refusing %r: item is %s, not PENDING"
+                % (queue.items[item_id]["title"],
+                   queue.items[item_id]["state"]))
         if not queue.is_due(item_id, hold_days):
             raise ReclaimError(
                 "refusing %r: hold period has not elapsed"

@@ -796,3 +796,43 @@ def test_broomarr_module_issues_no_non_get_request():
     assert "method=" not in source, (
         "broomarr.py must stay GET-only - any Request(..., method=...) "
         "belongs in reclaim.py, never here")
+
+
+def _due_item_then(tmp_path, then):
+    """Flag an item, age it well past the hold, apply `then(queue, id)`."""
+    lib, movie_lib = make_libs(NOW)
+    queue = make_queue(tmp_path, NOW)
+    item_id = queue.flag("tv", 1, "A Show", 1000, make_evidence())
+    queue.items[item_id]["flagged_at"] = (
+        NOW - datetime.timedelta(days=30)).timestamp()
+    then(queue, item_id)
+    return lib, movie_lib, queue, item_id
+
+
+def test_executing_a_cancelled_item_says_cancelled_not_hold_period(tmp_path):
+    """TEST-2: a CANCELLED item (even one far past the hold) is refused
+    with a message naming the real reason, and nothing is requested."""
+    lib, movie_lib, queue, item_id = _due_item_then(
+        tmp_path, lambda q, i: q.cancel(i))
+
+    def request(*a, **k):
+        raise AssertionError("a cancelled item must never reach a request")
+
+    with pytest.raises(reclaim.ReclaimError) as excinfo:
+        reclaim.execute(lib, movie_lib, queue, [item_id], CONFIG,
+                        request=request)
+    message = str(excinfo.value)
+    assert "CANCELLED" in message
+    assert "hold period" not in message
+    assert queue.items[item_id]["state"] == "CANCELLED"
+
+
+def test_executing_a_removed_item_is_refused_with_its_state(tmp_path):
+    def mark(q, i):
+        q.items[i]["state"] = "REMOVED"
+
+    lib, movie_lib, queue, item_id = _due_item_then(tmp_path, mark)
+    with pytest.raises(reclaim.ReclaimError) as excinfo:
+        reclaim.execute(lib, movie_lib, queue, [item_id], CONFIG,
+                        request=lambda *a, **k: 1 / 0)
+    assert "REMOVED" in str(excinfo.value)
