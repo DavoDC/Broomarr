@@ -176,8 +176,17 @@ class Data:
             m_safe, m_blocked, m_total = _gather_movies(self.movie_lib)
             movies = {"safe": m_safe, "blocked": m_blocked, "total": m_total}
 
+        # Does the configured watcher match anyone Tautulli has history
+        # for? One extra bulk call; None (unknown) if it cannot be asked.
+        try:
+            names = broomarr._friendly_names(self.lib.watch_index())
+            watcher_matched = any(self.lib.matches_watcher(n) for n in names)
+        except broomarr.SERVICE_ERRORS:
+            watcher_matched = None
+
         self.last_scan = {"scanned_at": time.time(), "tv": tv,
-                          "movies": movies}
+                          "movies": movies, "watcher": self.lib.watcher,
+                          "watcher_matched": watcher_matched}
         _atomic_write_json(config.LAST_SCAN_PATH, self.last_scan)
         return self.last_scan
 
@@ -264,6 +273,23 @@ class Data:
             size_bytes = item["size_bytes"]
         return self.queue().flag(kind, service_id, item["title"],
                                  size_bytes, evidence)
+
+
+def watcher_mismatch(scan):
+    """Banner text when the scan found that the configured watcher matches
+    no Tautulli user, else None. Display only: verdict() already blocks
+    everything in that state; this just stops it reading as a clean result.
+    A scan from before the field existed, or one that could not check,
+    shows no banner (nothing is claimed either way).
+    """
+    if not scan or scan.get("watcher_matched") is not False:
+        return None
+    return ("The configured watcher %r matches no user in the Tautulli "
+            "watch history, so every show and movie is blocked. A result "
+            "of \"0 safe\" here is untrustworthy: it does not mean nothing "
+            "is watched, it means nobody was recognised. Fix `watcher` in "
+            "config/config.json (it must be a substring of a Tautulli "
+            "friendly name), then Re-scan." % scan.get("watcher", ""))
 
 
 def format_age(days):

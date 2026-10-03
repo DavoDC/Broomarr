@@ -97,7 +97,11 @@ python -m gui.main --demo
 
 Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port.
 
-`--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below).
+`--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below) or `watcher-mismatch` (the warning banner, see below).
+
+#### Watcher matches nobody
+
+Every show and movie blocks when the `watcher` in `config/config.json` is not a substring of any Tautulli friendly name, which makes "0 safe" look like a clean result when it is really a misconfiguration. Each scan records whether the watcher matched anyone, and when it did not, all four REVIEW tabs (Dashboard, TV Shows, Movies, Blocked) open with a full-width amber banner saying the result is untrustworthy and how to fix it. The banner is display only; the verdict logic is unchanged.
 
 #### Missing or broken config
 

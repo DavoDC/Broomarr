@@ -70,6 +70,25 @@ def _badge(text, color):
            % (color, text))
 
 
+REVIEW_KEYS = NAV_GROUPS[0][1]
+
+
+def render_watcher_banner(container):
+    """Full-width warning on every REVIEW tab when the watcher matches no
+    Tautulli user (GUI-7). Display only; verdict() is untouched."""
+    message = data.watcher_mismatch(STORE.load_cached_scan())
+    if message is None:
+        return
+    with container:
+        with ui.column().classes("w-full").props(
+                "data-testid=watcher-banner role=alert").style(
+                "background:#3a2c00;border:2px solid %s;border-radius:8px;"
+                "padding:12px 16px;" % AMBER_COLOR):
+            ui.label("WATCHER MATCHES NOBODY").classes(
+                "text-lg font-bold").style("color:%s;" % AMBER_COLOR)
+            ui.label(message)
+
+
 def render_config_error(err, container=None):
     """Friendly full-page screen for a missing or unusable config.json:
     names the file or key and says how to fix it. No safety logic."""
@@ -608,6 +627,8 @@ def build_active_tab(client_id=None):
         return
     container.clear()
     try:
+        if key in REVIEW_KEYS:
+            render_watcher_banner(container)
         BUILDERS[key](container)
     except data.ConfigError as exc:
         container.clear()
