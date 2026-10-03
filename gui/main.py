@@ -1,6 +1,6 @@
 """Broomarr GUI - NiceGUI app entry point.
 
-Run:  python gui/main.py   (or scripts/run-gui.bat on Windows)
+Run:  python -m gui.main   (or scripts/run-gui.bat on Windows)
 
 Six tabs behind a left nav, grouped by mutate-vs-observe, per
 docs/design/gui-design.md: REVIEW (Dashboard, TV Shows, Movies, Blocked) is
