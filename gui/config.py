@@ -15,7 +15,6 @@ STATE_DIR = os.path.join(REPO_ROOT, "state")
 LAST_SCAN_PATH = os.path.join(STATE_DIR, "last-scan.json")
 QUEUE_PATH = os.path.join(STATE_DIR, "reclaim-queue.json")
 HISTORY_PATH = os.path.join(STATE_DIR, "reclaim-history.json")
-COVERS_CACHE_DIR = os.path.join(GUI_ROOT, ".cache", "covers")
 
 # Defaults for the two config.json keys below - a bare-loopback listener
 # on the same port the GUI has always used, so an existing install with

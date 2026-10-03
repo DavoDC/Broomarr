@@ -29,6 +29,7 @@ from nicegui import run as nicegui_run
 from gui import auth, chrome, config, data, hot_reload, status, view
 from gui import demo as demo_mod
 
+import reclaim  # noqa: E402
 import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
 
 STORE = data.Data()
@@ -246,7 +247,6 @@ def _build_dashboard(container):
         pending = [r for r in STORE.queue().items.values()
                   if r["state"] == "PENDING"]
         if pending:
-            earliest = min(r["flagged_at"] for r in pending)
             ui.label("%d item(s) flagged. Open the Hold Queue tab to "
                      "review, confirm or cancel." % len(pending))
         else:
@@ -300,7 +300,10 @@ def _evidence_drawer(kind, item, quiet_days):
 
 
 def _build_review_table(container, kind, safe_items, blocked_items,
-                        show_all_state, scanned=True):
+                        scanned=True):
+    # Per-build state: the checkbox below is the only thing that reads or
+    # writes it, and every rebuild starts it unchecked.
+    show_all_state = [False]
     with container:
         ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
             "text-xl font-bold")
@@ -421,7 +424,7 @@ def _build_tv(container):
     scan = STORE.load_cached_scan()
     tv = (scan or {}).get("tv") or {}
     _build_review_table(container, "tv", tv.get("safe", []),
-                        tv.get("blocked", []), [False],
+                        tv.get("blocked", []),
                         scanned=scan is not None)
 
 
@@ -437,7 +440,7 @@ def _build_movies(container):
                         "radarr_api_key to enable this tab.")
                 return
     _build_review_table(container, "movie", (movies or {}).get("safe", []),
-                        (movies or {}).get("blocked", []), [False],
+                        (movies or {}).get("blocked", []),
                         scanned=scan is not None)
 
 
@@ -484,7 +487,7 @@ def _build_hold(container):
 
         queue = STORE.queue()
         cfg = STORE.ensure_libraries()
-        hold_days = cfg.get("hold_days", reclaim_defaults_hold_days())
+        hold_days = cfg.get("hold_days", reclaim.DEFAULT_HOLD_DAYS)
 
         pending, due = [], []
         for item_id, record in queue.items.items():
@@ -507,9 +510,7 @@ def _build_hold(container):
                 with ui.column().style("flex:1;"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
-                    ui.label("hold ends in %d day(s)" % int(remaining) + 1
-                            if False else
-                            "hold ends in ~%d day(s)" % (remaining))
+                    ui.label("hold ends in ~%d day(s)" % remaining)
 
                 if can_mutate:
                     def do_cancel(i=item_id):
@@ -626,7 +627,6 @@ def _build_hold(container):
                         remove_button.set_enabled(False)
                         remove_button.props("loading")
                         try:
-                            import reclaim
                             # Re-read the queue from disk right now,
                             # rather than trusting `queue` above (bound
                             # when this tab was rendered) - another open
@@ -678,11 +678,6 @@ def _build_hold(container):
                             build_active_tab()
 
                     remove_button.on_click(do_execute)
-
-
-def reclaim_defaults_hold_days():
-    import reclaim
-    return reclaim.DEFAULT_HOLD_DAYS
 
 
 def _build_history(container):
@@ -886,7 +881,7 @@ def index(tab: str = "dashboard"):
                 with status_box:
                     for label, value in view.status_lines(
                             cfg, data.format_age(STORE.scan_age_days()),
-                            default_hold=reclaim_defaults_hold_days()):
+                            default_hold=reclaim.DEFAULT_HOLD_DAYS):
                         ui.label("%s: %s" % (label, value)).style(
                             "color:#999;font-size:11px;")
 
