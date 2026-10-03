@@ -1,0 +1,248 @@
+"""Demo mode: the GUI on invented fixture data, with no network (GUI-1).
+
+Every title and user name here is made up. A fresh temp state dir is
+seeded by running the real scan against a fake service layer, so the
+safe/blocked split and every reason string still come from the real
+verdict() functions. The fake layer only answers GET; anything else goes
+through `DemoServices.request`, which records the call and sends nothing.
+
+No NiceGUI import here, so tests can build a demo store directly.
+"""
+import json
+import os
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+
+from gui import config, data
+
+DEMO_PORT = 8473
+DAY = 86400
+WATCHER = "demo_viewer"
+
+DEMO_CFG = {
+    "sonarr_url": "http://demo-sonarr.invalid",
+    "sonarr_api_key": "demo",
+    "radarr_url": "http://demo-radarr.invalid",
+    "radarr_api_key": "demo",
+    "tautulli_url": "http://demo-tautulli.invalid",
+    "tautulli_api_key": "demo",
+    "watcher": WATCHER,
+    "quiet_days": 14,
+    "hold_days": 7,
+}
+
+
+def check_port(port, live_cfg):
+    """Refuse the live GUI port so a demo can never shadow or be mistaken
+    for the real instance."""
+    live_port = config.gui_port(live_cfg or {})
+    if port in (live_port, config.DEFAULT_GUI_PORT):
+        raise SystemExit(
+            "demo mode refuses port %d: it is the live GUI port. "
+            "Use --port with a different one (default %d)."
+            % (port, DEMO_PORT))
+
+
+class DemoServices:
+    """Fake Sonarr, Radarr and Tautulli. `fetch` answers GET only;
+    `request` records any other call and never sends it."""
+
+    def __init__(self, now=None):
+        self.now = now if now is not None else time.time()
+        self.recorded = []
+        self.deleted = set()  # (kind, id) a recorded DELETE 'removed'
+        self.get_count = 0
+        self._build()
+
+    # -- fixtures ---------------------------------------------------------
+    def _build(self):
+        iso_old = "2020-01-01T00:00:00Z"
+        gb = 10 ** 9
+
+        def series(sid, title, ended, size_gb):
+            return {"id": sid, "title": title, "ended": ended,
+                    "status": "ended" if ended else "continuing",
+                    "tvdbId": 9000 + sid,
+                    "statistics": {"sizeOnDisk": int(size_gb * gb)}}
+
+        self.series = [
+            series(1, "Harbor Lights", True, 12.0),
+            series(2, "The Quiet Orchard", True, 8.0),
+            series(3, "Salt Marsh Detectives", True, 20.0),
+            series(4, "Copper Canyon", True, 15.0),
+            series(5, "Tin Whistle Road", True, 6.5),
+            series(6, "Midnight Ferry", False, 30.0),
+        ]
+        # series id -> list of (season, episode, has_file)
+        shape = {
+            1: [(1, n, True) for n in range(1, 7)],
+            2: [(1, n, True) for n in range(1, 5)],
+            3: [(1, n, True) for n in range(1, 9)],
+            4: [(1, n, True) for n in range(1, 4)],
+            5: [(1, 1, True), (1, 2, False), (1, 3, True)],
+            6: [(1, n, True) for n in range(1, 4)],
+        }
+        self.episodes = {
+            sid: [{"seasonNumber": s, "episodeNumber": e, "hasFile": f,
+                   "airDateUtc": iso_old} for s, e, f in eps]
+            for sid, eps in shape.items()}
+
+        def ep_rows(title, eps, days_ago):
+            return [{"grandparent_title": title, "friendly_name": WATCHER,
+                     "watched_status": 1, "parent_media_index": s,
+                     "media_index": e,
+                     "stopped": self.now - days_ago * DAY}
+                    for s, e in eps]
+
+        def all_eps(sid):
+            return [(s, e) for s, e, _ in shape[sid]]
+
+        self.episode_rows = (
+            ep_rows("Harbor Lights", all_eps(1), 40)
+            + ep_rows("The Quiet Orchard", all_eps(2), 60)
+            + ep_rows("Salt Marsh Detectives", all_eps(3), 90)
+            + ep_rows("Copper Canyon", [(1, 1), (1, 2)], 30)
+            + ep_rows("Tin Whistle Road", all_eps(5), 3)
+            + ep_rows("Midnight Ferry", all_eps(6), 20))
+
+        def movie(mid, title, year, size_gb, has_file, status="released"):
+            return {"id": mid, "title": title, "year": year,
+                    "sizeOnDisk": int(size_gb * gb) if has_file else 0,
+                    "hasFile": has_file, "status": status}
+
+        self.movies = [
+            movie(101, "Paper Lanterns", 2019, 4.0, True),
+            movie(102, "Glass Meridian", 2021, 6.0, True),
+            movie(103, "Nightbloom", 2023, 0, False),
+        ]
+        self.movie_rows = [
+            {"title": "Paper Lanterns", "year": 2019,
+             "friendly_name": WATCHER, "watched_status": 1,
+             "stopped": self.now - 50 * DAY},
+            {"title": "Glass Meridian", "year": 2021,
+             "friendly_name": WATCHER, "watched_status": 0.2,
+             "stopped": self.now - 40 * DAY},
+        ]
+
+    # -- the fake wire ----------------------------------------------------
+    def fetch(self, url, headers=None):
+        """GET only, by construction: the signature has no method."""
+        self.get_count += 1
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.netloc
+        if host == "demo-sonarr.invalid":
+            if parsed.path == "/api/v3/series":
+                return [x for x in self.series
+                        if ("tv", x["id"]) not in self.deleted]
+            single = self._single(parsed.path, "/api/v3/series/")
+            if single is not None:
+                return self._by_id("tv", self.series, single, url)
+            if parsed.path == "/api/v3/episode":
+                sid = int(urllib.parse.parse_qs(parsed.query)["seriesId"][0])
+                if sid in self.episodes:
+                    return self.episodes[sid]
+        elif host == "demo-radarr.invalid":
+            if parsed.path == "/api/v3/movie":
+                return [x for x in self.movies
+                        if ("movie", x["id"]) not in self.deleted]
+            single = self._single(parsed.path, "/api/v3/movie/")
+            if single is not None:
+                return self._by_id("movie", self.movies, single, url)
+        elif host == "demo-tautulli.invalid":
+            query = urllib.parse.parse_qs(parsed.query)
+            if query.get("cmd") == ["get_history"]:
+                kind = query.get("media_type", [""])[0]
+                rows = {"episode": self.episode_rows,
+                        "movie": self.movie_rows}.get(kind)
+                if rows is not None:
+                    return {"response": {"data": {"data": rows}}}
+        raise urllib.error.URLError("demo fixture has no answer for %s" % url)
+
+    @staticmethod
+    def _single(path, prefix):
+        if path.startswith(prefix) and path[len(prefix):].isdigit():
+            return int(path[len(prefix):])
+        return None
+
+    def _by_id(self, kind, rows, ident, url):
+        for row in rows:
+            if row["id"] == ident and (kind, ident) not in self.deleted:
+                return row
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    def request(self, url, method, headers=None, payload=None):
+        """Stand-in for reclaim.http_request: record, never send. A
+        recorded DELETE also marks the item gone in the fake services, so
+        reclaim's canary re-read sees the 404 it expects."""
+        self.recorded.append({"url": url, "method": method,
+                              "payload": payload})
+        if method == "DELETE":
+            path = urllib.parse.urlparse(url).path
+            for kind, prefix in (("tv", "/api/v3/series/"),
+                                 ("movie", "/api/v3/movie/")):
+                ident = self._single(path, prefix)
+                if ident is not None:
+                    self.deleted.add((kind, ident))
+        return None
+
+
+def _write_json(path, obj):
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, indent=2)
+
+
+def _seed_queue_and_history(store, services):
+    scan = store.load_cached_scan()
+    by_title = {i["title"]: i for i in scan["tv"]["safe"]}
+    now = services.now
+
+    def record(title, flagged_days_ago):
+        item = by_title[title]
+        return {
+            "kind": "tv", "service_id": item["id"], "title": title,
+            "size_bytes": int(item["size_gb"] * 1e9),
+            "flagged_at": now - flagged_days_ago * DAY,
+            "evidence": dict(item, scanned_at=scan["scanned_at"]),
+            "state": "PENDING", "reason": None,
+        }
+
+    _write_json(config.QUEUE_PATH, {
+        "items": {"1": record("Harbor Lights", 10),
+                  "2": record("The Quiet Orchard", 2)},
+        "next_id": 3})
+    _write_json(config.HISTORY_PATH, [
+        {"kind": "tv", "service_id": 90, "title": "Old Tides",
+         "size_bytes": 9_000_000_000, "flagged_at": now - 40 * DAY,
+         "evidence": {}, "state": "REMOVED", "reason": None,
+         "removed_at": now - 30 * DAY, "item_id": "0",
+         "removed_by": "demo_admin"},
+        {"kind": "movie", "service_id": 91, "title": "Lantern Street (2015)",
+         "size_bytes": 3_500_000_000, "flagged_at": now - 25 * DAY,
+         "evidence": {}, "state": "REMOVED", "reason": None,
+         "removed_at": now - 12 * DAY, "item_id": "00",
+         "removed_by": "demo_admin"},
+    ])
+
+
+def build(state_dir=None):
+    """Seed `state_dir` (a fresh temp dir by default) and return
+    (store, services). Points gui.config at that dir; the caller restores
+    it with config.set_state_dir(previous) if it cares."""
+    import broomarr
+
+    if state_dir is None:
+        state_dir = tempfile.mkdtemp(prefix="broomarr-demo-")
+    os.makedirs(state_dir, exist_ok=True)
+    config.set_state_dir(state_dir)
+
+    services = DemoServices()
+    cfg = dict(DEMO_CFG)
+    lib = broomarr.Library(cfg, fetch=services.fetch)
+    movie_lib = broomarr.MovieLibrary(cfg, fetch=services.fetch)
+    store = data.Data(cfg=cfg, lib=lib, movie_lib=movie_lib,
+                      request=services.request)
+    store.run_scan()
+    _seed_queue_and_history(store, services)
+    return store, services

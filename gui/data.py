@@ -63,11 +63,16 @@ class Data:
     hold queue. One instance lives for the life of the GUI process.
     """
 
-    def __init__(self):
-        self.cfg = None
-        self.lib = None
-        self.movie_lib = None
+    def __init__(self, cfg=None, lib=None, movie_lib=None, request=None):
+        """The injectable arguments exist for demo mode and tests; a live
+        install passes none and everything is built lazily from config.
+        `request` is the callable reclaim.execute uses for non-GET calls.
+        """
+        self.cfg = cfg
+        self.lib = lib
+        self.movie_lib = movie_lib
         self.last_scan = None
+        self.request = request or reclaim.http_request
 
     def ensure_libraries(self):
         if self.cfg is None:

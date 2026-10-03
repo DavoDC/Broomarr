@@ -16,15 +16,21 @@ only ever runs from the explicit Re-scan button.
 """
 from __future__ import annotations
 
+import argparse
 import datetime
+import json
+import sys
 import threading
 
+from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, config, data
+from gui import auth, config, data, status
+from gui import demo as demo_mod
 
 STORE = data.Data()
+DEMO = False
 
 # Guards the execute path specifically: a second do_execute() invocation
 # must not be able to proceed while one is already running against the
@@ -71,11 +77,13 @@ def _build_dashboard(container):
 
         with ui.row().classes("w-full items-center justify-between"):
             ui.label("Dashboard").classes("text-xl font-bold")
-            age_label = ui.label(data.format_age(age_days))
+            age_label = ui.label(data.format_age(age_days)).props(
+                "data-testid=scan-age")
             if age_days is not None and age_days > 3:
                 age_label.style("color:%s" % AMBER_COLOR)
 
-            rescan_button = ui.button("Re-scan")
+            rescan_button = ui.button("Re-scan").props(
+                "data-testid=rescan-button")
 
             async def do_rescan():
                 # Offloaded to a thread and the button shows its own
@@ -132,7 +140,8 @@ def _build_dashboard(container):
         ui.label("SERVICE HEALTH").classes("text-sm font-bold").style(
             "margin-top:16px;color:#999;")
 
-        health_button = ui.button("Run health check").props("outline")
+        health_button = ui.button("Run health check").props(
+            "outline data-testid=health-button")
         health = ui.column().classes("w-full")
 
         async def do_check():
@@ -176,13 +185,15 @@ def _reason_badge(safe, reasons):
 def _build_review_table(container, kind, safe_items, blocked_items,
                         show_all_state):
     with container:
-        ui.label(TAB_LABELS[kind]).classes("text-xl font-bold")
+        ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
+            "text-xl font-bold")
         if not safe_items and not blocked_items:
             ui.label("Nothing here yet - run a scan from the Dashboard.")
             return
 
         show_all = ui.checkbox(
-            "Show blocked items too", value=show_all_state[0])
+            "Show blocked items too", value=show_all_state[0]).props(
+            "data-testid=show-blocked-%s" % kind)
 
         def on_flag(kind_, item_):
             try:
@@ -195,7 +206,8 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                       % (item_["title"], item_id))
             render_rows()
 
-        rows_container = ui.column().classes("w-full")
+        rows_container = ui.column().classes("w-full").props(
+            "data-testid=table-%s" % kind)
 
         def render_rows():
             show_all_state[0] = show_all.value
@@ -218,7 +230,10 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                     return
                 for item in items:
                     with ui.row().classes(
-                            "w-full items-center").style(_card_style()):
+                            "w-full items-center").style(
+                                _card_style()).props(
+                                    "data-testid=row-%s-%s"
+                                    % (kind, item["id"])):
                         ui.html(_reason_badge(item["safe"], item["reasons"]))
                         with ui.column().style("flex:1;"):
                             title = item["title"]
@@ -236,12 +251,15 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                         if item["safe"]:
                             if item["id"] in flagged_ids:
                                 ui.button("Already flagged").props(
-                                    "disable")
+                                    "disable data-testid=flagged-%s-%s"
+                                    % (kind, item["id"]))
                             elif auth.is_admin():
                                 ui.button(
                                     "Flag for removal",
                                     on_click=lambda _, i=item: on_flag(
-                                        kind, i))
+                                        kind, i)).props(
+                                    "data-testid=flag-%s-%s"
+                                    % (kind, item["id"]))
                             # A viewer sees the same evidence with no
                             # flag control at all.
 
@@ -288,7 +306,8 @@ def _build_blocked(container):
             ui.label("Nothing is blocked - or nothing has been scanned yet.")
             return
         for item in all_blocked:
-            with ui.column().style(_card_style()).classes("w-full"):
+            with ui.column().style(_card_style()).classes("w-full").props(
+                    "data-testid=row-blocked-%s" % item["id"]):
                 ui.label(item["title"]).classes("font-bold")
                 for reason in item["reasons"]:
                     ui.label("- %s" % reason)
@@ -331,7 +350,8 @@ def _build_hold(container):
                            / 86400)
             remaining = max(0, hold_days - elapsed_days)
             with ui.row().classes(
-                    "w-full items-center").style(_card_style()):
+                    "w-full items-center").style(_card_style()).props(
+                        "data-testid=row-hold-%s" % item_id):
                 with ui.column().style("flex:1;"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
@@ -351,7 +371,8 @@ def _build_hold(container):
                         build_active_tab()
 
                     ui.button("Cancel", on_click=do_cancel).props(
-                        "outline color=grey")
+                        "outline color=grey data-testid=cancel-%s"
+                        % item_id)
 
         ui.label("READY TO REMOVE").classes("text-sm font-bold").style(
             "margin-top:16px;color:#999;")
@@ -359,7 +380,8 @@ def _build_hold(container):
             ui.label("Nothing is ready to remove.")
         for item_id, record in due:
             with ui.row().classes(
-                    "w-full items-center").style(_card_style()):
+                    "w-full items-center").style(_card_style()).props(
+                        "data-testid=row-ready-%s" % item_id):
                 with ui.column().style("flex:1;"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
@@ -377,7 +399,8 @@ def _build_hold(container):
                         build_active_tab()
 
                     ui.button("Cancel", on_click=do_cancel).props(
-                        "outline color=grey")
+                        "outline color=grey data-testid=cancel-%s"
+                        % item_id)
 
         if due:
             scan_age = STORE.scan_age_days()
@@ -406,13 +429,14 @@ def _build_hold(container):
                         "font-size:12px;color:#ccc;")
                     confirm_input = ui.input().props(
                         'aria-label="Type REMOVE to enable removal" '
-                        'autofocus')
+                        'autofocus data-testid=confirm-input')
                     mismatch_label = ui.label("").style(
                         "color:%s;font-size:12px;min-height:16px;"
                         % AMBER_COLOR)
                     remove_button = ui.button("Remove %d item(s)"
                                              % len(due))
-                    remove_button.props("color=red")
+                    remove_button.props(
+                        "color=red data-testid=remove-button")
                     remove_button.set_enabled(False)
 
                     def check_confirm(e):
@@ -477,7 +501,8 @@ def _build_hold(container):
                                 result = await nicegui_run.io_bound(
                                     reclaim.execute, STORE.lib,
                                     STORE.movie_lib, fresh_queue,
-                                    still_due, cfg)
+                                    still_due, cfg,
+                                    request=STORE.request)
                                 STORE.record_removal_actor(
                                     result["removed"],
                                     auth.username_for_record())
@@ -516,7 +541,8 @@ def _build_history(container):
             # Absent on any record written before this field existed.
             if record.get("removed_by"):
                 line += "   by %s" % record["removed_by"]
-            with ui.column().style(_card_style()).classes("w-full"):
+            with ui.column().style(_card_style()).classes("w-full").props(
+                    "data-testid=row-history-%s" % record.get("item_id")):
                 ui.label(line)
 
 
@@ -529,27 +555,68 @@ BUILDERS = {
     "history": _build_history,
 }
 
-_active_container = {"container": None, "key": None}
+# Per-client tab state (GUI-11). This used to be one module-level dict
+# shared by every browser session, so a rebuild in one tab repainted
+# whichever session had navigated last. Keyed by NiceGUI client id now;
+# an entry is dropped when its client is deleted.
+_TAB_STATE = {}
 
 
-def build_active_tab():
-    key = _active_container["key"]
-    container = _active_container["container"]
+def tab_state_for(client_id):
+    return _TAB_STATE.setdefault(client_id, {"container": None, "key": None})
+
+
+def forget_client(client_id):
+    _TAB_STATE.pop(client_id, None)
+
+
+def _current_client_id():
+    return ui.context.client.id
+
+
+def build_active_tab(client_id=None):
+    if client_id is None:
+        client_id = _current_client_id()
+    state = tab_state_for(client_id)
+    key, container = state["key"], state["container"]
     if container is None or key is None:
         return
     container.clear()
     BUILDERS[key](container)
 
 
+def status_json():
+    """GET /status.json - read-only drive handle (GUI-3). Refuses an
+    anonymous caller itself when gui_users is configured, on top of the
+    login middleware, so the gate does not depend on middleware order."""
+    if auth.is_enabled() and auth.current_user() is None:
+        return JSONResponse({"error": "login required"}, status_code=401)
+    return JSONResponse(status.build_status(STORE, TAB_LABELS, demo=DEMO))
+
+
+app.add_api_route("/status.json", status_json, methods=["GET"])
+
+
 @ui.page("/")
-def index():
+def index(tab: str = "dashboard"):
     ui.dark_mode().enable()
+    client = ui.context.client
+    client_id = client.id
+    client.on_delete(lambda: forget_client(client_id))
+    if tab not in BUILDERS:
+        tab = "dashboard"
     # Visible focus rings everywhere - the accessibility finding
     # was not limited to the destructive confirm,
     # and this is the cheap global fix for all of it.
     ui.add_head_html(
         "<style>*:focus-visible{outline:2px solid #4caf50 !important;"
         "outline-offset:2px;}</style>")
+    # window.__debug (GUI-3): the same snapshot /status.json serves, plus
+    # the active tab, so a browser agent can read state without scraping.
+    snapshot = status.build_status(STORE, TAB_LABELS, demo=DEMO)
+    snapshot["active_tab"] = tab
+    ui.add_head_html("<script>window.__debug = %s;</script>"
+                     % json.dumps(snapshot).replace("</", "<\\/"))
 
     with ui.row().classes("w-full no-wrap").style("gap:0;align-items:stretch;"):
         with ui.column().style(
@@ -557,8 +624,14 @@ def index():
                 "min-height:100vh;gap:4px;"):
             ui.label("BROOMARR").classes("text-lg font-bold").style(
                 "padding:0 16px;")
+            if DEMO:
+                ui.label("DEMO DATA").props("data-testid=demo-badge").style(
+                    "margin:0 16px;background:%s;color:#111;padding:1px 8px;"
+                    "border-radius:10px;font-size:11px;font-weight:700;"
+                    "width:fit-content;" % AMBER_COLOR)
             age_days = STORE.scan_age_days()
-            ui.label(data.format_age(age_days)).style(
+            ui.label(data.format_age(age_days)).props(
+                "data-testid=scan-banner").style(
                 "padding:0 16px;color:#999;font-size:12px;")
 
             if auth.is_enabled():
@@ -576,11 +649,14 @@ def index():
                         ui.button("Log out", on_click=do_logout).props(
                             "flat dense size=sm")
 
-            main_area = {"container": None}
-
-            def switch(key):
-                _active_container["key"] = key
-                build_active_tab()
+            def switch(key, initial=False):
+                tab_state_for(client_id)["key"] = key
+                build_active_tab(client_id)
+                if not initial:
+                    ui.run_javascript(
+                        "if (window.__debug) window.__debug.active_tab = %s;"
+                        "history.replaceState(null, '', '/?tab=%s');"
+                        % (json.dumps(key), key))
 
             for group_label, keys in NAV_GROUPS:
                 border = ("border-top:2px solid %s;" % AMBER_COLOR
@@ -597,13 +673,42 @@ def index():
                         if pending_count:
                             label += " (%d)" % pending_count
                     ui.button(label, on_click=lambda _, k=key: switch(k)
-                             ).props("flat align=left").style(
+                             ).props("flat align=left data-testid=tab-%s"
+                                     % key).style(
                         "width:100%;justify-content:flex-start;")
 
         with ui.column().classes("w-full").style("padding:16px;") as content:
-            _active_container["container"] = content
+            tab_state_for(client_id)["container"] = content
 
-    switch("dashboard")
+    switch(tab, initial=True)
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(prog="python -m gui.main")
+    parser.add_argument("--demo", action="store_true",
+                        help="serve invented fixture data, no network, "
+                             "on port %d" % demo_mod.DEMO_PORT)
+    parser.add_argument("--port", type=int, default=None,
+                        help="demo mode only: override the demo port")
+    args = parser.parse_args(argv)
+    if args.port is not None and not args.demo:
+        parser.error("--port is only valid together with --demo")
+    return args
+
+
+def run_demo(port=None):
+    """Demo mode: temp state dir, fixture services, no config.json, no
+    login, loopback only, and never the live port."""
+    global STORE, DEMO
+    port = port or demo_mod.DEMO_PORT
+    live_cfg = auth._load_cfg()
+    demo_mod.check_port(port, live_cfg)
+    STORE, _services = demo_mod.build()
+    DEMO = True
+    # Auth stays off in demo whatever the live config says.
+    auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
+    ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,
+           reload=False, favicon="\U0001F9F9", dark=True, show=False)
 
 
 def run():
@@ -641,4 +746,8 @@ def run():
 
 
 if __name__ in {"__main__", "__mp_main__"}:
-    run()
+    _args = parse_args(sys.argv[1:])
+    if _args.demo:
+        run_demo(_args.port)
+    else:
+        run()

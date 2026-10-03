@@ -27,6 +27,8 @@ python -m pytest tests -q          run the suite
 python src/broomarr.py --all       scan the library (needs live Sonarr + Tautulli)
 python src/broomarr.py "Title"     explain one show
 python -m gui.main                 GUI, localhost only - scripts/run-gui.bat wraps this
+python -m gui.main --demo          GUI on fixture data, port 8473, no network or config
+curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo flag, sha (demo port)
 ```
 
 ## Layout

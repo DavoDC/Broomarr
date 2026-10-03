@@ -94,10 +94,22 @@ def _load_cfg():
     GUI process. Cheap - it is one small JSON file, and this is never on
     a hot path (login attempts and page-nav checks only).
     """
+    if _cfg_override is not None:
+        return _cfg_override
     try:
         return broomarr.load_config()
     except SystemExit:
         return {}
+
+
+# Demo mode pins the config auth sees to the fixture config (no gui_users),
+# so a live config.json never turns the demo into a login wall.
+_cfg_override = None
+
+
+def set_cfg_override(cfg):
+    global _cfg_override
+    _cfg_override = cfg
 
 
 def is_enabled(cfg=None):

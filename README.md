@@ -87,7 +87,19 @@ For the GUI - Dashboard, TV Shows, Movies, Blocked, and the Hold Queue where a f
 python -m gui.main
 ```
 
-or `scripts\run-gui.bat` on Windows. It binds to `127.0.0.1` only by default and opens at `http://localhost:8472`. It never scans on launch; press Re-scan on the Dashboard once it is open.
+or `scripts\run-gui.bat` on Windows. It binds to `127.0.0.1` only by default and serves at `http://localhost:8472`. Neither the command nor the launcher opens a browser for you; open that address yourself. It never scans on launch; press Re-scan on the Dashboard once it is open.
+
+#### Demo mode
+
+```
+python -m gui.main --demo
+```
+
+Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port.
+
+#### Status endpoint and test handles
+
+`GET /status.json` returns read-only JSON: `tabs`, `counts` per tab, `last_scan` (epoch seconds or null), `demo` and `build_sha`. When `gui_users` is configured it needs a login like every other route. The same snapshot is on the page as `window.__debug` (plus `active_tab`). Each tab has a deep link, `/?tab=hold` (`dashboard`, `tv`, `movies`, `blocked`, `hold`, `history`), and the interactive parts carry `data-testid` attributes such as `tab-hold`, `row-tv-<id>`, `flag-tv-<id>`, `cancel-<id>`, `confirm-input` and `demo-badge`.
 
 ### Giving someone else access
 

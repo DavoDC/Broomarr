@@ -264,6 +264,8 @@ This is not a nicety. The planning notes' auto-delete proposal wants "a persiste
 
 `scripts/run-gui.bat` on Windows, following the existing `scripts/run.bat` thin-wrapper contract: check `config/config.json` exists and print the setup step if not, launch, `cmd /k` so the window survives. Host binds to `localhost` explicitly, not `0.0.0.0`, and this is asserted by a test rather than left to a default. Local-first means local-only until a separate design says otherwise, and the planning notes already hold the mesh-network argument for the day that changes.
 
+`python -m gui.main --demo` serves invented fixture data on port 8473 (never the live port) from a temp state dir, with the fake services answering GET only. Drive handles for scripts and browser agents: deep links `/?tab=<dashboard|tv|movies|blocked|hold|history>`, `data-testid` attributes on tabs, tables, rows and action buttons, a read-only `GET /status.json` (tabs, counts per tab, last scan, demo flag, build sha; login required when `gui_users` is set) and the same snapshot as `window.__debug`.
+
 Hot-reload during development follows `AudioManager/gui/hot_reload.py`'s contract if it is wanted, but it is not part of this build.
 
 ---

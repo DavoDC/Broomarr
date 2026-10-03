@@ -81,7 +81,7 @@ def test_both_do_cancel_closures_call_require_admin_first():
 def test_do_execute_calls_require_admin_first():
     source = _read_main()
     idx = source.index("async def do_execute():")
-    body = source[idx:idx + 3000]
+    body = source[idx:idx + 4000]
     idx_call = body.index("auth.require_admin()")
     idx_mutate = body.index("reclaim.execute")
     assert idx_call < idx_mutate, (
@@ -92,7 +92,7 @@ def test_do_execute_calls_require_admin_first():
 def test_do_execute_records_the_acting_username():
     source = _read_main()
     idx = source.index("async def do_execute():")
-    body = source[idx:idx + 3000]
+    body = source[idx:idx + 4000]
     assert "auth.username_for_record()" in body
     assert "record_removal_actor" in body
 

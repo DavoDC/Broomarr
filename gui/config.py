@@ -33,3 +33,17 @@ def gui_host(cfg):
 
 def gui_port(cfg):
     return cfg.get("gui_port") or DEFAULT_GUI_PORT
+
+
+def set_state_dir(path):
+    """Repoint every state file at `path` (demo mode and tests use a temp
+    dir so live state is never read or written). Returns the previous
+    directory so a caller can restore it.
+    """
+    global STATE_DIR, LAST_SCAN_PATH, QUEUE_PATH, HISTORY_PATH
+    previous = STATE_DIR
+    STATE_DIR = path
+    LAST_SCAN_PATH = os.path.join(path, "last-scan.json")
+    QUEUE_PATH = os.path.join(path, "reclaim-queue.json")
+    HISTORY_PATH = os.path.join(path, "reclaim-history.json")
+    return previous
