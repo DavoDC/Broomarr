@@ -44,6 +44,9 @@ CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 SECONDS_PER_DAY = 86400
 
+# Tag labels that protect an item when config has no usable `keep_tags`.
+DEFAULT_KEEP_TAGS = ("keep",)
+
 
 def load_config(path=CONFIG):
     if not os.path.exists(path):
@@ -194,6 +197,52 @@ class _ServiceClient:
         """
         return matches_watcher(self.watcher, name)
 
+    def keep_tag_names(self):
+        """Lowercased tag labels that mean "never touch this". Config key
+        `keep_tags` (a non-empty list of non-empty strings); anything else,
+        absent, malformed or empty, falls back to ["keep"] rather than to
+        "no keep tags" - a bad config must never switch the protection off.
+        """
+        configured = self.cfg.get("keep_tags")
+        if (isinstance(configured, list) and configured
+                and all(isinstance(n, str) and n.strip()
+                        for n in configured)):
+            return {n.strip().lower() for n in configured}
+        return set(DEFAULT_KEEP_TAGS)
+
+    def _read_tags(self):
+        raise NotImplementedError
+
+    def keep_reason(self, obj):
+        """None if `obj` (a Sonarr series or Radarr movie dict) carries no
+        keep tag, otherwise the reason it must block. Fails closed: a tags
+        field of the wrong shape, an unreadable tag list, or a tag id the
+        service does not list all return a reason, never None. An item with
+        no tags needs no lookup. Sonarr and Radarr always send `tags`; an
+        absent field is read as untagged.
+        """
+        tags = obj.get("tags")
+        if not tags:
+            if tags is None or isinstance(tags, list):
+                return None
+            return "tags field is unreadable - cannot rule out a keep tag"
+        if not isinstance(tags, list):
+            return "tags field is unreadable - cannot rule out a keep tag"
+        try:
+            labels = {t["id"]: str(t["label"]).strip().lower()
+                      for t in self._read_tags()}
+        except Exception as exc:
+            return ("could not read tags to rule out a keep tag: %s" % exc)
+        keep = self.keep_tag_names()
+        for tag_id in tags:
+            label = labels.get(tag_id)
+            if label is None:
+                return ("tag id %r is not in the service's tag list - "
+                        "cannot rule out a keep tag" % (tag_id,))
+            if label in keep:
+                return "tagged %r - never selected for removal" % label
+        return None
+
 
 class Library(_ServiceClient):
     """Everything Broomarr knows about TV, from Sonarr and Tautulli."""
@@ -208,6 +257,9 @@ class Library(_ServiceClient):
 
     def series(self):
         return self.sonarr("/api/v3/series")
+
+    def _read_tags(self):
+        return self.sonarr("/api/v3/tag")
 
     def watch_index(self, titles=None):
         """Distinct episodes watched per show per user, from Tautulli history.
@@ -305,6 +357,12 @@ class Library(_ServiceClient):
         """
         reasons = []
 
+        # A keep tag outranks everything, in the cheap pass too (it is not
+        # an episode-list condition, so the prefilter stays weaker).
+        keep = self.keep_reason(series)
+        if keep:
+            return False, [keep]
+
         if not users:
             return False, ["no watch history at all - "
                            "cannot confirm anyone finished it"]
@@ -397,6 +455,9 @@ class MovieLibrary(_ServiceClient):
             raise _wrap_service_error(
                 "Radarr", self.cfg["radarr_url"], exc) from exc
 
+    def _read_tags(self):
+        return self.radarr("/api/v3/tag")
+
     def movies(self):
         """Radarr's bulk movie list, cached for this instance's lifetime -
         _duplicate_keys(), movie_facts() and verdict() all need it and a
@@ -471,6 +532,20 @@ class MovieLibrary(_ServiceClient):
         since-deleted-on-disk file safe.
         """
         reasons = []
+
+        # A keep tag outranks everything. Checked on the caller's copy AND
+        # on Radarr's live list entry, so a stale untagged copy cannot hide
+        # a tag added since.
+        try:
+            live = next((m for m in self.movies()
+                         if m.get("id") == movie.get("id")), None)
+        except Exception as exc:
+            return False, ["could not read movie list from Radarr: %s" % exc]
+        for candidate in (movie, live):
+            if candidate is not None:
+                keep = self.keep_reason(candidate)
+                if keep:
+                    return False, [keep]
 
         try:
             duplicates = self._duplicate_keys()

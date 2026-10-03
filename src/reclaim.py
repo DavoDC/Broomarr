@@ -307,6 +307,24 @@ def _identity_mismatch(record, live):
     return None
 
 
+def refuse_if_keep(lib, movie_lib, kind, service_id, title):
+    """Flag-time guard: raise ReclaimError unless the item's LIVE Sonarr or
+    Radarr record is readable and carries no keep tag. Re-reads the single
+    record (never a cached bulk list) and fails closed - an unreadable or
+    vanished record refuses just as a keep tag does. Called before anything
+    is written to the queue.
+    """
+    record = {"kind": kind, "service_id": service_id, "title": title}
+    live = _fetch_single(lib, movie_lib, record)
+    if live is None:
+        raise ReclaimError("refusing to flag %r: no longer found in the "
+                           "service" % title)
+    client = lib if kind == "tv" else movie_lib
+    reason = client.keep_reason(live)
+    if reason:
+        raise ReclaimError("refusing to flag %r: %s" % (title, reason))
+
+
 def _reverify(lib, movie_lib, record):
     """Re-run verdict() against live Sonarr/Radarr and Tautulli data right
     now, from scratch - the whole reason the hold exists is that this can
@@ -325,6 +343,9 @@ def _reverify(lib, movie_lib, record):
         mismatch = _identity_mismatch(record, series)
         if mismatch:
             raise ReclaimError("refusing %r: %s" % (record["title"], mismatch))
+        keep = lib.keep_reason(series)
+        if keep:
+            return False, [keep]
         index = lib.watch_index()
         users = index.get(series["title"].lower(), {})
         return lib.verdict(series, users)
@@ -335,6 +356,9 @@ def _reverify(lib, movie_lib, record):
     mismatch = _identity_mismatch(record, movie)
     if mismatch:
         raise ReclaimError("refusing %r: %s" % (record["title"], mismatch))
+    keep = movie_lib.keep_reason(movie)
+    if keep:
+        return False, [keep]
     index = movie_lib.movie_watch_index()
     key = broomarr._movie_key(movie)
     users = index.get(key, {}) if key is not None else {}

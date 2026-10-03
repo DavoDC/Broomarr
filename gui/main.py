@@ -295,7 +295,11 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             except PermissionError as exc:
                 ui.notify(str(exc), type="negative")
                 return
-            item_id = STORE.flag(kind_, item_)
+            try:
+                item_id = STORE.flag(kind_, item_)
+            except data.reclaim.ReclaimError as exc:
+                ui.notify(str(exc), type="negative")
+                return
             # Resolved before render_rows(), which deletes the clicked
             # button and with it the slot context.
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")

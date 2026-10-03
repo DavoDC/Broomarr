@@ -267,6 +267,9 @@ class Data:
         carries scanned_at from the scan this item came from, which is
         what reclaim.execute()'s scan-freshness interlock checks later.
         """
+        self.ensure_libraries()
+        reclaim.refuse_if_keep(self.lib, self.movie_lib, kind, item["id"],
+                               item["title"])
         scan = self.load_cached_scan()
         evidence = dict(item, scanned_at=scan["scanned_at"] if scan else None)
         if kind == "tv":

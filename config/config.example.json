@@ -9,6 +9,9 @@
   "radarr_url": "http://localhost:7878",
   "radarr_api_key": "PUT_YOUR_RADARR_API_KEY_HERE",
 
+  "_comment_keep_tags": "Optional - Sonarr/Radarr tag labels (case-insensitive) that mean never touch this item. Defaults to [\"keep\"]; a missing or malformed value also falls back to that, never to no protection.",
+  "keep_tags": ["keep"],
+
   "watcher": "Some User",
   "quiet_days": 14,
 
