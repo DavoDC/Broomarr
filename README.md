@@ -93,6 +93,19 @@ python src/broomarr.py --movies           scan movies only (needs radarr_url/rad
 python src/broomarr.py "Some Show"        explain one show in full (names missing episodes as an incomplete-series protection)
 ```
 
+`--check` also checks Radarr when `radarr_url` and `radarr_api_key` are set, and prints `Radarr not configured, movies skipped` when they are not.
+
+The Hold Queue is also operable without the browser, through a separate module so the decision engine never imports the write path:
+
+```
+python src/queue_cli.py --flag "Some Show"         flag one safe TV show
+python src/queue_cli.py --flag-movie "Some Film"   flag one safe movie
+python src/queue_cli.py --queue                    list the Hold Queue (state, title, flagged at, due at, reason) and History
+python src/queue_cli.py --cancel <id or title>     cancel a PENDING item
+```
+
+`--flag` and `--flag-movie` take a title from the cached scan's safe list (`state/last-scan.json`, written by the GUI's Re-scan), run the same code as the GUI's Flag button (live keep-tag re-read, local queue write only) and print when the item becomes due. Blocked, ambiguous or unknown titles are refused. There is deliberately no remove command: real deletion stays in the GUI behind the typed REMOVE confirmation, and a test asserts the CLI module has no path to `reclaim.execute`.
+
 On Windows, `scripts\run.bat` prompts for the mode and keeps the window open.
 
 For the GUI - Dashboard, TV Shows, Movies, Blocked, and the Hold Queue where a flagged item can actually be removed after its hold elapses - run:
