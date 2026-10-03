@@ -15,7 +15,20 @@ import broomarr
 
 SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
-FAKE_PKG = 'API_VERSION = "%s"\n'
+FAKE_PKG = '''API_VERSION = "%s"
+class ArrError(Exception):
+    pass
+def require(major, minor=0):
+    have = [int(p) for p in API_VERSION.split(".")]
+    if have[0] != major or have[1] < minor:
+        raise ArrError("arrkit has API_VERSION %%s; the consumer needs major %%d." %% (API_VERSION, major))
+def resolve_instance(name, config_path=None, app=None):
+    from arrkit import config
+    inst = config.get_instance(name, config_path)
+    if app and inst.type != app:
+        raise ArrError("Instance %%r is type %%r, but a %%s instance is needed." %% (name, inst.type, app))
+    return inst
+'''
 
 FAKE_CONFIG = '''
 import json, os
@@ -50,7 +63,7 @@ def clean_arrkit_modules():
     sys.path[:] = path
 
 
-def make_arrkit(tmp_path, version="1.0.0", instances=None):
+def make_arrkit(tmp_path, version="1.2.0", instances=None):
     root = tmp_path / "kit"
     pkg = root / "src" / "arrkit"
     pkg.mkdir(parents=True)
