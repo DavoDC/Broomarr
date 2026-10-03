@@ -8,6 +8,7 @@ docs/design/gui-design.md "No auto-scan on launch".
 """
 import datetime
 import json
+import math
 import os
 import time
 
@@ -271,12 +272,12 @@ class Data:
                                item["title"])
         scan = self.load_cached_scan()
         evidence = dict(item, scanned_at=scan["scanned_at"] if scan else None)
-        if kind == "tv":
-            service_id = item["id"]
-            size_bytes = int(item["size_gb"] * 1e9)
-        else:
-            service_id = item["id"]
-            size_bytes = item["size_bytes"]
+        service_id = item["id"]
+        size_bytes = item.get("size_bytes")
+        if size_bytes is None:
+            # A cached scan from before size_bytes existed: round UP so
+            # the max_bytes cap is never checked against less than real.
+            size_bytes = math.ceil(item["size_gb"] * 1e9)
         return self.queue().flag(kind, service_id, item["title"],
                                  size_bytes, evidence)
 

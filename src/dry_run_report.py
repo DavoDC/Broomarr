@@ -106,6 +106,7 @@ def evaluate(lib):
             "title": series["title"],
             "tvdb_id": series.get("tvdbId"),
             "size_gb": _gb(series),
+            "size_bytes": int(series["statistics"]["sizeOnDisk"]),
             "status": series.get("status"),
             "ended": series.get("ended"),
             "watcher_matched": watcher,

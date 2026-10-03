@@ -227,3 +227,33 @@ def test_existing_interlocks_still_hold_with_the_keep_check(tmp_path):
                              request=request)
     assert result["removed"] == [item]
     assert len(request.calls) == 1 and request.calls[0][1] == "DELETE"
+
+
+@pytest.mark.parametrize("size_bytes", [1_234_567_891, 987_654_321_987])
+def test_gui_flag_stores_exact_bytes_for_tv_like_movies(
+        tmp_path, monkeypatch, size_bytes):
+    """SIZE-1: the stored size is item['size_bytes'] on both sides, so the
+    max_bytes interlock sums the same number for TV and movies."""
+    from gui import config as gui_config, data
+    monkeypatch.setattr(gui_config, "QUEUE_PATH", str(tmp_path / "q.json"))
+    monkeypatch.setattr(gui_config, "HISTORY_PATH", str(tmp_path / "h.json"))
+    lib, mlib = libs([tv([])], [film([])])
+    store = data.Data(cfg=CONFIG, lib=lib, movie_lib=mlib)
+    tv_id = store.flag("tv", {"id": 1, "title": "A Show",
+                              "size_gb": 0.5,  # deliberately lossy
+                              "size_bytes": size_bytes})
+    assert store.queue().items[tv_id]["size_bytes"] == size_bytes
+
+
+def test_gui_flag_on_an_old_scan_without_size_bytes_never_undercounts(
+        tmp_path, monkeypatch):
+    """A cached scan from before size_bytes existed falls back to the GB
+    figure rounded UP, so the cap is never checked against less than real."""
+    from gui import config as gui_config, data
+    monkeypatch.setattr(gui_config, "QUEUE_PATH", str(tmp_path / "q.json"))
+    monkeypatch.setattr(gui_config, "HISTORY_PATH", str(tmp_path / "h.json"))
+    lib, mlib = libs([tv([])], [film([])])
+    store = data.Data(cfg=CONFIG, lib=lib, movie_lib=mlib)
+    item_id = store.flag("tv", {"id": 1, "title": "A Show",
+                                "size_gb": 1.234567891})
+    assert store.queue().items[item_id]["size_bytes"] >= 1_234_567_891

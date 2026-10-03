@@ -7,6 +7,8 @@ own safety logic instead of reusing broomarr.Library, that is the bug.
 """
 import datetime
 import os
+
+import pytest
 import sys
 
 sys.path.insert(0, os.path.join(
@@ -233,3 +235,17 @@ def test_render_report_never_contains_the_word_deleted():
 
     assert "was deleted" not in text.lower()
     assert "has been deleted" not in text.lower()
+
+
+def test_evaluate_carries_exact_size_bytes_beside_size_gb():
+    """SIZE-1: the exact integer byte count survives, not just a float GB."""
+    exact = 1_234_567_891
+    lib = full_library(
+        [series(1, "Finished Show", size_gb=exact / 1e9)],
+        {1: six_episodes()},
+        watched_rows("Finished Show", 6))
+    safe_items, _, _, _ = report.evaluate(lib)
+    item = safe_items[0]
+    assert item["size_bytes"] == exact
+    assert isinstance(item["size_bytes"], int)
+    assert item["size_gb"] == pytest.approx(exact / 1e9)
