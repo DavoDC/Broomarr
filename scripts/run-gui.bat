@@ -1,24 +1,40 @@
 @echo off
-REM Launcher for the Broomarr GUI (docs/design/gui-design.md). Starts the
-REM NiceGUI app bound to localhost only - see tests/test_no_gui_dependency.py
-REM for the check that keeps it that way. --no-pause exits cleanly instead
-REM of leaving the window open - see feedback_windows.md.
-title Broomarr GUI
-set START_TIME=%TIME%
+:: Broomarr GUI, windowless. Serves http://127.0.0.1:8472/ (port from config\config.json), loopback only by default.
+:: The server runs under pythonw and this window closes at once. It is started by `gui.launch --launch` (detached, logs to
+:: data\logs\), NOT by `start`, because a start child inherits this shell's pipes and a caller waiting on them would hang.
+:: A preflight (python, nicegui, config, port) runs first; only when it FAILS does this window stay open with the reason,
+:: because a failed windowless start would otherwise be silent. Re-running replaces a GUI already on the port.
+:: Usage: run-gui.bat [--demo [--demo-scenario NAME] [--port N]] [--no-browser] [--no-watch] [--no-pause]
+::        run-gui.bat --stop [--demo --port N]   stops it (console, shows the result; --stop must come first)
+::        --demo serves invented fixture data on port 8473, no config needed.
+::        --no-pause makes a failed start exit with code 2 instead of holding the window (automation).
+:: Code edits restart it and the open page reloads itself (hot reload); --no-watch turns that off.
 cd /d "%~dp0.."
+if "%1"=="--stop" goto console
+where python >nul 2>nul || goto nopython
+where pythonw >nul 2>nul || goto nopython
+python -m gui.launch --preflight %* || goto failed
+python -m gui.launch --launch %* || goto failed
+exit /b 0
 
-if not exist "config\config.json" (
-    echo [ERROR] config\config.json not found.
-    echo Copy config\config.example.json to config\config.json and fill in your Sonarr/Tautulli API keys.
-    if not "%1"=="--no-pause" cmd /k
-    exit /b 1
-)
-
-python -m gui.main
-
+:nopython
 echo.
-echo ============================================================
-echo [DONE] Broomarr GUI stopped. Start: %START_TIME%  End: %TIME%
-echo ============================================================
+echo [FAILED] python or pythonw is not on PATH. Install Python 3 and tick "Add to PATH", then run this again.
+goto hold
+
+:failed
 echo.
-if not "%1"=="--no-pause" cmd /k
+echo [FAILED] The GUI was not started. Fix the problem above, then run this again.
+
+:hold
+if "%1"=="--no-pause" exit /b 2
+cmd /k
+exit /b 2
+
+:console
+set START_TIME=%TIME%
+python -m gui.launch %*
+set GUI_RC=%ERRORLEVEL%
+echo.
+echo [DONE] Start: %START_TIME%  End: %TIME%  Exit: %GUI_RC%
+exit /b %GUI_RC%
