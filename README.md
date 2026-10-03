@@ -51,7 +51,7 @@ The decision engine cannot delete. `src/broomarr.py` makes no write call to anyt
 
 ## Setup
 
-Python 3.8 or newer. No dependencies, standard library only.
+Python 3.8 or newer. The command-line tool needs nothing else: no dependencies, standard library only. The optional GUI needs NiceGUI, installed once with `pip install -r gui/requirements.txt`; the launcher's preflight tells you if it is missing.
 
 ```
 git clone https://github.com/<you>/Broomarr.git
@@ -68,6 +68,10 @@ Fill in `config/config.json`, which is gitignored so your keys stay local:
 | `radarr_url`, `radarr_api_key` (optional) | Radarr, Settings - General - API Key. Set both to enable movies, or leave both out - one without the other is refused at startup rather than silently half-working. |
 | `watcher` | the Tautulli friendly name whose viewing decides, matched case-insensitively against the whole name, never a substring (`sam` does not match `samantha`); if two users match, everything blocks as ambiguous |
 | `quiet_days` | how long a show must be left alone, default 14 |
+| `hold_days` | the cooling-off period a flagged item sits in the Hold Queue before it can be offered for removal, default 7 |
+| `max_scan_age_days` | removal is refused when the scan behind an item is older than this, default 3 |
+| `max_items` | most items one removal run may touch; a bigger run aborts entirely rather than removing part of it, default 10 |
+| `max_bytes` | most bytes one removal run may free, with the same abort-not-truncate behaviour, default 250000000000 (250 GB) |
 
 ## Running it
 
