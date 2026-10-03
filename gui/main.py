@@ -239,6 +239,34 @@ def _render_empty_state(kind, safe_items, blocked_items, scanned,
         ui.label(message)
 
 
+def _evidence_drawer(kind, item, quiet_days):
+    """Right-hand drawer for one item: the scanned facts (view.
+    evidence_facts) and the verdict reasons, exactly as scan() recorded
+    them. Read-only; the Flag control stays on the row, not here."""
+    with ui.dialog().props("position=right") as dialog:
+        with ui.card().props(
+                "data-testid=drawer-%s-%s" % (kind, item["id"])).style(
+                "width:min(420px,100vw);height:100vh;overflow:auto;"
+                "border-radius:0;gap:6px;"):
+            with ui.row().classes("w-full items-center justify-between"):
+                ui.label(item["title"]).classes("text-lg font-bold")
+                ui.button(icon="close", on_click=dialog.close).props(
+                    "flat dense round aria-label=Close")
+            ui.html(_reason_badge(item["safe"], item["reasons"]))
+            for label, value in view.evidence_facts(kind, item, quiet_days):
+                with ui.row().classes("w-full no-wrap").style("gap:8px;"):
+                    ui.label(label).style(
+                        "color:#999;font-size:12px;min-width:130px;")
+                    ui.label(value).style("font-size:13px;")
+            ui.label("VERDICT").classes("text-sm font-bold").style(
+                "margin-top:8px;color:#999;")
+            if item["safe"]:
+                ui.label("All conditions hold.")
+            for reason in item["reasons"]:
+                ui.label("- %s" % reason)
+    return dialog
+
+
 def _build_review_table(container, kind, safe_items, blocked_items,
                         show_all_state, scanned=True):
     with container:
@@ -249,9 +277,17 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                                 False)
             return
 
-        show_all = ui.checkbox(
-            "Show blocked items too", value=show_all_state[0]).props(
-            "data-testid=show-blocked-%s" % kind)
+        with ui.row().classes("w-full items-center"):
+            show_all = ui.checkbox(
+                "Show blocked items too", value=show_all_state[0]).props(
+                "data-testid=show-blocked-%s" % kind)
+            search = ui.input(placeholder="Search titles").props(
+                "dense outlined clearable aria-label=\"Search titles\" "
+                "data-testid=search-%s" % kind)
+            sort = ui.select(view.SORT_OPTIONS, value="default",
+                             label="Sort").props(
+                "dense outlined data-testid=sort-%s" % kind).style(
+                "min-width:200px;")
 
         def on_flag(kind_, item_):
             try:
@@ -290,10 +326,12 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             removed = view.removed_ids(kind, scan_at, queue.items,
                                        STORE.history())
             with rows_container:
-                items = safe_items + (blocked_items if show_all.value else [])
+                pool = safe_items + (blocked_items if show_all.value else [])
+                query = (search.value or "").strip()
+                items = view.filter_sort(pool, query, sort.value)
                 if not items:
                     _render_empty_state(kind, safe_items, blocked_items,
-                                        scanned, show_all.value)
+                                        scanned, show_all.value, query)
                     return
                 for item in items:
                     with ui.row().classes(
@@ -312,12 +350,10 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                             ui.label(title).classes("font-bold")
                             ui.label("%.1f GB" % item["size_gb"]).style(
                                 "color:#999;font-size:12px;")
-                        with ui.expansion("evidence").classes("w-full"):
-                            if item["safe"]:
-                                ui.label("All conditions hold.")
-                            else:
-                                for reason in item["reasons"]:
-                                    ui.label("- %s" % reason)
+                        drawer = _evidence_drawer(kind, item, quiet_days)
+                        ui.button("Evidence", on_click=drawer.open).props(
+                            "outline dense data-testid=evidence-%s-%s"
+                            % (kind, item["id"]))
                         if is_removed:
                             ui.label("Removed - re-scan to refresh").props(
                                 "data-testid=removed-%s-%s"
@@ -338,7 +374,10 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                             # A viewer sees the same evidence with no
                             # flag control at all.
 
+        quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
         show_all.on_value_change(lambda _: render_rows())
+        search.on_value_change(lambda _: render_rows())
+        sort.on_value_change(lambda _: render_rows())
         render_rows()
 
 

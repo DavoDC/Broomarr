@@ -41,6 +41,7 @@ def _gather_movies(movie_lib):
         ok, reasons = movie_lib.verdict(movie, users)
         watcher = next((n for n in users if movie_lib.matches_watcher(n)),
                        None)
+        last_ts = users[watcher]["last"] if watcher else None
         item = {
             "id": movie.get("id"),
             "title": movie.get("title"),
@@ -49,6 +50,9 @@ def _gather_movies(movie_lib):
             "size_bytes": movie.get("sizeOnDisk", 0),
             "status": movie.get("status"),
             "watcher_matched": watcher,
+            "last_watched": (
+                datetime.datetime.fromtimestamp(last_ts).strftime("%Y-%m-%d")
+                if last_ts else None),
             "reasons": reasons,
             "safe": ok,
         }

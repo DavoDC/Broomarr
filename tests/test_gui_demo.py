@@ -120,3 +120,12 @@ def test_never_scanned_scenario_has_no_scan_queue_or_history(tmp_path):
         assert not store.queue().items
     finally:
         config.set_state_dir(old)
+
+
+def test_movie_items_carry_last_watched_for_the_evidence_drawer(seeded):
+    store, _ = seeded
+    items = {i["title"]: i for i in store.load_cached_scan()["movies"]["safe"]
+             + store.load_cached_scan()["movies"]["blocked"]}
+    assert items["Paper Lanterns"]["last_watched"]  # a YYYY-MM-DD string
+    assert len(items["Paper Lanterns"]["last_watched"]) == 10
+    assert items["Nightbloom"]["last_watched"] is None

@@ -105,3 +105,85 @@ def test_the_four_empty_states_read_differently():
                 view.empty_state(True, 0, 4, False, "", 0)[1],
                 view.empty_state(True, 3, 1, True, "q", 0)[1]}
     assert len(messages) == 4
+
+
+ITEMS = [
+    {"id": 1, "title": "Harbor Lights", "size_gb": 12.0,
+     "last_watched": "2026-01-10"},
+    {"id": 2, "title": "the Quiet Orchard", "size_gb": 8.0,
+     "last_watched": "2025-11-02"},
+    {"id": 3, "title": "Salt Marsh", "size_gb": 20.0,
+     "last_watched": None},
+]
+
+
+def titles(items):
+    return [i["title"] for i in items]
+
+
+def test_search_is_case_insensitive_substring_on_title():
+    assert titles(view.filter_sort(ITEMS, "ARBOR", "default")) == [
+        "Harbor Lights"]
+    assert titles(view.filter_sort(ITEMS, "  ", "default")) == titles(ITEMS)
+    assert view.filter_sort(ITEMS, "zzz", "default") == []
+
+
+def test_sort_keys():
+    assert titles(view.filter_sort(ITEMS, "", "title-asc")) == [
+        "Harbor Lights", "Salt Marsh", "the Quiet Orchard"]
+    assert titles(view.filter_sort(ITEMS, "", "title-desc"))[0] == (
+        "the Quiet Orchard")
+    assert titles(view.filter_sort(ITEMS, "", "size-desc")) == [
+        "Salt Marsh", "Harbor Lights", "the Quiet Orchard"]
+    assert titles(view.filter_sort(ITEMS, "", "size-asc"))[0] == (
+        "the Quiet Orchard")
+
+
+def test_last_watched_sort_puts_unknown_last_either_way():
+    oldest = titles(view.filter_sort(ITEMS, "", "watched-oldest"))
+    newest = titles(view.filter_sort(ITEMS, "", "watched-newest"))
+    assert oldest == ["the Quiet Orchard", "Harbor Lights", "Salt Marsh"]
+    assert newest == ["Harbor Lights", "the Quiet Orchard", "Salt Marsh"]
+
+
+def test_default_keeps_scan_order_and_unknown_sort_falls_back():
+    assert view.filter_sort(ITEMS, "", "default") == ITEMS
+    assert view.filter_sort(ITEMS, "", "bogus") == ITEMS
+
+
+def test_tv_evidence_facts_show_the_real_numbers():
+    item = {"status": "ended", "ended": True, "watcher_matched": "alice",
+            "last_watched": "2026-01-10", "quiet_margin_days": 12,
+            "episodes_on_disk": 8, "episodes_watched": 6,
+            "unwatched_on_disk": ["S01E07", "S01E08"],
+            "missing_episodes": [], "upcoming_episodes": ["S02E01"],
+            "reasons": ["2 episode(s) on disk not watched"], "safe": False}
+    facts = dict(view.evidence_facts("tv", item, quiet_days=14))
+    assert facts["Episodes"] == "8 on disk, 6 watched by alice"
+    assert facts["Unwatched on disk"] == "S01E07, S01E08"
+    assert facts["Missing episodes"] == "none"
+    assert facts["Upcoming episodes"] == "S02E01"
+    assert facts["Last watched"] == "2026-01-10"
+    assert "12 day(s)" in facts["Quiet period"] and "14" in facts[
+        "Quiet period"]
+    assert facts["Series status"] == "ended"
+
+
+def test_tv_evidence_facts_never_invent_what_the_scan_lacks():
+    facts = dict(view.evidence_facts("tv", {"reasons": [], "safe": False},
+                                     quiet_days=14))
+    assert facts["Last watched"] == "no recorded view"
+    assert facts["Episodes"] == "unknown"
+    assert facts["Unwatched on disk"] == "unknown"
+    assert facts["Watcher"] == "no match in watch history"
+
+
+def test_movie_evidence_facts():
+    item = {"status": "released", "watcher_matched": "alice",
+            "last_watched": "2026-02-01", "size_gb": 4.0, "reasons": [],
+            "safe": True}
+    facts = dict(view.evidence_facts("movie", item, quiet_days=14))
+    assert facts["Status"] == "released"
+    assert facts["Last watched"] == "2026-02-01"
+    assert facts["Watcher"] == "alice"
+    assert "Episodes" not in facts

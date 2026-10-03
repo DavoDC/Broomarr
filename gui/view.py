@@ -104,3 +104,81 @@ def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
             "The last scan found nothing safe to remove. "
             "%d blocked item(s) are hidden - tick Show blocked items too "
             "to see why each one is held back." % n_blocked)
+
+
+SORT_OPTIONS = {
+    "default": "Scan order",
+    "title-asc": "Title A-Z",
+    "title-desc": "Title Z-A",
+    "size-desc": "Size, largest first",
+    "size-asc": "Size, smallest first",
+    "watched-oldest": "Last watched, oldest first",
+    "watched-newest": "Last watched, newest first",
+}
+
+
+def filter_sort(items, query, sort):
+    """Search (case-insensitive substring of the title) then sort. Display
+    only: it never adds an item, so nothing can become offerable here. An
+    unknown sort key keeps scan order; items with no last-watched date sort
+    after the dated ones in both watched orders."""
+    needle = (query or "").strip().lower()
+    out = [i for i in items if needle in (i.get("title") or "").lower()]
+    if sort in ("title-asc", "title-desc"):
+        out.sort(key=lambda i: (i.get("title") or "").lower(),
+                 reverse=sort == "title-desc")
+    elif sort in ("size-asc", "size-desc"):
+        out.sort(key=lambda i: i.get("size_gb") or 0,
+                 reverse=sort == "size-desc")
+    elif sort in ("watched-oldest", "watched-newest"):
+        dated = [i for i in out if i.get("last_watched")]
+        undated = [i for i in out if not i.get("last_watched")]
+        dated.sort(key=lambda i: i["last_watched"],
+                   reverse=sort == "watched-newest")
+        out = dated + undated
+    return out
+
+
+def _episode_list(item, key):
+    value = item.get(key)
+    if value is None:
+        return "unknown"
+    return ", ".join(value) if value else "none"
+
+
+def evidence_facts(kind, item, quiet_days):
+    """(label, value) pairs for the evidence drawer, read straight from the
+    scanned item. A fact the scan did not record reads "unknown" or "no
+    recorded view" - it is never guessed, and nothing here feeds a verdict."""
+    watcher = item.get("watcher_matched")
+    facts = []
+    if kind == "tv":
+        facts.append(("Series status", item.get("status") or (
+            "ended" if item.get("ended") else "unknown")))
+    else:
+        facts.append(("Status", item.get("status") or "unknown"))
+    facts.append(("Watcher", watcher or "no match in watch history"))
+    facts.append(("Last watched", item.get("last_watched")
+                  or "no recorded view"))
+    if kind == "tv":
+        on_disk = item.get("episodes_on_disk")
+        if on_disk is None:
+            facts.append(("Episodes", "unknown"))
+        else:
+            facts.append(("Episodes", "%d on disk, %s watched by %s" % (
+                on_disk, item.get("episodes_watched", 0),
+                watcher or "nobody")))
+        facts.append(("Unwatched on disk",
+                      _episode_list(item, "unwatched_on_disk")))
+        facts.append(("Missing episodes",
+                      _episode_list(item, "missing_episodes")))
+        facts.append(("Upcoming episodes",
+                      _episode_list(item, "upcoming_episodes")))
+        margin = item.get("quiet_margin_days")
+        if margin is not None:
+            facts.append(("Quiet period", "%d day(s) %s the %d-day quiet "
+                          "period" % (abs(margin),
+                                      "past" if margin >= 0 else "short of",
+                                      quiet_days)))
+    facts.append(("Size", "%.1f GB" % (item.get("size_gb") or 0)))
+    return facts
