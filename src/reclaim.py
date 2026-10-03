@@ -336,7 +336,8 @@ def _reverify(lib, movie_lib, record):
     means what the human confirmed," which aborts the whole run.
     """
     if record["kind"] == "tv":
-        series = next((s for s in lib.series()
+        all_series = lib.series()
+        series = next((s for s in all_series
                        if s["id"] == record["service_id"]), None)
         if series is None:
             return False, ["no longer found in Sonarr"]
@@ -347,7 +348,7 @@ def _reverify(lib, movie_lib, record):
         if keep:
             return False, [keep]
         index = lib.watch_index()
-        users = index.get(series["title"].lower(), {})
+        users = lib.users_for(series, index, all_series)
         return lib.verdict(series, users)
     movie = next((m for m in movie_lib.movies()
                  if m["id"] == record["service_id"]), None)

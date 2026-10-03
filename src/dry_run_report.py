@@ -76,7 +76,7 @@ def evaluate(lib):
     # watcher has plausibly finished are worth a per-episode call.
     candidates = []
     for series in all_series:
-        users = index.get(series["title"].lower(), {})
+        users = lib.users_for(series, index, all_series)
         cheap_safe, _ = lib.verdict(series, users, deep=False)
         if cheap_safe:
             candidates.append((series, users))

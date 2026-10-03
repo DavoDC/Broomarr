@@ -32,6 +32,7 @@ import collections
 import datetime
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -98,6 +99,34 @@ def http_get(url, headers=None):
 # four are listed to say plainly what is being guarded against.
 SERVICE_ERRORS = (urllib.error.URLError, urllib.error.HTTPError, OSError,
                   ValueError, KeyError)
+
+
+class WatchIndex(dict):
+    """watch_index() result: {title_lower: {user: {...}}}, plus `by_key`,
+    the same history split by Tautulli grandparent rating key:
+    {title_lower: {rating_key_or_None: {user: {...}}}}. by_key is what lets
+    users_for() tell two same-titled shows apart.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.by_key = {}
+
+
+class BlockedJoin(dict):
+    """An always-empty `users` mapping that carries why the Sonarr to
+    Tautulli join could not be made. Library.verdict() blocks on it with
+    `reason` instead of treating the show as merely unwatched.
+    """
+
+    def __init__(self, reason):
+        super().__init__()
+        self.reason = reason
+
+
+_GUID_RE = re.compile(r"(thetvdb|tvdb|themoviedb|tmdb|imdb)://(tt\d+|\d+)")
+_GUID_KIND = {"thetvdb": "tvdb", "tvdb": "tvdb", "themoviedb": "tmdb",
+              "tmdb": "tmdb", "imdb": "imdb"}
 
 
 class UnreadableFacts(Exception):
@@ -307,12 +336,13 @@ class Library(_ServiceClient):
     def watch_index(self, titles=None):
         """Distinct episodes watched per show per user, from Tautulli history.
 
-        Returns {show_title_lower: {user: {"eps": set(), "last": epoch}}}.
-        One bulk call rather than one per show.
+        Returns {show_title_lower: {user: {"eps": set(), "last": epoch}}}
+        (a WatchIndex, which also carries the per-rating-key split that
+        users_for() uses). One bulk call rather than one per show.
         """
         rows = self.tautulli("get_history", media_type="episode",
                              length=50000)["data"]
-        index = {}
+        index = WatchIndex()
         for row in rows:
             show = (row.get("grandparent_title") or "").strip()
             if not show or (titles is not None and show.lower() not in titles):
@@ -330,7 +360,87 @@ class Library(_ServiceClient):
                 row["friendly_name"], {"eps": set(), "last": 0})
             user["eps"].add((season, ep))
             user["last"] = max(user["last"], row.get("stopped") or 0)
+            keyed = index.by_key.setdefault(show.lower(), {}).setdefault(
+                row.get("grandparent_rating_key"), {}).setdefault(
+                row["friendly_name"], {"eps": set(), "last": 0})
+            keyed["eps"].add((season, ep))
+            keyed["last"] = max(keyed["last"], row.get("stopped") or 0)
         return index
+
+    def _guid_ids(self, rating_key):
+        """Set of (kind, id) pairs (tvdb/tmdb/imdb) Tautulli metadata lists
+        for one show, or None if they cannot be read. Cached per instance:
+        a show guids do not change between calls.
+        """
+        cache = self.__dict__.setdefault("_guid_cache", {})
+        if rating_key in cache:
+            return cache[rating_key]
+        ids = None
+        if rating_key is not None:
+            try:
+                meta = self.tautulli("get_metadata", rating_key=rating_key)
+                guids = list(meta.get("guids") or [])
+                if meta.get("guid"):
+                    guids.append(meta["guid"])
+                ids = {(_GUID_KIND[m.group(1)], m.group(2))
+                       for g in guids if isinstance(g, str)
+                       for m in [_GUID_RE.search(g)] if m}
+            except Exception:
+                ids = None
+        cache[rating_key] = ids
+        return ids
+
+    @staticmethod
+    def _series_ids(series):
+        ids = set()
+        for kind, field in (("tvdb", "tvdbId"), ("tmdb", "tmdbId"),
+                            ("imdb", "imdbId")):
+            value = series.get(field)
+            if value not in (None, "", 0):
+                ids.add((kind, str(value).strip().lower()))
+        return ids
+
+    def users_for(self, series, index, all_series):
+        """The watch history for ONE Sonarr series. A title that appears
+        once in Sonarr joins by lowercased title exactly as before. When two
+        or more Sonarr series share a title, title cannot tell their
+        histories apart, so the join goes by id instead: the series own
+        tvdb/tmdb/imdb id against the guids Tautulli metadata lists for
+        each rating key under that title. A series matching exactly one
+        rating key, that no sibling also matches, gets that key history
+        alone; anything else returns a BlockedJoin, which verdict() blocks
+        on with a reason naming the duplicate title. Never merges.
+        """
+        title = (series.get("title") or "").strip().lower()
+        siblings = [s for s in all_series
+                    if (s.get("title") or "").strip().lower() == title]
+        if len(siblings) <= 1:
+            return index.get(series["title"].lower(), {})
+        by_key = getattr(index, "by_key", {}).get(title, {})
+        if not by_key:
+            return {}  # no history at all for this title: verdict blocks
+        blocked = BlockedJoin(
+            "%d Sonarr series share the title %r and no unambiguous id "
+            "(tvdb/tmdb/imdb) join to Tautulli history could be made - "
+            "blocked rather than merging their watch history"
+            % (len(siblings), series.get("title")))
+
+        def matched_keys(candidate):
+            ids = self._series_ids(candidate)
+            if not ids:
+                return []
+            return [k for k in by_key
+                    if ids & (self._guid_ids(k) or set())]
+
+        mine = matched_keys(series)
+        if len(mine) != 1:
+            return blocked
+        for sibling in siblings:
+            if sibling is series or sibling.get("id") == series.get("id"):
+                continue
+            if mine[0] in matched_keys(sibling):
+                return blocked
+        return by_key[mine[0]]
 
     def episode_facts(self, series_id):
         """Sonarr's real episode list, ignoring specials (season 0).
@@ -408,6 +518,9 @@ class Library(_ServiceClient):
         protected = self.protected_reason(series)
         if protected:
             return False, [protected]
+
+        if isinstance(users, BlockedJoin):
+            return False, [users.reason]
 
         if not users:
             return False, ["no watch history at all - "
@@ -702,7 +815,9 @@ def explain(lib, series, users):
         print("  episode list      : UNAVAILABLE (%s)" % exc)
     print()
     print("TAUTULLI")
-    if not users:
+    if isinstance(users, BlockedJoin):
+        print("  join blocked: %s" % users.reason)
+    elif not users:
         print("  no watch history found for this title")
     for name, user in sorted(users.items(), key=lambda kv: -len(kv[1]["eps"])):
         when = (datetime.datetime.fromtimestamp(user["last"]).strftime("%Y-%m-%d")
@@ -734,7 +849,7 @@ def scan(lib):
     # worth a per-episode call. Everything else is not a candidate anyway.
     candidates = []
     for series in all_series:
-        users = index.get(series["title"].lower(), {})
+        users = lib.users_for(series, index, all_series)
         cheap_safe, _ = lib.verdict(series, users, deep=False)
         if cheap_safe:
             candidates.append((series, users))
@@ -925,13 +1040,14 @@ def main(argv=None):
             return 0
 
         wanted = " ".join(argv).lower()
-        matches = [s for s in lib.series() if wanted in s["title"].lower()]
+        all_series = lib.series()
+        matches = [s for s in all_series if wanted in s["title"].lower()]
         if not matches:
             print("No Sonarr series matching %r" % wanted)
             return 1
         index = lib.watch_index({s["title"].lower() for s in matches})
         for series in matches:
-            explain(lib, series, index.get(series["title"].lower(), {}))
+            explain(lib, series, lib.users_for(series, index, all_series))
         return 0
     except SERVICE_ERRORS as exc:
         print("[ERROR] %s" % exc)
