@@ -79,10 +79,10 @@ def users_movie():
 
 
 def test_untagged_and_other_tagged_items_are_still_safe():
-    lib, mlib = libs([tv([2])], [film([2])])
-    assert lib.verdict(tv([2]), users_tv())[0] is True
+    lib, mlib = libs([tv([3])], [film([3])])
+    assert lib.verdict(tv([3]), users_tv())[0] is True
     assert lib.verdict(tv([]), users_tv())[0] is True
-    assert mlib.verdict(film([2]), users_movie())[0] is True
+    assert mlib.verdict(film([3]), users_movie())[0] is True
 
 
 @pytest.mark.parametrize("deep", [True, False])

@@ -48,6 +48,13 @@ SECONDS_PER_DAY = 86400
 # Tag labels that protect an item when config has no usable `keep_tags`.
 DEFAULT_KEEP_TAGS = ("keep",)
 
+# SAFE-3: tag labels that mean "judge this by the parents' watch state", and
+# the Tautulli user that is "the parents". No upstream scheme defines these
+# (the media-server survey found no parents tag), so both are configurable
+# and fall back to these defaults, never to "no parents rule".
+DEFAULT_PARENTS_TAGS = ("parents",)
+DEFAULT_PARENTS_WATCHER = "Parents"
+
 
 def load_config(path=CONFIG):
     if not os.path.exists(path):
@@ -239,12 +246,14 @@ class _ServiceClient:
         """
         return matches_watcher(self.watcher, name)
 
-    def resolve_watcher(self, users):
+    def resolve_watcher(self, users, watcher=None):
         """(name, []) when exactly one user in `users` is the watcher,
         (None, []) when none is, (None, names) when several are (case
         variants of one name). Ambiguity never picks one: callers block.
+        `watcher` overrides the configured one (SAFE-3 parents items).
         """
-        found = [n for n in users if self.matches_watcher(n)]
+        who = self.watcher if watcher is None else watcher
+        found = [n for n in users if matches_watcher(who, n)]
         if len(found) == 1:
             return found[0], []
         return None, (found if found else [])
@@ -261,6 +270,46 @@ class _ServiceClient:
                         for n in configured)):
             return {n.strip().lower() for n in configured}
         return set(DEFAULT_KEEP_TAGS)
+
+    def parents_tag_names(self):
+        """Lowercased tag labels that route an item to the parents' watch
+        state. Config key `parents_tags`; absent or malformed falls back to
+        ["parents"], same shape as keep_tag_names().
+        """
+        configured = self.cfg.get("parents_tags")
+        if (isinstance(configured, list) and configured
+                and all(isinstance(n, str) and n.strip()
+                        for n in configured)):
+            return {n.strip().lower() for n in configured}
+        return set(DEFAULT_PARENTS_TAGS)
+
+    def parents_watcher_name(self):
+        """The Tautulli user judged for a parents-tagged item. Config key
+        `parents_watcher` (a non-empty string), else "Parents".
+        """
+        configured = self.cfg.get("parents_watcher")
+        if isinstance(configured, str) and configured.strip():
+            return configured.strip()
+        return DEFAULT_PARENTS_WATCHER
+
+    def is_parents_tagged(self, obj):
+        """True if `obj` carries a parents tag. Fails closed: any tag
+        problem reads as parents-tagged, so the stricter judge applies
+        (keep_reason() already blocks unreadable tags before this runs).
+        """
+        tags = obj.get("tags")
+        if not tags:
+            return tags is not None and not isinstance(tags, list)
+        if not isinstance(tags, list):
+            return True
+        try:
+            labels = {t["id"]: str(t["label"]).strip().lower()
+                      for t in self._read_tags()}
+        except Exception:
+            return True
+        names = self.parents_tag_names()
+        return any(labels.get(tag_id) is None or labels[tag_id] in names
+                   for tag_id in tags)
 
     def _protected_list(self, key):
         """(set_of_lowercased_names, malformed). Absent or empty config is
@@ -549,14 +598,16 @@ class Library(_ServiceClient):
             return False, ["no watch history at all - "
                            "cannot confirm anyone finished it"]
 
-        watcher, several = self.resolve_watcher(users)
+        who = (self.parents_watcher_name() if self.is_parents_tagged(series)
+               else self.watcher)
+        watcher, several = self.resolve_watcher(users, who)
         if several:
             return False, ["watcher %r matches several Tautulli users (%s) - "
                            "cannot tell whose history to trust"
-                           % (self.watcher, ", ".join(sorted(several)))]
+                           % (who, ", ".join(sorted(several)))]
         if watcher is None:
             return False, ["%s has no watch history for this show"
-                           % self.watcher]
+                           % who]
 
         last = users[watcher]["last"]
         if not last:
@@ -601,7 +652,7 @@ class Library(_ServiceClient):
                     labels = ["S%02dE%02d" % (s, e) for s, e in unwatched]
                     reasons.append(
                         "%s never watched %d episode(s) on disk: %s"
-                        % (self.watcher, len(unwatched),
+                        % (who, len(unwatched),
                            ", ".join(labels[:6])
                            + (" ..." if len(labels) > 6 else "")))
         # else (deep=False): the cheap prefilter in scan() deliberately
@@ -734,8 +785,10 @@ class MovieLibrary(_ServiceClient):
                          if m.get("id") == movie.get("id")), None)
         except Exception as exc:
             return False, ["could not read movie list from Radarr: %s" % exc]
+        parents = False
         for candidate in (movie, live):
             if candidate is not None:
+                parents = parents or self.is_parents_tagged(candidate)
                 keep = self.keep_reason(candidate)
                 if keep:
                     return False, [keep]
@@ -774,17 +827,18 @@ class MovieLibrary(_ServiceClient):
             reasons.append("no watch history at all - "
                            "cannot confirm anyone finished it")
         else:
-            watcher, several = self.resolve_watcher(users)
+            who = self.parents_watcher_name() if parents else self.watcher
+            watcher, several = self.resolve_watcher(users, who)
             if several:
                 reasons.append("watcher %r matches several Tautulli users "
                                "(%s) - cannot tell whose history to trust"
-                               % (self.watcher, ", ".join(sorted(several))))
+                               % (who, ", ".join(sorted(several))))
             elif watcher is None:
                 reasons.append("%s has no watch history for this movie"
-                               % self.watcher)
+                               % who)
             elif not users[watcher]["watched"]:
                 reasons.append("%s started but never finished this movie"
-                               % self.watcher)
+                               % who)
             else:
                 last = users[watcher]["last"]
                 if not last:

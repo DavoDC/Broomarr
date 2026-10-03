@@ -12,6 +12,10 @@
   "_comment_keep_tags": "Optional - Sonarr/Radarr tag labels (case-insensitive) that mean never touch this item. Defaults to [\"keep\"]; a missing or malformed value also falls back to that, never to no protection.",
   "keep_tags": ["keep"],
 
+  "_comment_parents": "Optional - an item carrying any parents_tags label (case-insensitive) is judged by the Tautulli user parents_watcher instead of watcher: it blocks unless that user's own history proves it watched. Defaults to [\"parents\"] and \"Parents\"; a missing or malformed value falls back to those, never to no rule.",
+  "parents_tags": ["parents"],
+  "parents_watcher": "Parents",
+
   "_comment_protected": "Optional - protected_titles (exact title, case-insensitive) and protected_categories (matched against the Sonarr/Radarr genres list) are never offered as candidates, whatever the watch state. A malformed list blocks everything instead of excluding nothing.",
   "protected_titles": [],
   "protected_categories": [],
