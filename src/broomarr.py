@@ -177,6 +177,17 @@ MovieFacts = collections.namedtuple("MovieFacts",
                                     ["on_disk", "released", "status"])
 
 
+class ServiceUnreachable(OSError):
+    """A Sonarr, Radarr or Tautulli call failed. Still an OSError, so every
+    existing `except SERVICE_ERRORS` path behaves as before; the extra
+    attributes let a front end name the service without parsing text."""
+
+    def __init__(self, message, service=None, base_url=None):
+        super().__init__(message)
+        self.service = service
+        self.base_url = base_url
+
+
 def _wrap_service_error(service, base_url, exc):
     """Turn a low-level connection/parsing failure into a message a human
     can act on: which service, the configured base URL (never an API key -
@@ -184,10 +195,11 @@ def _wrap_service_error(service, base_url, exc):
     key is only ever appended to a per-call query string, never present in
     the configured base_url printed here), and what to check.
     """
-    return OSError(
+    return ServiceUnreachable(
         "%s at %s did not respond as expected (%s: %s). Check the URL is "
         "correct, that %s is running, and the API key in config.json."
-        % (service, base_url, type(exc).__name__, exc, service))
+        % (service, base_url, type(exc).__name__, exc, service),
+        service=service, base_url=base_url)
 
 
 class _ServiceClient:

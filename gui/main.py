@@ -29,6 +29,8 @@ from nicegui import run as nicegui_run
 from gui import auth, chrome, config, data, hot_reload, status, view
 from gui import demo as demo_mod
 
+import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
+
 STORE = data.Data()
 # Changes on every restart and every watched-file edit (GUI-5): an open page
 # polls /status.json and reloads itself when this differs from its own.
@@ -92,6 +94,25 @@ def render_watcher_banner(container):
             ui.label(message)
 
 
+def render_service_error(container):
+    """Named screen when the last scan could not reach Sonarr, Radarr or
+    Tautulli: which one, and numbered steps. Display only; it reads state
+    recorded by an explicit Re-scan and never makes a request itself."""
+    err = STORE.service_error
+    if err is None:
+        return
+    with container:
+        with ui.column().classes("w-full").props(
+                "data-testid=service-error role=alert").style(
+                "background:#3a1a1a;border:2px solid %s;border-radius:8px;"
+                "padding:12px 16px;gap:4px;" % RED_COLOR):
+            ui.label(err.title).classes("text-lg font-bold").style(
+                "color:%s;" % RED_COLOR)
+            ui.label(err.detail).style("color:#ccc;")
+            for number, step in enumerate(err.steps, 1):
+                ui.label("%d. %s" % (number, step))
+
+
 def render_config_error(err, container=None):
     """Friendly full-page screen for a missing or unusable config.json:
     names the file or key and says how to fix it. No safety logic."""
@@ -137,8 +158,13 @@ def _build_dashboard(container):
                 try:
                     await nicegui_run.io_bound(STORE.run_scan)
                     ui.notify("Scan complete.")
-                except data.ConfigError as exc:
-                    ui.notify(exc.title, type="negative")
+                except data.ConfigError as exc:  # includes ServiceError
+                    ui.notify("%s. %s" % (exc.title, exc.steps[0]),
+                              type="negative", timeout=0,
+                              close_button=True)
+                except Exception as exc:
+                    ui.notify("Scan failed: %s" % exc, type="negative",
+                              timeout=0, close_button=True)
                 finally:
                     rescan_button.props(remove="loading")
                     rescan_button.set_enabled(True)
@@ -194,7 +220,13 @@ def _build_dashboard(container):
                 try:
                     results = await nicegui_run.io_bound(STORE.check_health)
                 except data.ConfigError as exc:
-                    ui.notify(exc.title, type="negative")
+                    ui.notify(exc.title, type="negative", timeout=0,
+                              close_button=True)
+                    return
+                except Exception as exc:
+                    ui.notify("Health check failed: %s" % exc,
+                              type="negative", timeout=0,
+                              close_button=True)
                     return
             finally:
                 health_button.props(remove="loading")
@@ -632,6 +664,15 @@ def _build_hold(container):
                             except reclaim.ReclaimError as exc:
                                 ui.notify("Run aborted: %s" % exc,
                                          type="negative")
+                            except broomarr.ServiceUnreachable as exc:
+                                err = data.ServiceError.from_unreachable(exc)
+                                ui.notify(
+                                    "Run stopped: %s. Anything already "
+                                    "removed is in History; the rest stay "
+                                    "in the Hold Queue. %s"
+                                    % (err.title, err.steps[0]),
+                                    type="negative", timeout=0,
+                                    close_button=True)
                         finally:
                             _execute_lock.release()
                             build_active_tab()
@@ -706,6 +747,7 @@ def build_active_tab(client_id=None):
     try:
         if key in REVIEW_KEYS:
             render_watcher_banner(container)
+            render_service_error(container)
         BUILDERS[key](container)
     except data.ConfigError as exc:
         container.clear()
@@ -868,7 +910,7 @@ def parse_args(argv):
     parser.add_argument("--demo-scenario", choices=demo_mod.SCENARIOS,
                         default=None,
                         help="demo mode only: start in a named state, e.g. "
-                             "watcher-mismatch, missing-config or never-scanned")
+                             "watcher-mismatch, missing-config, never-scanned or service-down")
     args = parser.parse_args(argv)
     if args.port is not None and not args.demo:
         parser.error("--port is only valid together with --demo")

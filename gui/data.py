@@ -98,6 +98,26 @@ class ConfigError(Exception):
                     "Reload this page."])
 
 
+class ServiceError(ConfigError):
+    """Sonarr, Radarr or Tautulli did not answer. A ConfigError subclass so
+    every handler that already shows a ConfigError's title shows this one,
+    but it names the service and the base URL (never an API key)."""
+
+    @classmethod
+    def from_unreachable(cls, exc):
+        service = getattr(exc, "service", None) or "A service"
+        where = getattr(exc, "base_url", None)
+        return cls(
+            "%s is not reachable" % service,
+            "%s did not answer%s. The last attempt failed with: %s"
+            % (service, " at %s" % where if where else "", exc),
+            ["Check that %s is running and reachable from this machine."
+             % service,
+             "Open config/config.json and check the %s URL and API key are "
+             "correct." % service,
+             "Click Re-scan to try again."])
+
+
 class Data:
     """Lazily-created Library/MovieLibrary, plus the cached scan and the
     hold queue. One instance lives for the life of the GUI process.
@@ -114,6 +134,7 @@ class Data:
         self.lib = lib
         self.movie_lib = movie_lib
         self.last_scan = None
+        self.service_error = None  # last ServiceError from a scan, or None
         self.request = request or reclaim.http_request
 
     def config_problem(self):
@@ -170,6 +191,13 @@ class Data:
         load.
         """
         self.ensure_libraries()
+        try:
+            return self._run_scan()
+        except broomarr.ServiceUnreachable as exc:
+            self.service_error = ServiceError.from_unreachable(exc)
+            raise self.service_error from exc
+
+    def _run_scan(self):
         safe, blocked, total_series, candidates = dry_run_report.evaluate(
             self.lib)
         tv = {"safe": safe, "blocked": blocked, "total": total_series,
@@ -192,6 +220,7 @@ class Data:
                           "movies": movies, "watcher": self.lib.watcher,
                           "watcher_matched": watcher_matched}
         _atomic_write_json(config.LAST_SCAN_PATH, self.last_scan)
+        self.service_error = None
         return self.last_scan
 
     def check_health(self):

@@ -105,7 +105,7 @@ The launcher is windowless: it checks Python, NiceGUI, `config/config.json` and 
 python -m gui.main --demo
 ```
 
-Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port. `--demo-scenario NAME` starts in a named state: `watcher-mismatch`, `missing-config` or `never-scanned` (no scan yet, to see the empty states).
+Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port. `--demo-scenario NAME` starts in a named state: `watcher-mismatch`, `missing-config`, `service-down` (Sonarr unreachable, to see the named error screen) or `never-scanned` (no scan yet, to see the empty states). When Sonarr, Radarr or Tautulli stops answering during a Re-scan or a removal run, the GUI names the service, shows numbered fix steps in a red panel on the review tabs, and keeps a persistent notification, instead of a raw traceback.
 
 `--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below) or `watcher-mismatch` (the warning banner, see below).
 

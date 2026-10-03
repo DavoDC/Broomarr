@@ -54,7 +54,18 @@ class DemoServices:
         self.recorded = []
         self.deleted = set()  # (kind, id) a recorded DELETE 'removed'
         self.get_count = 0
+        self.down = set()  # host names that refuse connections
         self._build()
+
+    HOSTS = {"Sonarr": "demo-sonarr.invalid", "Radarr": "demo-radarr.invalid",
+             "Tautulli": "demo-tautulli.invalid"}
+
+    def take_down(self, service):
+        """Make one fake service refuse every GET (demo and tests)."""
+        self.down.add(self.HOSTS[service])
+
+    def bring_up(self):
+        self.down.clear()
 
     # -- fixtures ---------------------------------------------------------
     def _build(self):
@@ -132,6 +143,8 @@ class DemoServices:
         self.get_count += 1
         parsed = urllib.parse.urlparse(url)
         host = parsed.netloc
+        if host in self.down:
+            raise urllib.error.URLError("connection refused")
         if host == "demo-sonarr.invalid":
             if parsed.path == "/api/v3/series":
                 return [x for x in self.series
@@ -227,7 +240,8 @@ def _seed_queue_and_history(store, services):
     ])
 
 
-SCENARIOS = ("watcher-mismatch", "missing-config", "never-scanned")
+SCENARIOS = ("watcher-mismatch", "missing-config", "never-scanned",
+             "service-down")
 
 
 def build_missing_config(state_dir=None):
@@ -267,4 +281,12 @@ def build(state_dir=None, scenario=None):
         return store, services  # no scan, empty queue and history
     store.run_scan()
     _seed_queue_and_history(store, services)
+    if scenario == "service-down":
+        # Sonarr goes away after the first scan; a real Re-scan against it
+        # fails and records the failure the way a live outage would.
+        services.take_down("Sonarr")
+        try:
+            store.run_scan()
+        except data.ServiceError:
+            pass
     return store, services
