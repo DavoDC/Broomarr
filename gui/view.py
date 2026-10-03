@@ -182,3 +182,11 @@ def evidence_facts(kind, item, quiet_days):
                                       quiet_days)))
     facts.append(("Size", "%.1f GB" % (item.get("size_gb") or 0)))
     return facts
+
+
+def page_title(tab_label, pending):
+    """Browser-tab title for one GUI tab (GUI-27): the tab's name, plus the
+    pending hold-queue count when there is one, so a background tab that
+    changes its own title is a passive notification."""
+    base = "Broomarr - %s" % tab_label
+    return "%s (%d)" % (base, pending) if pending else base

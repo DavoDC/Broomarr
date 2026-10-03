@@ -840,6 +840,9 @@ def index(tab: str = "dashboard"):
 
             def switch(key, initial=False):
                 tab_state_for(client_id)["key"] = key
+                ui.page_title(view.page_title(
+                    TAB_LABELS[key],
+                    view.pending_count(STORE.queue().items)))
                 for nav_key, button in nav_buttons.items():
                     button.style(replace=view.nav_button_style(
                         nav_key == key))
@@ -880,6 +883,11 @@ def index(tab: str = "dashboard"):
                 status_box.clear()
                 cfg = STORE.ensure_libraries()
                 with status_box:
+                    # Queue changes (flag, cancel, remove) land here, so the
+                    # tab title's pending count follows them too.
+                    ui.page_title(view.page_title(
+                        TAB_LABELS[tab_state_for(client_id)["key"] or tab],
+                        view.pending_count(STORE.queue().items)))
                     for label, value in view.status_lines(
                             cfg, data.format_age(STORE.scan_age_days()),
                             default_hold=reclaim.DEFAULT_HOLD_DAYS):

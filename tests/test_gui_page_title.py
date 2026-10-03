@@ -1,0 +1,31 @@
+"""GUI-27: each tab sets its own browser title, with the pending count."""
+import pytest
+
+pytest.importorskip("nicegui")
+
+from gui import view  # noqa: E402
+from gui_server import demo_server, get  # noqa: E402
+
+
+def test_title_names_the_tab_and_omits_a_zero_count():
+    assert view.page_title("Dashboard", 0) == "Broomarr - Dashboard"
+
+
+def test_title_carries_the_pending_count():
+    assert view.page_title("Hold Queue", 3) == "Broomarr - Hold Queue (3)"
+
+
+def test_each_tab_gets_its_own_served_title(tmp_path):
+    with demo_server(str(tmp_path / "s.log")) as port:
+        _, hold = get(port, "/?tab=hold")
+        _, history = get(port, "/?tab=history")
+    assert "<title>Broomarr - Hold Queue (2)</title>" in hold
+    assert "<title>Broomarr - History (2)</title>" in history
+
+
+def test_switch_updates_the_title_on_every_tab_change():
+    import inspect
+    from gui import main
+    src = inspect.getsource(main.index)
+    switch_body = src[src.index("def switch("):src.index("nav_buttons = {}")]
+    assert "ui.page_title(" in switch_body
