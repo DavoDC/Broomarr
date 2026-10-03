@@ -653,6 +653,13 @@ class MovieLibrary(_ServiceClient):
             self._movies_cache = self.radarr("/api/v3/movie")
         return self._movies_cache
 
+    def refresh(self):
+        """Drop the cached Radarr list so the next movies() refetches. A
+        long-lived process (the GUI) calls this at the start of every scan;
+        without it a Re-scan would judge a stale movie list.
+        """
+        self._movies_cache = None
+
     def _duplicate_keys(self):
         """(title, year) keys shared by two or more Radarr movies - both
         must block, since the join cannot tell them apart.

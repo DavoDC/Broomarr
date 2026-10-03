@@ -27,10 +27,10 @@ def test_wrapped_service_failure_names_the_service():
 def test_rescan_with_a_service_down_raises_a_named_service_error(
         tmp_path, restore_state, service):
     store, services = demo.build(str(tmp_path))
+    # A first good scan fills MovieLibrary's Radarr cache; the Re-scan after
+    # the outage must refetch rather than serve it (no hand reset here).
+    store.run_scan()
     services.take_down(service)
-    # MovieLibrary caches Radarr's list for its lifetime (see report note),
-    # so drop it to model "Radarr went away before this scan".
-    store.movie_lib._movies_cache = None
     with pytest.raises(data.ServiceError) as info:
         store.run_scan()
     err = info.value
@@ -82,3 +82,23 @@ def test_review_tabs_show_the_named_service_screen(server, tab):
     assert "service-error" in body
     assert "Sonarr is not reachable" in body
     assert "Traceback" not in body
+
+
+def test_rescan_refetches_the_radarr_movie_list(tmp_path, restore_state):
+    store, services = demo.build(str(tmp_path))
+    store.run_scan()
+    before = store.last_scan["movies"]["total"]
+    original = services.fetch
+    extra = {"id": 99001, "title": "Added Later", "year": 2001,
+             "hasFile": True, "status": "released", "tags": [],
+             "sizeOnDisk": 1}
+
+    def fetch(url, headers=None):
+        out = original(url, headers)
+        if url.rstrip("/").endswith("/api/v3/movie"):
+            return list(out) + [extra]
+        return out
+
+    store.movie_lib.fetch = fetch
+    store.run_scan()
+    assert store.last_scan["movies"]["total"] == before + 1

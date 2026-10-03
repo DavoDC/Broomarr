@@ -225,6 +225,7 @@ class Data:
 
         movies = None
         if self.movie_lib is not None:
+            self.movie_lib.refresh()  # a Re-scan must refetch Radarr
             m_safe, m_blocked, m_total = _gather_movies(self.movie_lib)
             movies = {"safe": m_safe, "blocked": m_blocked, "total": m_total}
 

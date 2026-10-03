@@ -99,7 +99,7 @@ For the GUI - Dashboard, TV Shows, Movies, Blocked, and the Hold Queue where a f
 python -m gui.main
 ```
 
-or `scripts\run-gui.bat` on Windows. It binds to `127.0.0.1` only by default and serves at `http://localhost:8472`. `python -m gui.main` does not open a browser; the launcher does. It never scans on launch; press Re-scan on the Dashboard once it is open.
+or `scripts\run-gui.bat` on Windows. It binds to `127.0.0.1` only by default and serves at `http://localhost:8472`. `python -m gui.main` does not open a browser; the launcher does. It never scans on launch; press Re-scan on the Dashboard once it is open. Every Re-scan refetches Radarr's movie list rather than reusing the one from an earlier scan.
 
 The sidebar highlights the tab you are on (including when you arrive by a `?tab=` link), shows the Hold Queue count and keeps it current as you flag, cancel or remove, and ends in a status footer with the last scan age, the watcher, and the quiet and hold day settings. An item removed from the Hold Queue is marked REMOVED on the TV Shows and Movies tabs and no longer offers Flag, until the next scan. Empty lists say which kind of empty they are: never scanned, scanned with no candidates, scanned with nothing safe (with how many blocked items are hidden), and nothing matching the search. Each TV and Movies row has an Evidence button that opens a drawer with the scanned facts (episodes on disk against watched, unwatched and missing episodes, last watched, quiet-period margin, and the verdict reasons), and both lists have a title search and a sort menu. Below 768px wide the sidebar collapses into a compact bar above the content and the page does not scroll sideways.
 
