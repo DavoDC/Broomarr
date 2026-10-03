@@ -790,7 +790,7 @@ def _friendly_names(index):
     return names
 
 
-def _warn_if_watcher_unmatched(lib, friendly_names):
+def _warn_if_watcher_unmatched(lib, friendly_names, kind="show"):
     """Trap: a wrong `watcher` in config.json is otherwise indistinguishable
     from a genuinely clean library - every show blocks with "no watch
     history for this show" and nothing hints the config, not the library,
@@ -802,8 +802,8 @@ def _warn_if_watcher_unmatched(lib, friendly_names):
                   else "(none - Tautulli returned no watch history at all)")
     print("[WARNING] configured watcher %r matches none of the Tautulli "
           "friendly name(s) seen in history: %s" % (lib.watcher, names_desc))
-    print("[WARNING] every show will block until config.json's 'watcher' "
-          "is corrected.")
+    print("[WARNING] every %s will block until config.json's 'watcher' "
+          "is corrected." % kind)
     print()
 
 
@@ -918,6 +918,7 @@ def movie_scan(lib):
     movies = lib.movies()
     index = lib.movie_watch_index()
     print("  %d movie(s) in Radarr\n" % len(movies))
+    _warn_if_watcher_unmatched(lib, _friendly_names(index), kind="movie")
 
     safe_list, blocked = [], []
     for movie in movies:

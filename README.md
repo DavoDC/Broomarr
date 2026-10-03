@@ -115,7 +115,7 @@ With `BROOMARR_WATCH=1` set (the Windows launcher does this by default) the GUI 
 
 #### Watcher matches nobody
 
-Every show and movie blocks when the `watcher` in `config/config.json` does not equal any Tautulli friendly name, which makes "0 safe" look like a clean result when it is really a misconfiguration. Each scan records whether the watcher matched anyone, and when it did not, all four REVIEW tabs (Dashboard, TV Shows, Movies, Blocked) open with a full-width amber banner saying the result is untrustworthy and how to fix it. The banner is display only; the verdict logic is unchanged.
+Every show and movie blocks when the `watcher` in `config/config.json` does not equal any Tautulli friendly name, which makes "0 safe" look like a clean result when it is really a misconfiguration. Each scan records whether the watcher matched anyone, and when it did not, all four REVIEW tabs (Dashboard, TV Shows, Movies, Blocked) open with a full-width amber banner saying the result is untrustworthy and how to fix it. The banner is display only; the verdict logic is unchanged. The command-line `--all` and `--movies` scans print the same warning up front when the watcher matches nobody in the relevant Tautulli history.
 
 #### Missing or broken config
 

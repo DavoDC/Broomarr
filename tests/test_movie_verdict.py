@@ -258,3 +258,27 @@ def test_movie_substring_user_is_not_the_watcher():
     safe, reasons = verdict_of(lib, movie())
     assert not safe
     assert any("no watch history for this movie" in r for r in reasons)
+
+
+def test_movie_scan_warns_when_the_watcher_matches_nobody(capsys):
+    """WATCH-1: same loud warning the TV scan prints."""
+    lib = movie_library([movie()], [movie_history_row(user="Someone Else")])
+    broomarr.movie_scan(lib)
+    out = capsys.readouterr().out
+    assert "[WARNING] configured watcher 'Watcher' matches none" in out
+    assert "Someone Else" in out
+    assert "every movie will block" in out
+
+
+def test_movie_scan_warns_when_tautulli_has_no_movie_history(capsys):
+    lib = movie_library([movie()], [])
+    broomarr.movie_scan(lib)
+    out = capsys.readouterr().out
+    assert "[WARNING]" in out
+    assert "no watch history at all" in out
+
+
+def test_movie_scan_is_quiet_when_the_watcher_matches(capsys):
+    lib = movie_library([movie()], [movie_history_row()])
+    broomarr.movie_scan(lib)
+    assert "[WARNING]" not in capsys.readouterr().out
