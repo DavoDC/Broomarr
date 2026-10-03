@@ -97,6 +97,12 @@ python -m gui.main --demo
 
 Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port.
 
+`--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below).
+
+#### Missing or broken config
+
+If `config/config.json` is absent, has missing keys or is not valid JSON, every page shows a full-page screen naming the file or key and the steps to fix it (copy `config/config.example.json`, fill in the keys, reload) instead of a traceback or a dead server. The GUI itself still starts.
+
 #### Build line
 
 Every GUI page (login included) carries a small footer such as `Broomarr 1a2b3c4 2026-10-03`, the short sha and commit date of the checkout that is running, plus `DEMO` in demo mode. `python src/broomarr.py` prints the same line to stderr on start-up. Outside a git checkout it reads `Broomarr unknown`.

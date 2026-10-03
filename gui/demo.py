@@ -208,10 +208,11 @@ def _seed_queue_and_history(store, services):
             "state": "PENDING", "reason": None,
         }
 
-    _write_json(config.QUEUE_PATH, {
-        "items": {"1": record("Harbor Lights", 10),
-                  "2": record("The Quiet Orchard", 2)},
-        "next_id": 3})
+    if by_title:  # empty in the watcher-mismatch scenario: nothing is safe
+        _write_json(config.QUEUE_PATH, {
+            "items": {"1": record("Harbor Lights", 10),
+                      "2": record("The Quiet Orchard", 2)},
+            "next_id": 3})
     _write_json(config.HISTORY_PATH, [
         {"kind": "tv", "service_id": 90, "title": "Old Tides",
          "size_bytes": 9_000_000_000, "flagged_at": now - 40 * DAY,
@@ -226,10 +227,27 @@ def _seed_queue_and_history(store, services):
     ])
 
 
-def build(state_dir=None):
+SCENARIOS = ("watcher-mismatch", "missing-config")
+
+
+def build_missing_config(state_dir=None):
+    """Scenario 'missing-config': a store whose config file does not exist,
+    so every page shows the friendly config screen. No fixtures seeded."""
+    if state_dir is None:
+        state_dir = tempfile.mkdtemp(prefix="broomarr-demo-")
+    os.makedirs(state_dir, exist_ok=True)
+    config.set_state_dir(state_dir)
+    return data.Data(config_path=os.path.join(state_dir, "no-config.json"))
+
+
+def build(state_dir=None, scenario=None):
     """Seed `state_dir` (a fresh temp dir by default) and return
     (store, services). Points gui.config at that dir; the caller restores
-    it with config.set_state_dir(previous) if it cares."""
+    it with config.set_state_dir(previous) if it cares.
+
+    scenario 'watcher-mismatch' configures a watcher who appears nowhere in
+    the invented Tautulli history, so the scan runs for real and every
+    show blocks."""
     import broomarr
 
     if state_dir is None:
@@ -239,6 +257,8 @@ def build(state_dir=None):
 
     services = DemoServices()
     cfg = dict(DEMO_CFG)
+    if scenario == "watcher-mismatch":
+        cfg["watcher"] = "nobody_by_this_name"
     lib = broomarr.Library(cfg, fetch=services.fetch)
     movie_lib = broomarr.MovieLibrary(cfg, fetch=services.fetch)
     store = data.Data(cfg=cfg, lib=lib, movie_lib=movie_lib,

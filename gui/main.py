@@ -70,6 +70,25 @@ def _badge(text, color):
            % (color, text))
 
 
+def render_config_error(err, container=None):
+    """Friendly full-page screen for a missing or unusable config.json:
+    names the file or key and says how to fix it. No safety logic."""
+    def body():
+        with ui.column().props("data-testid=config-error").style(
+                _card_style("max-width:640px;margin:60px auto;gap:8px;")):
+            ui.label(err.title).classes("text-xl font-bold").style(
+                "color:%s;" % AMBER_COLOR)
+            ui.label(err.detail).style("color:#ccc;")
+            for number, step in enumerate(err.steps, 1):
+                ui.label("%d. %s" % (number, step))
+
+    if container is None:
+        body()
+    else:
+        with container:
+            body()
+
+
 def _build_dashboard(container):
     with container:
         scan = STORE.load_cached_scan()
@@ -96,6 +115,8 @@ def _build_dashboard(container):
                 try:
                     await nicegui_run.io_bound(STORE.run_scan)
                     ui.notify("Scan complete.")
+                except data.ConfigError as exc:
+                    ui.notify(exc.title, type="negative")
                 finally:
                     rescan_button.props(remove="loading")
                     rescan_button.set_enabled(True)
@@ -148,7 +169,11 @@ def _build_dashboard(container):
             health_button.set_enabled(False)
             health_button.props("loading")
             try:
-                results = await nicegui_run.io_bound(STORE.check_health)
+                try:
+                    results = await nicegui_run.io_bound(STORE.check_health)
+                except data.ConfigError as exc:
+                    ui.notify(exc.title, type="negative")
+                    return
             finally:
                 health_button.props(remove="loading")
                 health_button.set_enabled(True)
@@ -582,7 +607,11 @@ def build_active_tab(client_id=None):
     if container is None or key is None:
         return
     container.clear()
-    BUILDERS[key](container)
+    try:
+        BUILDERS[key](container)
+    except data.ConfigError as exc:
+        container.clear()
+        render_config_error(exc, container)
 
 
 def status_json():
@@ -613,6 +642,11 @@ def index(tab: str = "dashboard"):
         "outline-offset:2px;}</style>")
     # window.__debug (GUI-3): the same snapshot /status.json serves, plus
     # the active tab, so a browser agent can read state without scraping.
+    chrome.render_footer()
+    problem = STORE.config_problem()
+    if problem is not None:
+        render_config_error(problem)
+        return
     snapshot = status.build_status(STORE, TAB_LABELS, demo=DEMO)
     snapshot["active_tab"] = tab
     ui.add_head_html("<script>window.__debug = %s;</script>"
@@ -680,7 +714,6 @@ def index(tab: str = "dashboard"):
         with ui.column().classes("w-full").style("padding:16px;") as content:
             tab_state_for(client_id)["container"] = content
 
-    chrome.render_footer()
     switch(tab, initial=True)
 
 
@@ -691,20 +724,29 @@ def parse_args(argv):
                              "on port %d" % demo_mod.DEMO_PORT)
     parser.add_argument("--port", type=int, default=None,
                         help="demo mode only: override the demo port")
+    parser.add_argument("--demo-scenario", choices=demo_mod.SCENARIOS,
+                        default=None,
+                        help="demo mode only: start in a named state, e.g. "
+                             "watcher-mismatch or missing-config")
     args = parser.parse_args(argv)
     if args.port is not None and not args.demo:
         parser.error("--port is only valid together with --demo")
+    if args.demo_scenario is not None and not args.demo:
+        parser.error("--demo-scenario is only valid together with --demo")
     return args
 
 
-def run_demo(port=None):
+def run_demo(port=None, scenario=None):
     """Demo mode: temp state dir, fixture services, no config.json, no
     login, loopback only, and never the live port."""
     global STORE, DEMO
     port = port or demo_mod.DEMO_PORT
     live_cfg = auth._load_cfg()
     demo_mod.check_port(port, live_cfg)
-    STORE, _services = demo_mod.build()
+    if scenario == "missing-config":
+        STORE = demo_mod.build_missing_config()
+    else:
+        STORE, _services = demo_mod.build(scenario=scenario)
     DEMO = True
     chrome.set_demo(True)
     # Auth stays off in demo whatever the live config says.
@@ -722,7 +764,7 @@ def run():
     # to "off" behaviour in that case.
     try:
         cfg = STORE.ensure_libraries()
-    except SystemExit:
+    except data.ConfigError:
         cfg = {}
 
     host = config.gui_host(cfg)
@@ -750,6 +792,6 @@ def run():
 if __name__ in {"__main__", "__mp_main__"}:
     _args = parse_args(sys.argv[1:])
     if _args.demo:
-        run_demo(_args.port)
+        run_demo(_args.port, _args.demo_scenario)
     else:
         run()

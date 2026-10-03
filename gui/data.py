@@ -58,25 +58,86 @@ def _gather_movies(movie_lib):
     return safe_items, blocked_items, len(movies)
 
 
+class ConfigError(Exception):
+    """config/config.json is missing or unusable. Carries what to show a
+    person: a title naming the file or key, detail, and numbered fix steps.
+    Raised instead of SystemExit so no NiceGUI handler can be killed by it.
+    """
+
+    def __init__(self, title, detail, steps):
+        super().__init__(title)
+        self.title = title
+        self.detail = detail
+        self.steps = list(steps)
+
+    @classmethod
+    def from_message(cls, message):
+        if message.startswith("No config at"):
+            return cls(
+                "config/config.json not found",
+                "Broomarr needs this file to know where Sonarr and Tautulli "
+                "are. It holds your API keys, so it is never committed.",
+                ["Copy config/config.example.json to config/config.json.",
+                 "Open config/config.json and fill in sonarr_url, "
+                 "sonarr_api_key, tautulli_url, tautulli_api_key and "
+                 "watcher (radarr_url and radarr_api_key are optional).",
+                 "Reload this page."])
+        if "is missing:" in message:
+            keys = message.split("is missing:", 1)[1].strip()
+            return cls(
+                "config/config.json is missing required keys",
+                "Missing or empty: %s" % keys,
+                ["Open config/config.json and set: %s." % keys,
+                 "Reload this page."])
+        return cls("config/config.json is not usable", message,
+                   ["Open config/config.json and fix the problem above.",
+                    "Reload this page."])
+
+
 class Data:
     """Lazily-created Library/MovieLibrary, plus the cached scan and the
     hold queue. One instance lives for the life of the GUI process.
     """
 
-    def __init__(self, cfg=None, lib=None, movie_lib=None, request=None):
+    def __init__(self, cfg=None, lib=None, movie_lib=None, request=None,
+                 config_path=None):
         """The injectable arguments exist for demo mode and tests; a live
         install passes none and everything is built lazily from config.
         `request` is the callable reclaim.execute uses for non-GET calls.
         """
+        self.config_path = config_path
         self.cfg = cfg
         self.lib = lib
         self.movie_lib = movie_lib
         self.last_scan = None
         self.request = request or reclaim.http_request
 
+    def config_problem(self):
+        """None when config loads, else the ConfigError to show a person."""
+        try:
+            self.ensure_libraries()
+        except ConfigError as exc:
+            return exc
+        return None
+
     def ensure_libraries(self):
+        """Load config once. Raises ConfigError (never SystemExit, which
+        would kill a NiceGUI handler) when it is missing or unusable."""
         if self.cfg is None:
-            self.cfg = broomarr.load_config()
+            try:
+                cfg = (broomarr.load_config(self.config_path)
+                       if self.config_path else broomarr.load_config())
+            except SystemExit as exc:
+                raise ConfigError.from_message(str(exc.code)) from None
+            except ValueError:
+                raise ConfigError(
+                    "config/config.json is not valid JSON",
+                    "The file exists but could not be parsed.",
+                    ["Open config/config.json and fix the syntax "
+                     "(a missing comma or quote is the usual cause).",
+                     "Or copy config/config.example.json over it and "
+                     "re-enter your keys."]) from None
+            self.cfg = cfg
             self.lib = broomarr.Library(self.cfg)
             self.movie_lib = (broomarr.MovieLibrary(self.cfg)
                               if self.cfg.get("radarr_url") else None)
