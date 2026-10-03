@@ -231,6 +231,8 @@ def login_page():
         ui.navigate.to("/")
         return
 
+    from gui import chrome
+    chrome.render_footer()
     with ui.column().style(
             "max-width:320px;margin:80px auto;gap:8px;"):
         ui.label("Broomarr").classes("text-xl font-bold")

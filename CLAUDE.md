@@ -28,6 +28,7 @@ python src/broomarr.py --all       scan the library (needs live Sonarr + Tautull
 python src/broomarr.py "Title"     explain one show
 python -m gui.main                 GUI, localhost only - scripts/run-gui.bat wraps this
 python -m gui.main --demo          GUI on fixture data, port 8473, no network or config
+(every CLI run prints the "Broomarr <sha> <date>" build line to stderr; the GUI shows it as a footer)
 curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo flag, sha (demo port)
 ```
 

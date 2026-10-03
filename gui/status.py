@@ -4,20 +4,13 @@ No safety logic and no writes: it only counts what the cached scan, the
 queue and the history already hold. Kept free of NiceGUI so tests can call
 it directly.
 """
-import subprocess
+import buildinfo
 
-from gui import config
+from gui import config  # noqa: F401  (sys.path side effect)
 
 
 def build_sha():
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], cwd=config.REPO_ROOT,
-            capture_output=True, text=True, timeout=5)
-        sha = out.stdout.strip()
-        return sha if out.returncode == 0 and sha else "unknown"
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
+    return buildinfo.describe()["sha"]
 
 
 def build_status(store, tabs, demo=False, sha=None):

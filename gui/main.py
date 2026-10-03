@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, config, data, status
+from gui import auth, chrome, config, data, status
 from gui import demo as demo_mod
 
 STORE = data.Data()
@@ -680,6 +680,7 @@ def index(tab: str = "dashboard"):
         with ui.column().classes("w-full").style("padding:16px;") as content:
             tab_state_for(client_id)["container"] = content
 
+    chrome.render_footer()
     switch(tab, initial=True)
 
 
@@ -705,6 +706,7 @@ def run_demo(port=None):
     demo_mod.check_port(port, live_cfg)
     STORE, _services = demo_mod.build()
     DEMO = True
+    chrome.set_demo(True)
     # Auth stays off in demo whatever the live config says.
     auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
     ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,

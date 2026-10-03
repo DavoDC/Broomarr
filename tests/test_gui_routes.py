@@ -121,3 +121,13 @@ def test_tab_content_carries_drive_handles(server):
     _, hold = _get(server, "/?tab=hold")
     for marker in ("row-hold-", "row-ready-", "cancel-", "confirm-input"):
         assert marker in hold, marker
+
+
+@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
+                                 "hold", "history"])
+def test_every_page_has_the_build_footer(server, tab):
+    import buildinfo
+    line = buildinfo.format_line(buildinfo.describe(), demo=True)
+    _, body = _get(server, "/?tab=%s" % tab)
+    assert "build-footer" in body
+    assert line in body

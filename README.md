@@ -97,6 +97,10 @@ python -m gui.main --demo
 
 Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port.
 
+#### Build line
+
+Every GUI page (login included) carries a small footer such as `Broomarr 1a2b3c4 2026-10-03`, the short sha and commit date of the checkout that is running, plus `DEMO` in demo mode. `python src/broomarr.py` prints the same line to stderr on start-up. Outside a git checkout it reads `Broomarr unknown`.
+
 #### Status endpoint and test handles
 
 `GET /status.json` returns read-only JSON: `tabs`, `counts` per tab, `last_scan` (epoch seconds or null), `demo` and `build_sha`. When `gui_users` is configured it needs a login like every other route. The same snapshot is on the page as `window.__debug` (plus `active_tab`). Each tab has a deep link, `/?tab=hold` (`dashboard`, `tv`, `movies`, `blocked`, `hold`, `history`), and the interactive parts carry `data-testid` attributes such as `tab-hold`, `row-tv-<id>`, `flag-tv-<id>`, `cancel-<id>`, `confirm-input` and `demo-badge`.

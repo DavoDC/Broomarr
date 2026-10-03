@@ -37,6 +37,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import buildinfo
+
 CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "config", "config.json")
 
@@ -774,6 +776,7 @@ def main(argv=None):
         print(USAGE)
         return 0
 
+    print(buildinfo.format_line(buildinfo.describe()), file=sys.stderr)
     cfg = load_config()
     lib = Library(cfg)
     movie_lib = MovieLibrary(cfg) if cfg.get("radarr_url") else None
