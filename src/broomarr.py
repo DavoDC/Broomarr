@@ -210,6 +210,49 @@ class _ServiceClient:
             return {n.strip().lower() for n in configured}
         return set(DEFAULT_KEEP_TAGS)
 
+    def _protected_list(self, key):
+        """(set_of_lowercased_names, malformed). Absent or empty config is
+        an empty set; anything that is not a list of non-empty strings is
+        malformed, which the caller turns into a block - a typo in the
+        exclusion list must never quietly exclude nothing.
+        """
+        value = self.cfg.get(key)
+        if value is None:
+            return set(), False
+        if (not isinstance(value, list)
+                or not all(isinstance(n, str) and n.strip() for n in value)):
+            return set(), True
+        return {n.strip().lower() for n in value}, False
+
+    def protected_reason(self, obj):
+        """None if `obj` is not on the protected-media exclusion list,
+        otherwise the reason it must block. Config `protected_titles`
+        (exact title, case-insensitive) and `protected_categories`
+        (matched against the item's Sonarr/Radarr `genres`). Fails closed:
+        a malformed list blocks everything, and an item with no readable
+        `genres` blocks while categories are configured, since it cannot
+        be ruled out.
+        """
+        titles, bad_titles = self._protected_list("protected_titles")
+        cats, bad_cats = self._protected_list("protected_categories")
+        if bad_titles or bad_cats:
+            return ("protected-media config is malformed (must be a list "
+                    "of non-empty strings) - blocking everything")
+        title = (obj.get("title") or "").strip().lower()
+        if title and title in titles:
+            return "protected title %r - excluded, not evaluated" % title
+        if cats:
+            genres = obj.get("genres")
+            if not isinstance(genres, list):
+                return ("no readable genres - cannot rule out a protected "
+                        "category")
+            hit = sorted(str(g).strip().lower() for g in genres
+                         if str(g).strip().lower() in cats)
+            if hit:
+                return ("protected category %r - excluded, not evaluated"
+                        % hit[0])
+        return None
+
     def _read_tags(self):
         raise NotImplementedError
 
@@ -362,6 +405,9 @@ class Library(_ServiceClient):
         keep = self.keep_reason(series)
         if keep:
             return False, [keep]
+        protected = self.protected_reason(series)
+        if protected:
+            return False, [protected]
 
         if not users:
             return False, ["no watch history at all - "
@@ -546,6 +592,9 @@ class MovieLibrary(_ServiceClient):
                 keep = self.keep_reason(candidate)
                 if keep:
                     return False, [keep]
+                protected = self.protected_reason(candidate)
+                if protected:
+                    return False, [protected]
 
         try:
             duplicates = self._duplicate_keys()

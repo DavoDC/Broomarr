@@ -12,6 +12,10 @@
   "_comment_keep_tags": "Optional - Sonarr/Radarr tag labels (case-insensitive) that mean never touch this item. Defaults to [\"keep\"]; a missing or malformed value also falls back to that, never to no protection.",
   "keep_tags": ["keep"],
 
+  "_comment_protected": "Optional - protected_titles (exact title, case-insensitive) and protected_categories (matched against the Sonarr/Radarr genres list) are never offered as candidates, whatever the watch state. A malformed list blocks everything instead of excluding nothing.",
+  "protected_titles": [],
+  "protected_categories": [],
+
   "watcher": "Some User",
   "quiet_days": 14,
 
