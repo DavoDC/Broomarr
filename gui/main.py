@@ -509,7 +509,8 @@ def _build_hold(container):
                 (item_id, record))
 
         ui.label("ON HOLD").classes("text-sm font-bold").style(
-            "margin-top:12px;color:var(--text-secondary);")
+            view.hold_section_style("on-hold")["header"]).props(
+            "data-testid=section-on-hold")
         if not pending:
             ui.label("Nothing on hold.")
         for item_id, record in pending:
@@ -517,7 +518,8 @@ def _build_hold(container):
                            / 86400)
             remaining = max(0, hold_days - elapsed_days)
             with ui.row().classes(
-                    "w-full items-center").style(_card_style()).props(
+                    "w-full items-center").style(_card_style(
+                        view.hold_section_style("on-hold")["row"])).props(
                         "data-testid=row-hold-%s" % item_id):
                 with ui.column().style("flex:1;"):
                     ui.label("%s   %.1f GB" % (record["title"],
@@ -541,12 +543,14 @@ def _build_hold(container):
                         % item_id)
 
         ui.label("READY TO REMOVE").classes("text-sm font-bold").style(
-            "margin-top:16px;color:var(--text-secondary);")
+            view.hold_section_style("ready")["header"]).props(
+            "data-testid=section-ready")
         if not due:
             ui.label("Nothing is ready to remove.")
         for item_id, record in due:
             with ui.row().classes(
-                    "w-full items-center").style(_card_style()).props(
+                    "w-full items-center").style(_card_style(
+                        view.hold_section_style("ready")["row"])).props(
                         "data-testid=row-ready-%s" % item_id):
                 with ui.column().style("flex:1;"):
                     ui.label("%s   %.1f GB" % (record["title"],
@@ -788,7 +792,6 @@ app.add_api_route("/status.json", status_json, methods=["GET"])
 
 @ui.page("/")
 def index(tab: str = "dashboard"):
-    ui.dark_mode().enable()
     ui.add_head_html(tokens.style_block())
     client = ui.context.client
     client_id = client.id
@@ -860,6 +863,11 @@ def index(tab: str = "dashboard"):
 
             def switch(key, initial=False):
                 tab_state_for(client_id)["key"] = key
+                group = next(g for g, keys in NAV_GROUPS if key in keys)
+                header_label.set_text(view.header_text(group,
+                                                       TAB_LABELS[key]))
+                header_label.style(replace="color:%s;" % (
+                    "var(--amber)" if group == "RECLAIM" else "inherit"))
                 ui.page_title(view.page_title(
                     TAB_LABELS[key],
                     view.pending_count(STORE.queue().items)))
@@ -879,11 +887,8 @@ def index(tab: str = "dashboard"):
 
             nav_buttons = {}
             for group_label, keys in NAV_GROUPS:
-                border = ("border-top:2px solid %s;" % AMBER_COLOR
-                          if group_label == "RECLAIM" else "")
                 ui.label(group_label).classes("bm-group").style(
-                    "padding:12px 16px 4px;color:var(--text-group);font-size:11px;"
-                    "font-weight:600;letter-spacing:.08em;" + border)
+                    view.group_label_style(group_label))
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
@@ -917,9 +922,18 @@ def index(tab: str = "dashboard"):
             tab_state_for(client_id)["refresh_nav"] = refresh_nav
             refresh_nav()
 
-        with ui.column().classes("w-full bm-content").style(
-                "padding:16px;") as content:
-            tab_state_for(client_id)["container"] = content
+        with ui.column().classes("w-full").style("gap:0;min-width:0;"):
+            header_bar = ui.row().classes("w-full items-center").props(
+                "data-testid=header-bar").style(
+                "background:var(--bg-card);"
+                "border-bottom:1px solid var(--border-card);"
+                "padding:10px 16px;")
+            with header_bar:
+                header_label = ui.label("").classes("font-bold").props(
+                    "data-testid=header-text")
+            with ui.column().classes("w-full bm-content").style(
+                    "padding:16px;") as content:
+                tab_state_for(client_id)["container"] = content
 
     switch(tab, initial=True)
 

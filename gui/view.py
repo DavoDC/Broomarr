@@ -203,3 +203,35 @@ def evidence_verdict(evidence):
     if evidence["safe"]:
         return ["All conditions hold."]
     return ["- %s" % reason for reason in evidence["reasons"]]
+
+
+def group_label_style(group):
+    """Style for a sidebar group label (GUI-35). RECLAIM, the group whose
+    code can mutate a service, is amber and ruled off from the read-only
+    REVIEW group above it; REVIEW stays neutral."""
+    base = ("padding:12px 16px 4px;font-size:11px;font-weight:600;"
+            "letter-spacing:.08em;")
+    if group == "RECLAIM":
+        return (base + "color:var(--amber);border-top:2px solid var(--amber);"
+                "margin-top:8px;")
+    return base + "color:var(--text-group);"
+
+
+def hold_section_style(section):
+    """Header and row styles for the Hold Queue's two physically separate
+    lists, so ON HOLD (slate, waiting) and READY TO REMOVE (amber, a person
+    can act) cannot read as one list with two captions."""
+    if section == "ready":
+        return {"header": "margin-top:16px;color:var(--amber);"
+                          "border-left:3px solid var(--amber);"
+                          "padding-left:8px;",
+                "row": "border-left:3px solid var(--amber);"
+                       "background:var(--bg-warn);"}
+    return {"header": "margin-top:12px;color:var(--text-secondary);"
+                      "border-left:3px solid var(--slate);padding-left:8px;",
+            "row": "border-left:3px solid var(--slate);"}
+
+
+def header_text(group, tab_label):
+    """Header-bar breadcrumb: which group, and so which kind of page."""
+    return "%s / %s" % (group, tab_label)
