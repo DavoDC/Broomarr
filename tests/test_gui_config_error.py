@@ -80,3 +80,53 @@ def test_every_tab_shows_the_friendly_screen(server, tab):
     assert "config/config.json not found" in body
     assert "config.example.json" in body
     assert "build-footer" in body
+
+
+GOOD = {"sonarr_url": "http://s", "sonarr_api_key": "k",
+        "tautulli_url": "http://t", "tautulli_api_key": "k",
+        "watcher": "first", "hold_days": 7}
+
+
+def _rewrite(path, cfg_or_text, bump):
+    text = (cfg_or_text if isinstance(cfg_or_text, str)
+            else json.dumps(cfg_or_text))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    import os
+    st = os.stat(path)
+    os.utime(path, (st.st_atime, st.st_mtime + bump))
+
+
+def test_config_edit_is_picked_up_on_the_next_load(tmp_path):
+    """GUI-14: no restart needed after editing config.json."""
+    store, path = _store(tmp_path, json.dumps(GOOD))
+    assert store.ensure_libraries()["watcher"] == "first"
+    assert store.lib.watcher == "first"
+    _rewrite(path, dict(GOOD, watcher="second", hold_days=3), bump=5)
+    cfg = store.ensure_libraries()
+    assert cfg["watcher"] == "second" and cfg["hold_days"] == 3
+    assert store.lib.watcher == "second"
+
+
+def test_unchanged_config_is_not_reloaded(tmp_path):
+    store, _ = _store(tmp_path, json.dumps(GOOD))
+    store.ensure_libraries()
+    lib = store.lib
+    store.ensure_libraries()
+    assert store.lib is lib
+
+
+def test_a_broken_edit_shows_the_config_screen_then_recovers(tmp_path):
+    store, path = _store(tmp_path, json.dumps(GOOD))
+    store.ensure_libraries()
+    _rewrite(path, "{not json", bump=5)
+    with pytest.raises(data.ConfigError):
+        store.ensure_libraries()
+    _rewrite(path, dict(GOOD, watcher="third"), bump=10)
+    assert store.ensure_libraries()["watcher"] == "third"
+
+
+def test_injected_config_is_never_reloaded(tmp_path):
+    store = data.Data(cfg=dict(GOOD), lib=object(), movie_lib=None,
+                      config_path=str(tmp_path / "missing.json"))
+    assert store.ensure_libraries()["watcher"] == "first"

@@ -134,6 +134,7 @@ class Data:
         self.lib = lib
         self.movie_lib = movie_lib
         self.last_scan = None
+        self._cfg_stamp = None  # set only when cfg was loaded from the file
         self.service_error = None  # last ServiceError from a scan, or None
         self.request = request or reclaim.http_request
 
@@ -145,10 +146,28 @@ class Data:
             return exc
         return None
 
+    def _stamp(self):
+        """(mtime_ns, size) of the config file, or None if unreadable."""
+        try:
+            st = os.stat(self.config_path or broomarr.CONFIG)
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
+
     def ensure_libraries(self):
-        """Load config once. Raises ConfigError (never SystemExit, which
-        would kill a NiceGUI handler) when it is missing or unusable."""
+        """Load config, and again whenever the file on disk changes (one
+        stat per call, so an edit shows on the next page load with no
+        restart). Raises ConfigError (never SystemExit, which would kill a
+        NiceGUI handler) when it is missing or unusable - including when a
+        later edit breaks it, so a bad edit never leaves stale settings
+        governing the delete path. Injected config (demo, tests) never
+        reloads.
+        """
+        if self.cfg is not None and self._cfg_stamp is not None:
+            if self._stamp() != self._cfg_stamp:
+                self.cfg = None
         if self.cfg is None:
+            stamp = self._stamp()
             try:
                 cfg = (broomarr.load_config(self.config_path)
                        if self.config_path else broomarr.load_config())
@@ -163,6 +182,7 @@ class Data:
                      "Or copy config/config.example.json over it and "
                      "re-enter your keys."]) from None
             self.cfg = cfg
+            self._cfg_stamp = stamp
             self.lib = broomarr.Library(self.cfg)
             self.movie_lib = (broomarr.MovieLibrary(self.cfg)
                               if self.cfg.get("radarr_url") else None)

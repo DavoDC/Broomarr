@@ -73,6 +73,8 @@ Fill in `config/config.json`, which is gitignored so your keys stay local:
 | `max_items` | most items one removal run may touch; a bigger run aborts entirely rather than removing part of it, default 10 |
 | `max_bytes` | most bytes one removal run may free, with the same abort-not-truncate behaviour, default 250000000000 (250 GB) |
 
+The GUI re-reads `config/config.json` whenever the file changes, so an edit to `watcher`, `quiet_days` or the removal limits shows on the next page load with no restart (a broken edit shows the config screen until fixed). `gui_host`, `gui_port` and the login settings are read once at startup and still need a restart.
+
 ## Running it
 
 Run this first. It confirms every configured service answers and that your `watcher` matches a real Tautulli name, without scanning anything:
