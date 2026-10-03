@@ -46,6 +46,7 @@ _execute_lock = threading.Lock()
 NAV_GROUPS = [
     ("REVIEW", ["dashboard", "tv", "movies", "blocked"]),
     ("RECLAIM", ["hold", "history"]),
+    ("HELP", ["howto"]),
 ]
 
 TAB_LABELS = {
@@ -55,6 +56,7 @@ TAB_LABELS = {
     "blocked": "Blocked",
     "hold": "Hold Queue",
     "history": "History",
+    "howto": "How it works",
 }
 
 # Colour discipline (docs/design/gui-design.md "Visual system"): red
@@ -726,6 +728,19 @@ def _build_history(container):
                                % record.get("item_id"))
 
 
+def _build_howto(container):
+    with container:
+        ui.label("How it works").classes("text-xl font-bold")
+        ui.label("A short guide to flagging, holding and removing."
+                 ).style("color:var(--text-secondary);")
+        for heading, paragraphs in view.HOWTO_SECTIONS:
+            with ui.column().style(_card_style("gap:4px;")).classes(
+                    "w-full").props("data-testid=howto-section"):
+                ui.label(heading).classes("font-bold")
+                for paragraph in paragraphs:
+                    ui.label(paragraph)
+
+
 BUILDERS = {
     "dashboard": _build_dashboard,
     "tv": _build_tv,
@@ -733,6 +748,7 @@ BUILDERS = {
     "blocked": _build_blocked,
     "hold": _build_hold,
     "history": _build_history,
+    "howto": _build_howto,
 }
 
 # Per-client tab state (GUI-11). This used to be one module-level dict
