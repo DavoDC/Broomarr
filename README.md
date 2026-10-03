@@ -89,6 +89,8 @@ python -m gui.main
 
 or `scripts\run-gui.bat` on Windows. It binds to `127.0.0.1` only by default and serves at `http://localhost:8472`. `python -m gui.main` does not open a browser; the launcher does. It never scans on launch; press Re-scan on the Dashboard once it is open.
 
+The sidebar highlights the tab you are on (including when you arrive by a `?tab=` link), shows the Hold Queue count and keeps it current as you flag, cancel or remove, and ends in a status footer with the last scan age, the watcher, and the quiet and hold day settings. An item removed from the Hold Queue is marked REMOVED on the TV Shows and Movies tabs and no longer offers Flag, until the next scan.
+
 The launcher is windowless: it checks Python, NiceGUI, `config/config.json` and the port (a failure is printed and the window stays open so it is not silent), replaces any Broomarr already on the port, starts the server detached under `pythonw`, waits until it answers, opens your browser and exits. Logs go to `data/logs/` (gitignored). Hot reload is on by default (`--no-watch` disables it). Flags: `--demo [--demo-scenario NAME] [--port N]`, `--no-browser`, `--no-watch`, `--no-pause`; `run-gui.bat --stop` (first argument) stops it. The same logic is available without the bat as `python -m gui.launch --preflight|--launch|--stop`.
 
 #### Demo mode

@@ -54,3 +54,26 @@ def removed_ids(kind, scanned_at, queue_items, history):
         if newer(record):
             found.add(record["service_id"])
     return found
+
+
+ACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
+                    "background:#262626;border-left:3px solid #4caf50;")
+INACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
+                      "border-left:3px solid transparent;")
+
+
+def nav_button_style(active):
+    """Inline style for a sidebar tab button; the active one is marked."""
+    return ACTIVE_NAV_STYLE if active else INACTIVE_NAV_STYLE
+
+
+def status_lines(cfg, scan_age_text, default_hold=None):
+    """(label, value) pairs for the sidebar status footer."""
+    def shown(key, default=None):
+        value = cfg.get(key, default)
+        return "not set" if value in (None, "") else str(value)
+
+    return [("Last scan", scan_age_text),
+            ("Watcher", shown("watcher")),
+            ("Quiet days", shown("quiet_days")),
+            ("Hold days", shown("hold_days", default_hold))]

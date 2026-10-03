@@ -735,6 +735,13 @@ def index(tab: str = "dashboard"):
 
             def switch(key, initial=False):
                 tab_state_for(client_id)["key"] = key
+                for nav_key, button in nav_buttons.items():
+                    button.style(replace=view.nav_button_style(
+                        nav_key == key))
+                    if nav_key == key:
+                        button.props("aria-current=page")
+                    else:
+                        button.props(remove="aria-current")
                 build_active_tab(client_id)
                 if not initial:
                     ui.run_javascript(
@@ -754,12 +761,25 @@ def index(tab: str = "dashboard"):
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
                     ).props("flat align=left data-testid=tab-%s"
                             % key).style(
-                        "width:100%;justify-content:flex-start;")
+                        view.nav_button_style(False))
+
+            status_box = ui.column().props(
+                "data-testid=sidebar-status").classes("bm-side-status").style(
+                "padding:12px 16px;margin-top:auto;gap:2px;"
+                "border-top:1px solid #333;")
 
             def refresh_nav():
                 nav_buttons["hold"].set_text(view.hold_label(
                     TAB_LABELS["hold"],
                     view.pending_count(STORE.queue().items)))
+                status_box.clear()
+                cfg = STORE.ensure_libraries()
+                with status_box:
+                    for label, value in view.status_lines(
+                            cfg, data.format_age(STORE.scan_age_days()),
+                            default_hold=reclaim_defaults_hold_days()):
+                        ui.label("%s: %s" % (label, value)).style(
+                            "color:#999;font-size:11px;")
 
             tab_state_for(client_id)["refresh_nav"] = refresh_nav
             refresh_nav()

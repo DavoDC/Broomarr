@@ -51,3 +51,24 @@ def test_removal_before_the_scan_does_not_mark_a_rescanned_item():
 def test_removed_ids_tolerates_missing_fields_and_no_scan():
     history = [{"kind": "tv"}, {"kind": "tv", "service_id": 4}]
     assert view.removed_ids("tv", None, {}, history) == {4}
+
+
+def test_nav_style_marks_only_the_active_tab():
+    on = view.nav_button_style(True)
+    off = view.nav_button_style(False)
+    assert on != off
+    assert "border-left" in on and "border-left:3px solid transparent" in off
+
+
+def test_status_lines_show_scan_watcher_quiet_and_hold():
+    cfg = {"watcher": "alice", "quiet_days": 21, "hold_days": 5}
+    lines = dict(view.status_lines(cfg, "scanned 2 day(s) ago"))
+    assert lines == {"Last scan": "scanned 2 day(s) ago", "Watcher": "alice",
+                     "Quiet days": "21", "Hold days": "5"}
+
+
+def test_status_lines_say_unknown_rather_than_guess():
+    lines = dict(view.status_lines({}, "not scanned yet", default_hold=7))
+    assert lines["Watcher"] == "not set"
+    assert lines["Hold days"] == "7"
+    assert lines["Quiet days"] == "not set"
