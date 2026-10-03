@@ -90,7 +90,7 @@ Then:
 ```
 python src/broomarr.py --all              scan TV, and movies too if Radarr is configured
 python src/broomarr.py --movies           scan movies only (needs radarr_url/radarr_api_key)
-python src/broomarr.py "Some Show"        explain one show in full
+python src/broomarr.py "Some Show"        explain one show in full (names missing episodes as an incomplete-series protection)
 ```
 
 On Windows, `scripts\run.bat` prompts for the mode and keeps the window open.

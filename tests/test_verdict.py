@@ -495,3 +495,19 @@ def test_scan_does_not_warn_when_watcher_matches_a_friendly_name(capsys):
     broomarr.scan(lib)
     out = capsys.readouterr().out
     assert "[WARNING]" not in out
+
+
+def test_explain_names_incomplete_series_as_a_protection(capsys):
+    """EXPL-1: missing episodes are named as a protection line, in words."""
+    eps = [episode(1, 1), episode(1, 2, has_file=False)]
+    lib = library(eps)
+    broomarr.explain(lib, series(), watchers(1, season=1))
+    out = capsys.readouterr().out
+    assert "PROTECTION: incomplete series" in out
+    assert "never downloaded" in out
+
+
+def test_explain_has_no_protection_line_for_a_complete_series(capsys):
+    lib = library([episode(1, n) for n in range(1, 4)])
+    broomarr.explain(lib, series(), watchers(3, season=1))
+    assert "PROTECTION" not in capsys.readouterr().out

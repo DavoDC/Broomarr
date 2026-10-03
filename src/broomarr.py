@@ -896,6 +896,10 @@ def explain(lib, series, users):
         missing, upcoming, on_disk_eps = lib.episode_facts(series["id"])
         print("  never downloaded  : %s"
               % (", ".join(missing) if missing else "none"))
+        if missing:
+            print("  PROTECTION: incomplete series - %d aired episode(s) "
+                  "are missing, so this show is protected from removal "
+                  "until they are downloaded" % len(missing))
         print("  not yet aired     : %d" % len(upcoming))
         if on_disk_eps is None:
             print("  on disk           : UNAVAILABLE - could not establish "
