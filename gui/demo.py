@@ -229,7 +229,8 @@ def _seed_queue_and_history(store, services):
     _write_json(config.HISTORY_PATH, [
         {"kind": "tv", "service_id": 90, "title": "Old Tides",
          "size_bytes": 9_000_000_000, "flagged_at": now - 40 * DAY,
-         "evidence": {}, "state": "REMOVED", "reason": None,
+         "evidence": {"safe": True, "reasons": [], "title": "Old Tides"},
+         "state": "REMOVED", "reason": None,
          "removed_at": now - 30 * DAY, "item_id": "0",
          "removed_by": "demo_admin"},
         {"kind": "movie", "service_id": 91, "title": "Lantern Street (2015)",

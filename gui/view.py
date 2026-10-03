@@ -190,3 +190,16 @@ def page_title(tab_label, pending):
     changes its own title is a passive notification."""
     base = "Broomarr - %s" % tab_label
     return "%s (%d)" % (base, pending) if pending else base
+
+
+def evidence_verdict(evidence):
+    """Lines for the "why was this safe" panel, from the evidence snapshot
+    stored on a queue or history record at flag time. A record with no
+    usable snapshot says so; it is never read as safe."""
+    if (not isinstance(evidence, dict)
+            or not isinstance(evidence.get("safe"), bool)
+            or not isinstance(evidence.get("reasons"), list)):
+        return ["No evidence snapshot was recorded for this item."]
+    if evidence["safe"]:
+        return ["All conditions hold."]
+    return ["- %s" % reason for reason in evidence["reasons"]]

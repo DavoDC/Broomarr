@@ -271,6 +271,21 @@ def _render_empty_state(kind, safe_items, blocked_items, scanned,
         ui.label(message)
 
 
+def _verdict_lines(evidence):
+    """The verdict text for one evidence snapshot - the single rendering
+    shared by the review drawer, the Hold Queue rows and History rows."""
+    for line in view.evidence_verdict(evidence):
+        ui.label(line)
+
+
+def _why_expansion(record, testid):
+    """Collapsed "why was this safe?" panel for a queue or history record,
+    from the evidence snapshot persisted at flag time (GUI-34)."""
+    with ui.expansion("why was this safe?").props(
+            "dense data-testid=%s" % testid).classes("w-full"):
+        _verdict_lines(record.get("evidence"))
+
+
 def _evidence_drawer(kind, item, quiet_days):
     """Right-hand drawer for one item: the scanned facts (view.
     evidence_facts) and the verdict reasons, exactly as scan() recorded
@@ -292,10 +307,7 @@ def _evidence_drawer(kind, item, quiet_days):
                     ui.label(value).style("font-size:13px;")
             ui.label("VERDICT").classes("text-sm font-bold").style(
                 "margin-top:8px;color:var(--text-secondary);")
-            if item["safe"]:
-                ui.label("All conditions hold.")
-            for reason in item["reasons"]:
-                ui.label("- %s" % reason)
+            _verdict_lines(item)
     return dialog
 
 
@@ -511,6 +523,7 @@ def _build_hold(container):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
                     ui.label("hold ends in ~%d day(s)" % remaining)
+                    _why_expansion(record, "why-hold-%s" % item_id)
 
                 if can_mutate:
                     def do_cancel(i=item_id):
@@ -539,6 +552,7 @@ def _build_hold(container):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
                     ui.label("hold elapsed").style("color:var(--text-secondary);font-size:12px;")
+                    _why_expansion(record, "why-ready-%s" % item_id)
 
                 if can_mutate:
                     def do_cancel(i=item_id):
@@ -704,6 +718,8 @@ def _build_history(container):
             with ui.column().style(_card_style()).classes("w-full").props(
                     "data-testid=row-history-%s" % record.get("item_id")):
                 ui.label(line)
+                _why_expansion(record, "why-history-%s"
+                               % record.get("item_id"))
 
 
 BUILDERS = {
