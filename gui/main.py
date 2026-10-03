@@ -487,13 +487,14 @@ def _build_hold(container):
                         % AMBER_COLOR)
                     remove_button = ui.button("Remove %d item(s)"
                                              % len(due))
-                    remove_button.props(
-                        "color=red data-testid=remove-button")
+                    remove_button.props(view.remove_button_props(False))
                     remove_button.set_enabled(False)
 
                     def check_confirm(e):
                         typed = (confirm_input.value or "").strip()
-                        if typed == "REMOVE":
+                        matched = view.confirm_matches(typed)
+                        remove_button.props(view.remove_button_props(matched))
+                        if matched:
                             remove_button.set_enabled(True)
                             mismatch_label.text = ""
                         else:
