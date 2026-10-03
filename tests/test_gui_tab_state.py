@@ -70,3 +70,14 @@ def test_build_with_no_container_is_a_noop(builders):
 
 def test_no_module_level_active_container():
     assert not hasattr(main, "_active_container")
+
+
+def test_rebuild_refreshes_the_nav_count(builders):
+    """The sidebar Hold Queue (N) must follow every queue change, not just
+    page loads: each rebuild calls the client's registered nav refresher."""
+    seen = []
+    state = main.tab_state_for("A")
+    state.update(container=FakeContainer(), key="hold",
+                 refresh_nav=lambda: seen.append(1))
+    main.build_active_tab("A")
+    assert seen == [1]

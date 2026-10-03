@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, hot_reload, status
+from gui import auth, chrome, config, data, hot_reload, status, view
 from gui import demo as demo_mod
 
 STORE = data.Data()
@@ -249,9 +249,14 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 ui.notify(str(exc), type="negative")
                 return
             item_id = STORE.flag(kind_, item_)
+            # Resolved before render_rows(), which deletes the clicked
+            # button and with it the slot context.
+            refresh = tab_state_for(_current_client_id()).get("refresh_nav")
             ui.notify("Flagged %r for the hold queue (item %s)."
                       % (item_["title"], item_id))
             render_rows()
+            if refresh is not None:
+                refresh()
 
         rows_container = ui.column().classes("w-full").props(
             "data-testid=table-%s" % kind)
@@ -636,6 +641,11 @@ def build_active_tab(client_id=None):
     except data.ConfigError as exc:
         container.clear()
         render_config_error(exc, container)
+    # Every queue change (flag, cancel, remove) ends in a rebuild, so the
+    # sidebar count is refreshed here rather than only at page load.
+    refresh_nav = state.get("refresh_nav")
+    if refresh_nav is not None:
+        refresh_nav()
 
 
 def status_json():
@@ -720,6 +730,7 @@ def index(tab: str = "dashboard"):
                         "history.replaceState(null, '', '/?tab=%s');"
                         % (json.dumps(key), key))
 
+            nav_buttons = {}
             for group_label, keys in NAV_GROUPS:
                 border = ("border-top:2px solid %s;" % AMBER_COLOR
                           if group_label == "RECLAIM" else "")
@@ -727,17 +738,19 @@ def index(tab: str = "dashboard"):
                     "padding:12px 16px 4px;color:#777;font-size:11px;"
                     "font-weight:600;letter-spacing:.08em;" + border)
                 for key in keys:
-                    label = TAB_LABELS[key]
-                    if key == "hold":
-                        pending_count = sum(
-                            1 for r in STORE.queue().items.values()
-                            if r["state"] == "PENDING")
-                        if pending_count:
-                            label += " (%d)" % pending_count
-                    ui.button(label, on_click=lambda _, k=key: switch(k)
-                             ).props("flat align=left data-testid=tab-%s"
-                                     % key).style(
+                    nav_buttons[key] = ui.button(
+                        TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
+                    ).props("flat align=left data-testid=tab-%s"
+                            % key).style(
                         "width:100%;justify-content:flex-start;")
+
+            def refresh_nav():
+                nav_buttons["hold"].set_text(view.hold_label(
+                    TAB_LABELS["hold"],
+                    view.pending_count(STORE.queue().items)))
+
+            tab_state_for(client_id)["refresh_nav"] = refresh_nav
+            refresh_nav()
 
         with ui.column().classes("w-full").style("padding:16px;") as content:
             tab_state_for(client_id)["container"] = content
