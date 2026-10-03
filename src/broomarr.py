@@ -63,6 +63,20 @@ def load_config(path=CONFIG):
             "config/config.json and fill in your API keys." % path)
     with open(path, encoding="utf-8") as fh:
         cfg = json.load(fh)
+    # Instance names ("sonarr_instance") resolve to url + key through
+    # arr_bridge, the only file that knows arrkit. Literal keys skip it.
+    if any(cfg.get(k + "_instance") for k in ("sonarr", "radarr", "tautulli")):
+        import arr_bridge
+        try:
+            arr_bridge.resolve(cfg)
+        except arr_bridge.BridgeError as exc:
+            raise SystemExit("config.json: %s" % exc) from None
+    else:
+        cfg["_sources"] = {
+            s: ("literal url and key in config.json"
+                if cfg.get(s + "_url") or cfg.get(s + "_api_key")
+                else "not configured")
+            for s in ("sonarr", "radarr", "tautulli")}
     missing = [k for k in ("sonarr_url", "sonarr_api_key",
                            "tautulli_url", "tautulli_api_key", "watcher")
                if not cfg.get(k)]
@@ -1038,6 +1052,14 @@ def movie_scan(lib):
          "(python -m gui.main) to remove it after a confirmed hold.")
 
 
+def print_sources(cfg):
+    """Say where each service's url and key came from (never the values)."""
+    sources = cfg.get("_sources", {})
+    for service, label in (("sonarr", "Sonarr"), ("radarr", "Radarr"),
+                           ("tautulli", "Tautulli")):
+        print("       %s: %s" % (label, sources.get(service, "unknown")))
+
+
 def check(lib, movie_lib=None):
     """Read-only, fast config sanity check: no per-episode calls.
 
@@ -1050,6 +1072,7 @@ def check(lib, movie_lib=None):
     both set in config.json.
     """
     print("Checking config.json against Sonarr and Tautulli.")
+    print_sources(lib.cfg)
     print()
     all_ok = True
 
