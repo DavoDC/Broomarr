@@ -275,6 +275,9 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 for record in queue.items.values()
                 if record["state"] == "PENDING" and record["kind"] == kind
             }
+            scan_at = (STORE.load_cached_scan() or {}).get("scanned_at")
+            removed = view.removed_ids(kind, scan_at, queue.items,
+                                       STORE.history())
             with rows_container:
                 items = safe_items + (blocked_items if show_all.value else [])
                 if not items:
@@ -286,7 +289,10 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                                 _card_style()).props(
                                     "data-testid=row-%s-%s"
                                     % (kind, item["id"])):
-                        ui.html(_reason_badge(item["safe"], item["reasons"]))
+                        is_removed = item["id"] in removed
+                        ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
+                                else _reason_badge(item["safe"],
+                                                   item["reasons"]))
                         with ui.column().style("flex:1;"):
                             title = item["title"]
                             if item.get("year"):
@@ -300,7 +306,12 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                             else:
                                 for reason in item["reasons"]:
                                     ui.label("- %s" % reason)
-                        if item["safe"]:
+                        if is_removed:
+                            ui.label("Removed - re-scan to refresh").props(
+                                "data-testid=removed-%s-%s"
+                                % (kind, item["id"])).style(
+                                "color:#999;font-size:12px;")
+                        elif item["safe"]:
                             if item["id"] in flagged_ids:
                                 ui.button("Already flagged").props(
                                     "disable data-testid=flagged-%s-%s"

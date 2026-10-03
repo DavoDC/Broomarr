@@ -25,3 +25,29 @@ def test_remove_button_props_are_grey_until_confirmed():
     on = view.remove_button_props(True)
     assert "color=red" not in off and "disable" in off
     assert "color=red" in on and "disable" not in on.split()
+
+
+SCAN_AT = 1000.0
+
+
+def test_removed_ids_reads_queue_and_history_for_the_kind():
+    queue = {"1": {"state": "REMOVED", "kind": "tv", "service_id": 5,
+                   "removed_at": 2000.0},
+             "2": {"state": "PENDING", "kind": "tv", "service_id": 6},
+             "3": {"state": "CANCELLED", "kind": "tv", "service_id": 7}}
+    history = [{"kind": "tv", "service_id": 8, "removed_at": 2500.0},
+               {"kind": "movie", "service_id": 9, "removed_at": 2500.0}]
+    assert view.removed_ids("tv", SCAN_AT, queue, history) == {5, 8}
+    assert view.removed_ids("movie", SCAN_AT, queue, history) == {9}
+
+
+def test_removal_before_the_scan_does_not_mark_a_rescanned_item():
+    """A fresh scan that lists an id again (re-added in Sonarr) wins over an
+    older removal record."""
+    history = [{"kind": "tv", "service_id": 8, "removed_at": 500.0}]
+    assert view.removed_ids("tv", SCAN_AT, {}, history) == set()
+
+
+def test_removed_ids_tolerates_missing_fields_and_no_scan():
+    history = [{"kind": "tv"}, {"kind": "tv", "service_id": 4}]
+    assert view.removed_ids("tv", None, {}, history) == {4}
