@@ -72,3 +72,36 @@ def test_status_lines_say_unknown_rather_than_guess():
     assert lines["Watcher"] == "not set"
     assert lines["Hold days"] == "7"
     assert lines["Quiet days"] == "not set"
+
+
+def test_empty_state_never_scanned():
+    key, message = view.empty_state(False, 0, 0, False, "", 0)
+    assert key == "never-scanned" and "not been scanned" in message
+
+
+def test_empty_state_scanned_but_no_candidates_at_all():
+    key, message = view.empty_state(True, 0, 0, False, "", 0)
+    assert key == "no-candidates"
+
+
+def test_empty_state_nothing_safe_points_at_the_blocked_items():
+    key, message = view.empty_state(True, 0, 4, False, "", 0)
+    assert key == "nothing-safe" and "4 blocked" in message
+
+
+def test_empty_state_everything_filtered_by_search():
+    key, message = view.empty_state(True, 3, 1, True, "zzz", 0)
+    assert key == "filtered" and "zzz" in message
+
+
+def test_empty_state_none_when_rows_are_visible():
+    assert view.empty_state(True, 3, 1, False, "", 3) is None
+    assert view.empty_state(True, 3, 1, True, "a", 1) is None
+
+
+def test_the_four_empty_states_read_differently():
+    messages = {view.empty_state(False, 0, 0, False, "", 0)[1],
+                view.empty_state(True, 0, 0, False, "", 0)[1],
+                view.empty_state(True, 0, 4, False, "", 0)[1],
+                view.empty_state(True, 3, 1, True, "q", 0)[1]}
+    assert len(messages) == 4

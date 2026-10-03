@@ -229,13 +229,24 @@ def _reason_badge(safe, reasons):
     return _badge("BLOCKED", SLATE_COLOR)
 
 
+def _render_empty_state(kind, safe_items, blocked_items, scanned,
+                        show_blocked, query=""):
+    state = view.empty_state(scanned, len(safe_items), len(blocked_items),
+                             show_blocked, query, 0)
+    key, message = state
+    with ui.column().props("data-testid=empty-%s-%s" % (key, kind)).style(
+            _card_style("gap:4px;")):
+        ui.label(message)
+
+
 def _build_review_table(container, kind, safe_items, blocked_items,
-                        show_all_state):
+                        show_all_state, scanned=True):
     with container:
         ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
             "text-xl font-bold")
         if not safe_items and not blocked_items:
-            ui.label("Nothing here yet - run a scan from the Dashboard.")
+            _render_empty_state(kind, safe_items, blocked_items, scanned,
+                                False)
             return
 
         show_all = ui.checkbox(
@@ -281,7 +292,8 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             with rows_container:
                 items = safe_items + (blocked_items if show_all.value else [])
                 if not items:
-                    ui.label("Nothing is safe to remove right now.")
+                    _render_empty_state(kind, safe_items, blocked_items,
+                                        scanned, show_all.value)
                     return
                 for item in items:
                     with ui.row().classes(
@@ -334,7 +346,8 @@ def _build_tv(container):
     scan = STORE.load_cached_scan()
     tv = (scan or {}).get("tv") or {}
     _build_review_table(container, "tv", tv.get("safe", []),
-                        tv.get("blocked", []), [False])
+                        tv.get("blocked", []), [False],
+                        scanned=scan is not None)
 
 
 def _build_movies(container):
@@ -349,7 +362,8 @@ def _build_movies(container):
                         "radarr_api_key to enable this tab.")
                 return
     _build_review_table(container, "movie", (movies or {}).get("safe", []),
-                        (movies or {}).get("blocked", []), [False])
+                        (movies or {}).get("blocked", []), [False],
+                        scanned=scan is not None)
 
 
 def _build_blocked(container):
@@ -686,7 +700,16 @@ def index(tab: str = "dashboard"):
     # and this is the cheap global fix for all of it.
     ui.add_head_html(
         "<style>*:focus-visible{outline:2px solid #4caf50 !important;"
-        "outline-offset:2px;}</style>")
+        "outline-offset:2px;}"
+        ".bm-content{min-width:0;}"
+        "@media (max-width:768px){"
+        ".bm-shell{flex-wrap:wrap !important;}"
+        ".bm-side{width:100% !important;min-height:0 !important;"
+        "flex-direction:row !important;flex-wrap:wrap !important;"
+        "align-items:center !important;padding:8px !important;}"
+        ".bm-side .q-btn{width:auto !important;}"
+        ".bm-side-status,.bm-group{display:none !important;}"
+        ".bm-content{padding:8px !important;}}</style>")
     # window.__debug (GUI-3): the same snapshot /status.json serves, plus
     # the active tab, so a browser agent can read state without scraping.
     chrome.render_footer()
@@ -702,8 +725,9 @@ def index(tab: str = "dashboard"):
     ui.add_head_html("<script>window.__debug = %s;</script>"
                      % json.dumps(snapshot).replace("</", "<\\/"))
 
-    with ui.row().classes("w-full no-wrap").style("gap:0;align-items:stretch;"):
-        with ui.column().style(
+    with ui.row().classes("w-full no-wrap bm-shell").style(
+            "gap:0;align-items:stretch;"):
+        with ui.column().classes("bm-side").style(
                 "width:220px;background:#161616;padding:16px 0;"
                 "min-height:100vh;gap:4px;"):
             ui.label("BROOMARR").classes("text-lg font-bold").style(
@@ -753,7 +777,7 @@ def index(tab: str = "dashboard"):
             for group_label, keys in NAV_GROUPS:
                 border = ("border-top:2px solid %s;" % AMBER_COLOR
                           if group_label == "RECLAIM" else "")
-                ui.label(group_label).style(
+                ui.label(group_label).classes("bm-group").style(
                     "padding:12px 16px 4px;color:#777;font-size:11px;"
                     "font-weight:600;letter-spacing:.08em;" + border)
                 for key in keys:
@@ -784,7 +808,8 @@ def index(tab: str = "dashboard"):
             tab_state_for(client_id)["refresh_nav"] = refresh_nav
             refresh_nav()
 
-        with ui.column().classes("w-full").style("padding:16px;") as content:
+        with ui.column().classes("w-full bm-content").style(
+                "padding:16px;") as content:
             tab_state_for(client_id)["container"] = content
 
     switch(tab, initial=True)
@@ -800,7 +825,7 @@ def parse_args(argv):
     parser.add_argument("--demo-scenario", choices=demo_mod.SCENARIOS,
                         default=None,
                         help="demo mode only: start in a named state, e.g. "
-                             "watcher-mismatch or missing-config")
+                             "watcher-mismatch, missing-config or never-scanned")
     args = parser.parse_args(argv)
     if args.port is not None and not args.demo:
         parser.error("--port is only valid together with --demo")

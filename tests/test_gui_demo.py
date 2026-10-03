@@ -109,3 +109,14 @@ def test_refuses_the_configured_live_port():
 def test_default_demo_port_is_allowed_and_differs():
     assert demo.DEMO_PORT != config.DEFAULT_GUI_PORT
     demo.check_port(demo.DEMO_PORT, {})
+
+
+def test_never_scanned_scenario_has_no_scan_queue_or_history(tmp_path):
+    old = config.STATE_DIR
+    try:
+        store, _ = demo.build(str(tmp_path), scenario="never-scanned")
+        assert store.load_cached_scan() is None
+        assert store.history() == []
+        assert not store.queue().items
+    finally:
+        config.set_state_dir(old)

@@ -77,3 +77,30 @@ def status_lines(cfg, scan_age_text, default_hold=None):
             ("Watcher", shown("watcher")),
             ("Quiet days", shown("quiet_days")),
             ("Hold days", shown("hold_days", default_hold))]
+
+
+def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
+    """Which kind of empty a review list is, as (key, message), or None when
+    rows are visible. Four different situations that all render as an empty
+    list must not look alike (docs/design/gui-design.md): never scanned,
+    scanned with no candidates, scanned with nothing safe, everything
+    filtered out by the search box."""
+    if n_visible:
+        return None
+    if not scanned:
+        return ("never-scanned",
+                "This library has not been scanned yet. Open the Dashboard "
+                "and press Re-scan to run the first scan.")
+    if not n_safe and not n_blocked:
+        return ("no-candidates",
+                "The last scan found no candidates in this library, so "
+                "there is nothing to review.")
+    if query:
+        return ("filtered",
+                "Nothing matches \"%s\". Clear the search%s to see the "
+                "rest." % (query, "" if show_blocked
+                           else " or tick Show blocked items too"))
+    return ("nothing-safe",
+            "The last scan found nothing safe to remove. "
+            "%d blocked item(s) are hidden - tick Show blocked items too "
+            "to see why each one is held back." % n_blocked)

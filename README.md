@@ -89,7 +89,7 @@ python -m gui.main
 
 or `scripts\run-gui.bat` on Windows. It binds to `127.0.0.1` only by default and serves at `http://localhost:8472`. `python -m gui.main` does not open a browser; the launcher does. It never scans on launch; press Re-scan on the Dashboard once it is open.
 
-The sidebar highlights the tab you are on (including when you arrive by a `?tab=` link), shows the Hold Queue count and keeps it current as you flag, cancel or remove, and ends in a status footer with the last scan age, the watcher, and the quiet and hold day settings. An item removed from the Hold Queue is marked REMOVED on the TV Shows and Movies tabs and no longer offers Flag, until the next scan.
+The sidebar highlights the tab you are on (including when you arrive by a `?tab=` link), shows the Hold Queue count and keeps it current as you flag, cancel or remove, and ends in a status footer with the last scan age, the watcher, and the quiet and hold day settings. An item removed from the Hold Queue is marked REMOVED on the TV Shows and Movies tabs and no longer offers Flag, until the next scan. Empty lists say which kind of empty they are: never scanned, scanned with no candidates, scanned with nothing safe (with how many blocked items are hidden), and nothing matching the search. Below 768px wide the sidebar collapses into a compact bar above the content and the page does not scroll sideways.
 
 The launcher is windowless: it checks Python, NiceGUI, `config/config.json` and the port (a failure is printed and the window stays open so it is not silent), replaces any Broomarr already on the port, starts the server detached under `pythonw`, waits until it answers, opens your browser and exits. Logs go to `data/logs/` (gitignored). Hot reload is on by default (`--no-watch` disables it). Flags: `--demo [--demo-scenario NAME] [--port N]`, `--no-browser`, `--no-watch`, `--no-pause`; `run-gui.bat --stop` (first argument) stops it. The same logic is available without the bat as `python -m gui.launch --preflight|--launch|--stop`.
 
@@ -99,7 +99,7 @@ The launcher is windowless: it checks Python, NiceGUI, `config/config.json` and 
 python -m gui.main --demo
 ```
 
-Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port.
+Serves the whole GUI from invented fixture data at `http://localhost:8473` with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port. `--demo-scenario NAME` starts in a named state: `watcher-mismatch`, `missing-config` or `never-scanned` (no scan yet, to see the empty states).
 
 `--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below) or `watcher-mismatch` (the warning banner, see below).
 

@@ -227,7 +227,7 @@ def _seed_queue_and_history(store, services):
     ])
 
 
-SCENARIOS = ("watcher-mismatch", "missing-config")
+SCENARIOS = ("watcher-mismatch", "missing-config", "never-scanned")
 
 
 def build_missing_config(state_dir=None):
@@ -263,6 +263,8 @@ def build(state_dir=None, scenario=None):
     movie_lib = broomarr.MovieLibrary(cfg, fetch=services.fetch)
     store = data.Data(cfg=cfg, lib=lib, movie_lib=movie_lib,
                       request=services.request)
+    if scenario == "never-scanned":
+        return store, services  # no scan, empty queue and history
     store.run_scan()
     _seed_queue_and_history(store, services)
     return store, services
