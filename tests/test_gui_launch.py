@@ -288,3 +288,26 @@ def test_bat_is_short():
 
 def test_config_module_still_exposes_the_default_port():
     assert config.DEFAULT_GUI_PORT == 8472
+
+
+def test_check_reports_url_pid_boot_id_and_sha():
+    payloads = {"/api/build": {"line": "x", "boot_id": "b-1"},
+                "/status.json": {"build_sha": "abc1234", "demo": True,
+                                 "tabs": []}}
+    info = launch.check_instance(
+        9001, state=lambda p: "ours", pids=lambda p: [4242],
+        get_json=lambda p, path: payloads[path])
+    assert info["running"] and info["pid"] == 4242
+    line = launch.format_check(info)
+    assert "http://127.0.0.1:9001/" in line and "pid=4242" in line
+    assert "boot_id=b-1" in line and "sha=abc1234" in line and "demo" in line
+
+
+def test_check_distinguishes_free_and_foreign_ports():
+    free = launch.check_instance(9001, state=lambda p: "free",
+                                 pids=lambda p: [])
+    assert not free["running"] and "NOT RUNNING" in launch.format_check(free)
+    other = launch.check_instance(9001, state=lambda p: "other",
+                                  pids=lambda p: [7])
+    assert not other["running"] and "OTHER" in launch.format_check(other)
+    assert launch.parse_args(["--check"]).check is True

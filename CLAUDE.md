@@ -23,11 +23,15 @@ Architecture rationale (why Sonarr not Plex, why Maintainerr was retired) lives 
 ## Commands
 
 ```
+python scripts/verify.py          one command: tests, ui_check, capture; last line is PASS or FAIL <step> (--fast: tests only)
 python -m pytest tests -q          run the suite
 python src/broomarr.py --all       scan the library (needs live Sonarr + Tautulli)
 python src/broomarr.py "Title"     explain one show
 python -m gui.main                 GUI, localhost only
 scripts/run-gui.bat [--demo] [--no-browser]   windowless launcher (python -m gui.launch --preflight|--launch|--stop), logs in data/logs/
+python -m gui.launch --check [--demo --port N]   one line: url, pid, boot id, sha, demo or live; exit 0 when running
+python -m gui.ui_check           check every tab's page against its state (starts its own demo; --port N for a running one)
+python scripts/capture.py        headless screenshots of every tab and demo scenario into gitignored captures/, look at them
 python -m gui.main --demo          GUI on fixture data, a free port it prints, no network or config
 python -m gui.main --demo --demo-scenario missing-config|watcher-mismatch|never-scanned   demo in a named state
 (every CLI run prints the "Broomarr <sha> <date>" build line to stderr; the GUI shows it as a footer)

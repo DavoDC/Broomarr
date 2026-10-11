@@ -15,6 +15,8 @@ Modes (one per call; the bat runs --preflight, then --launch):
   --launch     replace a Broomarr already on the port, start the server
                detached, wait until it answers, open the browser
   --stop       stop the Broomarr on the port (console, prints the result)
+  --check      one line about the Broomarr on the port: url, pid, boot id, sha,
+               demo or live; exit 0 when it is running, 1 when not (read only)
 
 Flags: --demo [--demo-scenario NAME] [--port N] (demo only), --no-browser,
 --no-watch (hot reload is on by default), --no-pause (accepted, ignored).
@@ -51,6 +53,7 @@ def parse_args(argv):
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--launch", action="store_true")
     mode.add_argument("--stop", action="store_true")
+    mode.add_argument("--check", action="store_true")
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--demo-scenario", choices=demo_mod.SCENARIOS,
                         default=None)
@@ -189,6 +192,48 @@ def port_state(port, connect=_connect, http_get=_http_get):
     if status_code == 401 and payload.get("error") == "login required":
         return "ours"
     return "other"
+
+
+def _get_json(port, path):
+    url = "http://127.0.0.1:%d%s" % (port, path)
+    try:
+        with urllib.request.urlopen(url, timeout=3) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return {}
+
+
+def check_instance(port, state=port_state, pids=None, get_json=_get_json):
+    """What is on `port`, as data: {running, url, pid, boot_id, sha, demo}.
+    Read only. `running` is true only for a Broomarr that answers; a login
+    wall still counts as running but reports no sha or boot id."""
+    pids = pids or listening_pids
+    found = state(port)
+    info = {"running": found == "ours", "port": port, "state": found,
+            "url": "http://127.0.0.1:%d/" % port, "pid": None,
+            "boot_id": None, "sha": None, "demo": None}
+    if found == "free":
+        return info
+    listening = pids(port)
+    info["pid"] = listening[0] if listening else None
+    if found == "ours":
+        build = get_json(port, "/api/build")
+        status = get_json(port, "/status.json")
+        info["boot_id"] = build.get("boot_id")
+        info["sha"] = status.get("build_sha")
+        info["demo"] = status.get("demo")
+    return info
+
+
+def format_check(info):
+    if info["state"] == "free":
+        return "[NOT RUNNING] nothing is listening on port %d" % info["port"]
+    if info["state"] == "other":
+        return "[OTHER] port %d is held by another program (pid %s)" % (
+            info["port"], info["pid"])
+    return "[RUNNING] %s pid=%s boot_id=%s sha=%s mode=%s" % (
+        info["url"], info["pid"], info["boot_id"], info["sha"],
+        "demo" if info["demo"] else "live")
 
 
 def parse_netstat_pids(text, port):
@@ -342,6 +387,18 @@ def main(argv=None):
         print("[%s] port %d: %s" % ("OK" if result != "refused" else "FAILED",
                                     port, result))
         return 1 if result == "refused" else 0
+    if args.check:
+        if args.demo and not args.port:
+            print("[FAILED] a demo runs on a free port; pass --port N")
+            return 1
+        try:
+            port = resolve_port(args, load_cfg(default_config_path()))
+        except LaunchError as exc:
+            print("[FAILED] %s" % exc)
+            return 1
+        info = check_instance(port)
+        print(format_check(info))
+        return 0 if info["running"] else 1
     if args.launch:
         try:
             return launch(args)
