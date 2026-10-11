@@ -10,6 +10,10 @@ No NiceGUI import here, so tests can build a demo store directly.
 """
 import json
 import os
+import re
+import socket
+import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -17,7 +21,7 @@ import urllib.parse
 
 from gui import config, data
 
-DEMO_PORT = 8473
+DEMO_PORT = 0  # D14: demo, fixture and test servers bind a free port and print it
 DAY = 86400
 WATCHER = "demo_viewer"
 
@@ -34,15 +38,48 @@ DEMO_CFG = {
 }
 
 
+def free_port():
+    """A currently free loopback port (what port 0 resolves to)."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+LISTEN_RE = re.compile(r"demo listening on \S+:(\d+)/")
+
+
+def spawn(scenario=None, cwd=None, timeout=40):
+    """Start `python -m gui.main --demo` on a free port and return
+    (process, port), reading the port from the line the server prints.
+    The caller terminates the process."""
+    argv = [sys.executable, "-u", "-m", "gui.main", "--demo"]
+    if scenario:
+        argv += ["--demo-scenario", scenario]
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("NICEGUI", "PYTEST", "BROOMARR_WATCH"))}
+    proc = subprocess.Popen(argv, cwd=cwd or config.REPO_ROOT, env=env,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        line = proc.stdout.readline()
+        if not line:
+            break
+        found = LISTEN_RE.search(line)
+        if found:
+            return proc, int(found.group(1))
+    proc.terminate()
+    raise OSError("the demo server did not report its port")
+
+
 def check_port(port, live_cfg):
     """Refuse the live GUI port so a demo can never shadow or be mistaken
-    for the real instance."""
+    for the real instance. Port 0 (the default) picks a free one."""
     live_port = config.gui_port(live_cfg or {})
     if port in (live_port, config.DEFAULT_GUI_PORT):
         raise SystemExit(
             "demo mode refuses port %d: it is the live GUI port. "
-            "Use --port with a different one (default %d)."
-            % (port, DEMO_PORT))
+            "Omit --port to take a free one." % port)
 
 
 class DemoServices:

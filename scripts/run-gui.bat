@@ -6,7 +6,7 @@
 :: because a failed windowless start would otherwise be silent. Re-running replaces a GUI already on the port.
 :: Usage: run-gui.bat [--demo [--demo-scenario NAME] [--port N]] [--no-browser] [--no-watch] [--no-pause]
 ::        run-gui.bat --stop [--demo --port N]   stops it (console, shows the result; --stop must come first)
-::        --demo serves invented fixture data on port 8473, no config needed.
+::        --demo serves invented fixture data on a free port (printed), no config needed.
 ::        --no-pause makes a failed start exit with code 2 instead of holding the window (automation).
 :: Code edits restart it and the open page reloads itself (hot reload); --no-watch turns that off.
 cd /d "%~dp0.."

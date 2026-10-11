@@ -3,7 +3,10 @@ says. Fetches the served page and /state.json from a running server and
 compares row test ids. Standard library only, read-only GETs, so it is
 safe against the live GUI too.
 
-    python -m gui.ui_check [--port 8473] [--host 127.0.0.1]
+    python -m gui.ui_check [--port N] [--host 127.0.0.1]
+
+Without --port it starts its own demo server on a free port, checks it and
+stops it (the demo prints its port). With --port it checks that server.
 
 Exit 0 and "ok" when every tab agrees, exit 1 with one line per problem.
 """
@@ -114,9 +117,18 @@ def check(base):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m gui.ui_check")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8473)
+    parser.add_argument("--port", type=int, default=None)
     args = parser.parse_args(argv)
-    problems = check("http://%s:%d" % (args.host, args.port))
+    proc = None
+    port = args.port
+    if port is None:
+        from gui import demo
+        proc, port = demo.spawn()
+    try:
+        problems = check("http://%s:%d" % (args.host, port))
+    finally:
+        if proc is not None:
+            proc.terminate()
     for line in problems:
         print(line)
     if not problems:

@@ -2,7 +2,7 @@
 
     python scripts/capture.py                      every tab x every demo scenario x desktop and phone width
     python scripts/capture.py --scenarios default --tabs dashboard,tv --widths 390
-    python scripts/capture.py --url http://127.0.0.1:8473   an already running server (label "live")
+    python scripts/capture.py --url http://127.0.0.1:<port>   an already running server (label "live")
 
 For each demo scenario it starts `python -m gui.main --demo` on a spare port, drives ONE headless Chrome
 with a fresh temporary profile over the DevTools protocol, and for every tab and width writes

@@ -28,11 +28,11 @@ python src/broomarr.py --all       scan the library (needs live Sonarr + Tautull
 python src/broomarr.py "Title"     explain one show
 python -m gui.main                 GUI, localhost only
 scripts/run-gui.bat [--demo] [--no-browser]   windowless launcher (python -m gui.launch --preflight|--launch|--stop), logs in data/logs/
-python -m gui.main --demo          GUI on fixture data, port 8473, no network or config
+python -m gui.main --demo          GUI on fixture data, a free port it prints, no network or config
 python -m gui.main --demo --demo-scenario missing-config|watcher-mismatch|never-scanned   demo in a named state
 (every CLI run prints the "Broomarr <sha> <date>" build line to stderr; the GUI shows it as a footer)
 BROOMARR_WATCH=1 python -m gui.main ...   hot reload: restarts on gui/ or src/ edits, open page reloads itself
-curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo flag, sha (demo port)
+curl http://127.0.0.1:<port>/status.json   read-only tab counts, scan time, demo flag, sha (the port the demo or launcher printed)
 ```
 
 ## Request guard
@@ -43,7 +43,7 @@ curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo f
 
 Read, in order of cost: (1) `GET /state.json` or `GET /state/<tab>.json` is each tab's rows (id, title, verdict, reasons, size) and counts as JSON, no scraping and no browser; (2) `GET /status.json` is the cross-tab counts, scan time, demo flag and build id; (3) `window.__debug` in the open page is a live handle (`version`, `state()` for the active tab, painted rows, badges and last poll or error, `setTab(key)`, `forceStatus(obj|null)`, `help()`; `gui/debug_handle.py`), and capture fails when it is static or disagrees with the visited tab; (4) a screenshot or `read_page` through the Chrome browser tool for anything visual. There is no in-page feedback box: feedback comes from the person directly, with screenshots.
 
-Loop: start the demo (`scripts/run-gui.bat --demo --no-browser --no-pause`, port 8473, hot reload on), read the state endpoints, open `http://localhost:8473/?tab=<tab>` in the browser tool (deep links per tab, `window.__debug` holds the status snapshot), make the edit, let hot reload restart the server and reload the page, read the state again and screenshot. After any UI change run `python -m gui.ui_check --port 8473`: it fetches every tab's page and `/state.json` and fails when a row the state lists is not painted, or the reverse. `--demo-scenario missing-config|watcher-mismatch|never-scanned|service-down` forces the rare states. Never open the real GUI's REMOVE flow while testing. `GET /api/build` is `{line, boot_id}` and every page polls it to reload on a restart. `python scripts/capture.py` (stdlib only, headless Chrome, fresh profile) visits every tab in every demo scenario at 1280 and 390 px into gitignored `captures/` and fails on an `[app-error]` console line, a visible `#error-banner`, a missing build line, an empty tab, an unselected tab, a native scrollbar in the header, tab area or beside a short tab (it no longer hides scrollbars), or horizontal scroll at 390 px. The endpoint schemas are in `docs/References/gui-state-contract.md`.
+Loop: start the demo (`scripts/run-gui.bat --demo --no-browser --no-pause`, it prints its free port, hot reload on), read the state endpoints, open `http://localhost:<port>/?tab=<tab>` in the browser tool (deep links per tab, `window.__debug` holds the status snapshot), make the edit, let hot reload restart the server and reload the page, read the state again and screenshot. After any UI change run `python -m gui.ui_check` (no `--port` starts its own demo on a free port; `--port N` checks a running one): it fetches every tab's page and `/state.json` and fails when a row the state lists is not painted, or the reverse. `--demo-scenario missing-config|watcher-mismatch|never-scanned|service-down` forces the rare states. Never open the real GUI's REMOVE flow while testing. `GET /api/build` is `{line, boot_id}` and every page polls it to reload on a restart. `python scripts/capture.py` (stdlib only, headless Chrome, fresh profile) visits every tab in every demo scenario at 1280 and 390 px into gitignored `captures/` and fails on an `[app-error]` console line, a visible `#error-banner`, a missing build line, an empty tab, an unselected tab, a native scrollbar in the header, tab area or beside a short tab (it no longer hides scrollbars), or horizontal scroll at 390 px. The endpoint schemas are in `docs/References/gui-state-contract.md`.
 
 ## Layout
 

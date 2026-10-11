@@ -1049,9 +1049,10 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(prog="python -m gui.main")
     parser.add_argument("--demo", action="store_true",
                         help="serve invented fixture data, no network, "
-                             "on port %d" % demo_mod.DEMO_PORT)
+                             "on a free port it prints")
     parser.add_argument("--port", type=int, default=None,
-                        help="demo mode only: override the demo port")
+                        help="demo mode only: a fixed port instead of "
+                             "a free one")
     parser.add_argument("--demo-scenario", choices=demo_mod.SCENARIOS,
                         default=None,
                         help="demo mode only: start in a named state, e.g. "
@@ -1068,7 +1069,7 @@ def run_demo(port=None, scenario=None):
     """Demo mode: temp state dir, fixture services, no config.json, no
     login, loopback only, and never the live port."""
     global STORE, DEMO
-    port = port or demo_mod.DEMO_PORT
+    port = port or demo_mod.free_port()
     live_cfg = auth._load_cfg()
     demo_mod.check_port(port, live_cfg)
     if scenario == "missing-config":
@@ -1082,6 +1083,8 @@ def run_demo(port=None, scenario=None):
     app.add_middleware(guard.GuardMiddleware)
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
+    print("Broomarr demo listening on http://127.0.0.1:%d/" % port,
+          flush=True)
     ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,
            reload=False, favicon="\U0001F9F9", dark=True, show=False)
 

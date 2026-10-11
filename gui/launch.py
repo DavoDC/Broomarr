@@ -82,7 +82,7 @@ def load_cfg(config_path):
 
 def resolve_port(args, cfg):
     if args.demo:
-        port = args.port or demo_mod.DEMO_PORT
+        port = args.port or demo_mod.free_port()
         if port in (config.gui_port(cfg), config.DEFAULT_GUI_PORT):
             raise LaunchError(
                 "demo mode refuses port %d: it is the live GUI port. "
@@ -329,6 +329,10 @@ def launch(args, config_path=None, pythonw=None, stop=stop_instance,
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.stop:
+        if args.demo and not args.port:
+            print("[FAILED] a demo runs on a free port; pass --port N to "
+                  "stop the one you started")
+            return 1
         try:
             port = resolve_port(args, load_cfg(default_config_path()))
         except LaunchError as exc:

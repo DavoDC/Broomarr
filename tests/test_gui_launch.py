@@ -32,7 +32,8 @@ def test_port_flag_needs_demo():
 
 def test_demo_port_defaults_and_refuses_the_live_port():
     args = launch.parse_args(["--demo"])
-    assert launch.resolve_port(args, {}) == 8473
+    assert launch.resolve_port(args, {}) not in (0, 8472)
+    assert launch.demo_mod.DEMO_PORT == 0
     live = launch.parse_args(["--demo", "--port", "8472"])
     with pytest.raises(launch.LaunchError):
         launch.resolve_port(live, {})
