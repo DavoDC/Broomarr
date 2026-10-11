@@ -142,7 +142,7 @@ def test_status_payload_carries_the_build_id():
     assert payload["build_id"] == "id-1"
 
 
-def test_reload_snippet_polls_status_for_the_embedded_id():
+def test_reload_snippet_polls_api_build_for_the_embedded_id():
     js = hot_reload.reload_snippet("id-1")
-    assert "/status.json" in js and "build_id" in js and "id-1" in js
+    assert "/api/build" in js and "boot_id" in js and "id-1" in js
     assert "location.reload" in js

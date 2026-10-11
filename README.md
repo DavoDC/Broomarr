@@ -156,7 +156,7 @@ Every GUI page (login included) carries a small footer such as `Broomarr 1a2b3c4
 
 The GUI follows Sonarr's look so it sits naturally beside it: lowercase nav labels, a dark left sidebar with a blue active marker, dense rows, Sonarr's success, warning and danger colours and its font stack. Broomarr's own content (verdicts, criteria, hold queue) is unchanged.
 
-`GET /state.json` and `GET /state/<tab>.json` return what each tab shows as data: its rows (id, title, verdict, reasons, size) and counts, so a tool can read the GUI without scraping it. Every page has a small **feedback** control; a note is appended with its tab and a state snapshot to `data/feedback/feedback.jsonl` (gitignored) and is readable at `GET /feedback.json`. `python -m gui.ui_check --port 8473` checks that every tab paints exactly the rows its state endpoint lists. All of these follow the login rule above when `gui_users` is configured.
+`GET /state.json` and `GET /state/<tab>.json` return what each tab shows as data: its rows (id, title, verdict, reasons, size) and counts, so a tool can read the GUI without scraping it. Every page has a small **feedback** control; a note is appended with its tab and a state snapshot to `data/feedback/feedback.jsonl` (gitignored) and is readable at `GET /feedback.json`. `python -m gui.ui_check --port 8473` checks that every tab paints exactly the rows its state endpoint lists. `python scripts/capture.py` screenshots every tab in every demo scenario at desktop and phone width and fails on a console error, an error banner, an empty tab or sideways scroll; the payload schemas are in `docs/References/gui-state-contract.md`. All of these follow the login rule above when `gui_users` is configured.
 
 ### Giving someone else access
 

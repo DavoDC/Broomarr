@@ -1,7 +1,7 @@
 """Dev hot reload for the GUI: watches gui/ and src/ .py files and restarts
 the whole process in place (os.execv) so an edit takes effect without anyone
-closing anything. The open page notices the restart through the build id in
-/status.json and reloads itself (see reload_snippet).
+closing anything. The open page notices the restart through the boot_id in
+/api/build and reloads itself (see reload_snippet).
 
 Two ways a restart triggers:
 
@@ -170,12 +170,13 @@ def _js_string(value):
 
 
 def reload_snippet(build_id):
-    """Page script: poll /status.json and reload when the build id changes
-    (a restart or an edit). Failures while the server restarts are ignored."""
+    """Page script: poll /api/build and reload when its boot_id differs from
+    the one this page was served with (a restart or an edit). Failures while
+    the server restarts are ignored."""
     return (
         "<script>(function(){var mine=%s;"
-        "setInterval(function(){fetch('/status.json',{cache:'no-store'})"
+        "setInterval(function(){fetch('/api/build',{cache:'no-store'})"
         ".then(function(r){return r.ok?r.json():null})"
-        ".then(function(s){if(s&&s.build_id&&s.build_id!==mine)"
+        ".then(function(s){if(s&&s.boot_id&&s.boot_id!==mine)"
         "location.reload();}).catch(function(){});},2000);})();</script>"
         % _js_string(build_id))

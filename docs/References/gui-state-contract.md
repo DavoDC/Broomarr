@@ -1,0 +1,66 @@
+# GUI state contract
+
+Every endpoint below is read-only (GET, except the one feedback POST that appends a note to a gitignored file), spawns no process, and follows the login rule: with `gui_users` configured an anonymous caller gets 401. The schemas are asserted by `tests/test_gui_harness.py` and `tests/test_gui_dashboard_state.py`, so a key added to a payload without a line here fails the suite.
+
+## GET /status.json
+
+Cross-tab counts and build identity, also embedded in the page as `window.__debug`.
+
+| Key | Meaning |
+|---|---|
+| `state_url` | The literal template `/state/<tab>.json`. |
+| `tabs` | Tab keys in nav order: dashboard, tv, movies, blocked, hold, history, howto. |
+| `counts` | Per tab: dashboard = safe candidates, tv and movies = items listed, blocked = blocked items, hold = pending queue items, history = removals, howto = 0. |
+| `last_scan` | Epoch seconds of the cached scan, or null when never scanned. |
+| `demo` | True when serving invented fixture data. |
+| `build_sha` | Short commit sha of the running code. |
+| `build_id` | Process boot id plus a hash of the watched files; changes on every restart and edit. |
+
+## GET /api/build
+
+`{line, boot_id}`. `line` is the footer text ("Broomarr <sha> <date>", with DEMO appended in demo mode). `boot_id` equals `build_id` from `/status.json`. Every page polls this every two seconds and reloads itself when `boot_id` differs from the one it was served with, so a restart or a hot-reload edit reaches an open browser with no keypress.
+
+## GET /state.json and GET /state/<tab>.json
+
+`/state.json` is `{build_id, demo, tabs: {<tab>: payload}}`. `/state/<tab>.json` is one payload, or 404 `{error: "unknown tab"}`. Every payload has:
+
+| Key | Meaning |
+|---|---|
+| `tab` | The tab key. |
+| `label` | The tab's display label. |
+| `scanned` | True when a cached scan exists. |
+| `last_scan` | Epoch seconds of that scan, or null. |
+| `rows` | What the tab paints as rows (empty on dashboard and howto). |
+| `counts` | Tab specific counts, below. |
+
+Row shapes. Review tabs (tv, movies, blocked): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and blocked rows once "show blocked" is ticked. Hold: `{item_id, kind, title, size_gb, section, flagged_at}` with `section` of `on-hold` or `ready`. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`.
+
+Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; hold `{on_hold, ready}`; history `{removed}`; dashboard `{safe, safe_tv, safe_movies, blocked, pending, history}`.
+
+### Extra keys on the dashboard payload
+
+| Key | Meaning |
+|---|---|
+| `scan_age_days` | Days since the cached scan, or null. |
+| `headline` | `{text, tone}`: the one plain sentence the page leads with (a problem outranks everything, then items ready for a decision, items in hold, items that look safe). `tone` is one of safe, blocked, hold, problem, idle. |
+| `stats` | `{tv: [tile], movies: [tile]}`, two equal groups of four tiles `{id, label, value, tone}`; both groups are empty before the first scan. Tile ids paint as `data-testid="stat-<id>"`. |
+| `hold_preview` | `{total, items}`: the oldest pending hold items first (at most three), each `{item_id, title, kind, days_left, due}`. Display only; the queue's own `is_due` still decides what is offerable. |
+| `hold_days` | The configured hold period in days. |
+
+### Extra keys on the hold payload
+
+| Key | Meaning |
+|---|---|
+| `hold_days` | The configured hold period in days. |
+
+## Tone vocabulary
+
+One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `hold` is amber (waiting on a person), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot).
+
+## GET /feedback.json and POST /feedback.json
+
+POST `{tab, text, ui?}` appends one note with a state snapshot to `data/feedback/feedback.jsonl` (gitignored); a blank note is a 400. GET `/feedback.json?limit=N` returns `{feedback: [...]}`, newest last, each `{timestamp, tab, text, snapshot}`.
+
+## Browser-side signals
+
+The page installs a global `window.onerror` and `unhandledrejection` handler that logs `[app-error] <message>` to the console and reveals the red `#error-banner` (always present in the DOM, hidden until an error). `python scripts/capture.py` fails a visit on a logged `[app-error]`, a visible banner, a missing build line, an empty tab, a tab that is not `aria-selected`, or horizontal scroll at 390px.

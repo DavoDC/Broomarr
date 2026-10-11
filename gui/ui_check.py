@@ -62,6 +62,23 @@ def compare_rows(tab, state, html):
     return problems
 
 
+def compare_dashboard(state, html):
+    """The dashboard must paint its headline text and every stat tile."""
+    html = html.replace('\\"', '"')
+    problems = []
+    if 'data-testid":"status-line' not in html:
+        problems.append("dashboard: the status line is not painted")
+    elif state["headline"]["text"] not in html:
+        problems.append("dashboard: headline text %r is not painted"
+                        % state["headline"]["text"])
+    for group in state.get("stats", {}).values():
+        for tile in group:
+            if 'data-testid":"stat-%s"' % tile["id"] not in html:
+                problems.append("dashboard: state lists stat-%s but the page "
+                                "does not paint it" % tile["id"])
+    return problems
+
+
 def check(base):
     code, body = _get(base + "/state.json")
     if code != 200:
@@ -73,6 +90,8 @@ def check(base):
             problems.append("%s: page returned %s" % (tab, code))
             continue
         problems.extend(compare_rows(tab, state, html))
+        if tab == "dashboard" and "headline" in state:
+            problems.extend(compare_dashboard(state, html))
     return problems
 
 
