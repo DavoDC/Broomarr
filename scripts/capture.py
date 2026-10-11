@@ -74,6 +74,8 @@ def verify_dom(tab, dom, console, width=None):
         problems.append("tab content was not measured")
     elif int(length.group(1)) == 0:
         problems.append("tab %s is empty" % tab)
+    if 'data-chrome-scrollbar="yes"' in dom:
+        problems.append("a native scrollbar shows in the header, tab area or page beside a short tab (WS-127)")
     if width and width <= PHONE_MAX:
         scroll = re.search(r'data-hscroll="(yes|no)"', dom)
         if not scroll:
@@ -215,6 +217,13 @@ READY_JS = ('document.readyState==="complete" && !!document.querySelector(\'[dat
             ' && document.querySelector(\'[data-testid="tab-content"]\').innerText.trim().length>0')
 MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelector(\'[data-testid="tab-content"]\');'
               'd.setAttribute("data-hscroll",d.scrollWidth>d.clientWidth?"yes":"no");'
+              'var h=document.querySelector(\'[data-testid="header-bar"]\'),sd=document.querySelector(".bm-side"),bad=false;'
+              '[h,sd].forEach(function(r){if(!r)return;r.querySelectorAll("*").forEach(function(e){var cs=getComputedStyle(e);'
+              'if(/auto|scroll/.test(cs.overflowX+cs.overflowY)&&(e.offsetWidth-e.clientWidth>1||e.offsetHeight-e.clientHeight>1))bad=true;});'
+              'var cs=getComputedStyle(r);if(/auto|scroll/.test(cs.overflowX+cs.overflowY)&&r.scrollHeight>r.clientHeight+1)bad=true;});'
+              'var shortPage=c&&c.getBoundingClientRect().bottom+16<=innerHeight;'
+              'if(shortPage&&d.scrollHeight>innerHeight+1)bad=true;'
+              'd.setAttribute("data-chrome-scrollbar",bad?"yes":"no");'
               'd.setAttribute("data-content-len",String(c?c.innerText.trim().length:0));})()')
 
 
@@ -225,7 +234,7 @@ class Browser:
         self.profile = tempfile.mkdtemp(prefix="broomarr-capture-")
         self.proc = subprocess.Popen(
             [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + self.profile,
-             "--remote-debugging-port=0", "--hide-scrollbars", "about:blank"],
+             "--remote-debugging-port=0", "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         marker = Path(self.profile) / "DevToolsActivePort"

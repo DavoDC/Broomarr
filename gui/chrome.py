@@ -28,6 +28,9 @@ def base_css():
     the dashboard's grid and tone classes live here so call sites carry no
     colour of their own."""
     return (
+        "html{color-scheme:dark;scrollbar-color:var(--border-card) "
+        "var(--bg-page);}"
+        ".nicegui-content{padding:0 !important;gap:0 !important;}"
         "body,.q-btn,.q-field{font-family:Roboto,'Open Sans',system-ui,"
         "'Segoe UI',sans-serif;font-size:13px;}"
         "body.body--dark,.q-page,.q-layout{background:var(--bg-page) !important;}"

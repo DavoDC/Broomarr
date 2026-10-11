@@ -21,3 +21,10 @@ def test_missing_tile_is_reported():
 def test_missing_headline_is_reported():
     html = HTML.replace("3 items look safe to remove", "")
     assert any("headline" in p for p in ui_check.compare_dashboard(STATE, html))
+
+
+def test_chrome_needs_dark_color_scheme_and_unpadded_shell():
+    ok = "html{color-scheme:dark;} .nicegui-content{padding:0 !important;}"
+    assert ui_check.compare_chrome(ok) == []
+    assert any("color-scheme" in p for p in ui_check.compare_chrome(".nicegui-content{padding:0}"))
+    assert any("padded" in p for p in ui_check.compare_chrome("html{color-scheme:dark;}"))

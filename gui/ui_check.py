@@ -79,6 +79,21 @@ def compare_dashboard(state, html):
     return problems
 
 
+def compare_chrome(html):
+    """WS-127: the page must tell the browser it is dark (so native
+    scrollbars are dark, not a light artefact) and must not pad the shell,
+    which made the page itself scroll beside a full-height sidebar."""
+    html = html.replace('\\"', '"')
+    problems = []
+    if "color-scheme:dark" not in html:
+        problems.append("chrome: html lacks color-scheme:dark, native "
+                        "scrollbars would paint light")
+    if ".nicegui-content{padding:0" not in html:
+        problems.append("chrome: the shell is padded, so the page scrolls "
+                        "beside the sidebar")
+    return problems
+
+
 def check(base):
     code, body = _get(base + "/state.json")
     if code != 200:
@@ -89,6 +104,7 @@ def check(base):
         if code != 200:
             problems.append("%s: page returned %s" % (tab, code))
             continue
+        problems.extend(compare_chrome(html))
         problems.extend(compare_rows(tab, state, html))
         if tab == "dashboard" and "headline" in state:
             problems.extend(compare_dashboard(state, html))

@@ -61,3 +61,16 @@ def test_matrix_covers_every_tab_and_scenario():
     assert "dashboard" in capture.TABS and "howto" in capture.TABS
     assert {"default", "never-scanned", "watcher-mismatch",
             "service-down"} <= set(capture.SCENARIOS)
+
+
+def test_native_scrollbar_in_chrome_fails():
+    """WS-127: a native scrollbar in the header, tab area or beside a short tab."""
+    dom = GOOD.replace('<html ', '<html data-chrome-scrollbar="yes" ')
+    assert any("scrollbar" in p for p in capture.verify_dom("tv", dom, ""))
+    dom = GOOD.replace('<html ', '<html data-chrome-scrollbar="no" ')
+    assert capture.verify_dom("tv", dom, "") == []
+
+
+def test_capture_no_longer_hides_scrollbars():
+    with open(os.path.join(REPO, "scripts", "capture.py"), encoding="utf-8") as fh:
+        assert "--hide-scrollbars" not in fh.read().replace('"--hide-scrollbars" not in', "")
