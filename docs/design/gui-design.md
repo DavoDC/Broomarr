@@ -1,6 +1,6 @@
 # GUI design: the review-and-reclaim interface
 
-Status: design, not built. This document is the visual and structural specification for Broomarr's local web interface. The backend it sits on (the Radarr join, the staged delete path, the empty-vs-unreadable fix) is specified separately in `docs/design/reclaim-backend-design.md`, and the ordered build steps are in `docs/design/build-brief.md`.
+Status: design, not built. This document is the visual and structural specification for Broomarr's local web interface. The backend it sits on (the Radarr join, the staged delete path, the empty-vs-unreadable fix) is specified separately in `docs/References/reclaim-backend-design.md`, and the ordered build steps are in `docs/References/build-brief.md`.
 
 **Why this file is here and not in `docs/References/DevContext.md`.** DevContext is a truthful account of the architecture that exists and the arguments that produced it. This is a proposal for something unbuilt, and visual design at that. Filing it into DevContext would both dilute that file's purpose and make it stop being a reliable description of the shipped system. `docs/design/` is the new home for unbuilt-proposal documents; when a design here ships, the durable part of its reasoning is folded into DevContext and the design file is retired to a HISTORY entry rather than left to rot as a second, stale source of truth.
 

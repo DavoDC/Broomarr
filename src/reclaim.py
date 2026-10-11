@@ -3,7 +3,7 @@
 This is the only module in Broomarr that can write to Sonarr or Radarr.
 `broomarr.py` stays read-only forever; this module imports it and calls
 `Library.verdict()` / `MovieLibrary.verdict()`, never the other way round.
-See docs/design/reclaim-backend-design.md section 3 for the full design
+See docs/References/reclaim-backend-design.md section 3 for the full design
 this file implements, including why each of the seven interlocks in
 execute() exists.
 

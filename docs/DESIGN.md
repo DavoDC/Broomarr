@@ -1,0 +1,31 @@
+# Broomarr interface design
+
+This is the entry point for the look and behavior of the web interface only. The backend (scan, verdict, staged reclaim) is not described here; see `docs/References/reclaim-backend-design.md` and `docs/References/DevContext.md`. The full specification, with the reasoning, is `docs/design/gui-design.md`; the data the pages expose is `docs/References/gui-state-contract.md`.
+
+## Principles
+
+- **Believed about deletions.** The interface exists so a person can trust what it says before anything is removed. Copy is derived from state, never written beside it, and a test checks the headline and sidebar against the counts for every demo scenario.
+- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies, Blocked) only read. The one write-capable tab is Hold Queue, and its execute control is the only red on the screen.
+- **Empty states say which kind of empty.** Never scanned, nothing is safe, the watcher matches nobody and a service being down are four different screens.
+- **Local only.** Loopback bind, Host allowlist, same-origin writes and a per-launch token (see the Request guard section of `CLAUDE.md`). No external fonts, scripts, styles or images: the page loads nothing from the internet, and a test enforces it.
+
+## Visual system
+
+- **Theme:** dark, single theme, `color-scheme: dark` so native scrollbars and form controls match.
+- **Tokens:** every colour is a custom property declared once in `gui/tokens.py` and used as `var(--name)`. No hex values at call sites.
+- **Tones:** green means safe or up, slate means blocked or idle, amber means held or waiting on a person, red means a problem or the execute control and nothing else. A blocked item is working as intended, so it is never red.
+- **Type:** system sans stack, tabular numerals for every count and day figure.
+- **Density:** compact, tight within sections and generous between them.
+- **Motion:** none beyond the framework defaults, and none at all under `prefers-reduced-motion`.
+- **Focus:** always visible, two pixel accent outline.
+- **Narrow screens:** below 768 pixels the sidebar becomes a row and the tile grid drops to two columns.
+
+## Structure
+
+A left sidebar of tabs (observe tabs grouped apart from the write tab), a content pane on the right, a build footer showing repo, short sha and commit date. Each tab is a deep link, `/?tab=<name>`, and carries `data-testid` handles on tabs, rows and actions.
+
+## Checking it
+
+- `python -m gui.ui_check` compares the served page with the state it should show, including the chrome rules above.
+- `python scripts/capture.py` drives headless Chrome over the demo scenarios, writes screenshots and fails on horizontal scroll, a native scrollbar in the header or sidebar, an error banner, or a `window.__debug` handle that is static or disagrees with the visited tab.
+- `window.__debug` is a live handle: `state()`, `setTab(key)`, `forceStatus(obj|null)`, `help()`.

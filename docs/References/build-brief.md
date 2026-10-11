@@ -1,6 +1,6 @@
 # Build brief: movies, reclaim, and the GUI
 
-For the Sonnet build agent. Read `docs/design/reclaim-backend-design.md` and `docs/design/gui-design.md` in full before writing anything, then `src/broomarr.py`, `src/dry_run_report.py`, `tests/test_verdict.py` and `tests/conftest.py` in full. This brief tells you the order and the acceptance criteria; those two design docs tell you the *what* and the *why*, and where they disagree with this brief, they win.
+For the Sonnet build agent. Read `docs/References/reclaim-backend-design.md` and `docs/design/gui-design.md` in full before writing anything, then `src/broomarr.py`, `src/dry_run_report.py`, `tests/test_verdict.py` and `tests/conftest.py` in full. This brief tells you the order and the acceptance criteria; those two design docs tell you the *what* and the *why*, and where they disagree with this brief, they win.
 
 ## Ground rules
 
