@@ -302,3 +302,71 @@ HOWTO_SECTIONS = [
         "unsure about and message the person who runs this for you.",
     ]),
 ]
+
+
+# -- Dashboard (UI overhaul) -------------------------------------------------
+# Pure data: the headline, the hold preview and the service dots. The page
+# paints exactly these and /state/dashboard.json serves exactly these.
+
+SERVICE_NAMES = ("Sonarr", "Radarr", "Tautulli")
+ASSURANCE = "nothing is deleted without you"
+
+
+def _items(n):
+    return "%d item%s" % (n, "" if n == 1 else "s")
+
+
+def headline(scanned, safe, ready, on_hold, problem=None):
+    """(text, tone) for the one line that answers: is anything waiting on
+    me, is anything unsafe. A problem comes first; every scanned state
+    restates that nothing is deleted without the person."""
+    if problem:
+        return (problem, "problem")
+    if not scanned:
+        return ("Not scanned yet. Run a scan to see what is safe to remove.",
+                "idle")
+    if ready:
+        return ("%s waiting for your decision, %s." % (_items(ready),
+                                                       ASSURANCE), "hold")
+    if on_hold:
+        return ("%s in hold, none ready yet, %s." % (_items(on_hold),
+                                                     ASSURANCE), "hold")
+    if safe:
+        verb = "looks" if safe == 1 else "look"
+        return ("%s %s safe to remove, %s." % (_items(safe), verb,
+                                               ASSURANCE), "safe")
+    return ("Nothing needs you right now, %s." % ASSURANCE, "idle")
+
+
+def hold_preview(queue_items, hold_days, now, limit=3):
+    """The oldest PENDING hold items first, each with whole days left (0 and
+    due once the hold has elapsed), plus the total pending count. Display
+    only: it never marks anything offerable, is_due() still decides that."""
+    import math
+    pending = [(iid, r) for iid, r in queue_items.items()
+               if r.get("state") == "PENDING"]
+    pending.sort(key=lambda pair: pair[1]["flagged_at"])
+    out = []
+    for iid, record in pending[:limit]:
+        left = hold_days - (now - record["flagged_at"]) / 86400.0
+        out.append({"item_id": iid, "title": record["title"],
+                    "kind": record["kind"],
+                    "days_left": max(0, int(math.ceil(left))),
+                    "due": left <= 0})
+    return {"total": len(pending), "items": out}
+
+
+def service_dots(results):
+    """One dot per service: green up, red down, grey ring until a check has
+    run. `results` is Data.check_health() output or None."""
+    by_name = {name: (ok, detail) for name, ok, detail in (results or [])}
+    dots = []
+    for name in SERVICE_NAMES:
+        if name not in by_name:
+            detail = "not checked" if results is None else "not configured"
+            dots.append({"name": name, "tone": "idle", "detail": detail})
+        else:
+            ok, detail = by_name[name]
+            dots.append({"name": name, "tone": "safe" if ok else "problem",
+                         "detail": detail})
+    return dots

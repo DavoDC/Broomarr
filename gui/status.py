@@ -7,6 +7,7 @@ it directly.
 import buildinfo
 
 from gui import config  # noqa: F401  (sys.path side effect)
+from gui import data, view
 
 
 def build_sha():
@@ -64,6 +65,56 @@ def _count(rows, verdict):
     return sum(1 for r in rows if r["verdict"] == verdict)
 
 
+def _hold_days(store, hold_days=None):
+    if hold_days is not None:
+        return hold_days
+    import reclaim
+    try:
+        return store.ensure_libraries().get("hold_days",
+                                            reclaim.DEFAULT_HOLD_DAYS)
+    except Exception:
+        return reclaim.DEFAULT_HOLD_DAYS
+
+
+def _gb(items):
+    return "%.1f GB" % sum(i["size_gb"] for i in items)
+
+
+def dashboard_stats(scan):
+    """The stat tiles, TV and movies as two equal groups of four, each tile
+    {id, label, value, tone}. Empty groups when nothing has been scanned."""
+    if not scan:
+        return {"tv": [], "movies": []}
+    out = {}
+    for key, label in (("tv", "series in Sonarr"), ("movies", "movies in Radarr")):
+        section = scan.get(key) or {}
+        safe, blocked = section.get("safe", []), section.get("blocked", [])
+        out[key] = [
+            {"id": key + "-total", "label": label,
+             "value": str(section.get("total", 0)), "tone": "idle"},
+            {"id": key + "-safe", "label": "safe to remove",
+             "value": str(len(safe)), "tone": "safe"},
+            {"id": key + "-blocked", "label": "blocked",
+             "value": str(len(blocked)), "tone": "blocked"},
+            {"id": key + "-reclaimable", "label": "reclaimable",
+             "value": _gb(safe), "tone": "safe"},
+        ]
+    return out
+
+
+def dashboard_problem(store, scan):
+    """The one sentence that outranks everything else on the dashboard, or
+    None. Read only: it reports a recorded service failure or a watcher who
+    matches nobody (which blocks everything)."""
+    err = getattr(store, "service_error", None)
+    if err is not None:
+        return err.title
+    mismatch = data.watcher_mismatch(scan) if scan else None
+    if mismatch is not None:
+        return "The watcher matches nobody, so every item is blocked"
+    return None
+
+
 def tab_state(store, tab, tab_labels, hold_days=None):
     """What one tab shows, as data: the rows its page paints (a review tab
     paints safe rows by default and blocked rows once 'show blocked' is
@@ -102,15 +153,25 @@ def tab_state(store, tab, tab_labels, hold_days=None):
                            if r["state"] == "PENDING"),
             "history": len(store.history())}
         payload["scan_age_days"] = store.scan_age_days()
+        queue = store.queue()
+        days = _hold_days(store, hold_days)
+        preview = view.hold_preview(queue.items, days,
+                                    queue.now().timestamp())
+        ready = sum(1 for i in preview["items"] if i["due"])
+        if preview["total"] > len(preview["items"]):
+            ready = sum(1 for iid, r in queue.items.items()
+                        if r["state"] == "PENDING"
+                        and queue.is_due(iid, days))
+        payload["hold_preview"] = preview
+        payload["hold_days"] = days
+        payload["stats"] = dashboard_stats(scan)
+        text, tone = view.headline(
+            scan is not None, payload["counts"]["safe"], ready,
+            preview["total"] - ready, dashboard_problem(store, scan))
+        payload["headline"] = {"text": text, "tone": tone}
     elif tab == "hold":
         queue = store.queue()
-        if hold_days is None:
-            import reclaim
-            try:
-                hold_days = store.ensure_libraries().get(
-                    "hold_days", reclaim.DEFAULT_HOLD_DAYS)
-            except Exception:
-                hold_days = reclaim.DEFAULT_HOLD_DAYS
+        hold_days = _hold_days(store, hold_days)
         for item_id, record in queue.items.items():
             if record["state"] != "PENDING":
                 continue

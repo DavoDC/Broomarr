@@ -20,7 +20,7 @@ def test_palette_is_sonarr_like():
     assert tokens.PALETTE["accent"] == "#35c5f4"
     assert tokens.PALETTE["safe"] == "#27c24c"
     assert tokens.PALETTE["amber"] == "#ff902b"
-    assert tokens.PALETTE["red"] == "#f05050"
+    assert tokens.PALETTE["red"] == "#f45d5d"
 
 
 def test_active_nav_item_uses_the_accent_with_no_uppercase():

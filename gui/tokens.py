@@ -25,7 +25,21 @@ PALETTE = {
     "safe": "#27c24c",
     "amber": "#ff902b",
     "slate": "#78909c",
-    "red": "#f05050",
+    "red": "#f45d5d",
+    # Tinted surfaces for a toned panel
+    "bg-safe": "#16301d",
+}
+
+# One tone vocabulary for the whole GUI: what a number or dot MEANS decides
+# its colour. Green is safe/up, slate is blocked/idle, amber is held or
+# waiting on a person, red is a problem and nothing else (a blocked item is
+# working as intended, so it is never red).
+TONES = {
+    "safe": "safe",
+    "blocked": "slate",
+    "hold": "amber",
+    "problem": "red",
+    "idle": "text-secondary",
 }
 
 
@@ -34,6 +48,13 @@ def var(name):
     if name not in PALETTE:
         raise KeyError("unknown palette token %r" % name)
     return "var(--%s)" % name
+
+
+def tone(name):
+    """The CSS colour reference for a tone, e.g. tone("safe") is var(--safe)."""
+    if name not in TONES:
+        raise KeyError("unknown tone %r" % name)
+    return var(TONES[name])
 
 
 def css_root():

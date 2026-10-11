@@ -21,6 +21,7 @@ import datetime
 import json
 import sys
 import threading
+import time
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -93,7 +94,7 @@ def render_watcher_banner(container):
                 "data-testid=watcher-banner role=alert").style(
                 "background:var(--bg-warn);border:2px solid %s;border-radius:8px;"
                 "padding:12px 16px;" % AMBER_COLOR):
-            ui.label("WATCHER MATCHES NOBODY").classes(
+            ui.label("Watcher matches nobody").classes(
                 "text-lg font-bold").style("color:%s;" % AMBER_COLOR)
             ui.label(message)
 
@@ -136,20 +137,49 @@ def render_config_error(err, container=None):
             body()
 
 
+# Service health is checked automatically when the dashboard opens, then
+# reused for HEALTH_TTL seconds so the many rebuilds a session causes do not
+# each hit Sonarr, Radarr and Tautulli. Recheck forces a fresh read-only GET.
+HEALTH_TTL = 60
+_HEALTH = {"at": 0.0, "results": None}
+
+
+def _health_fresh():
+    return (_HEALTH["results"] is not None
+            and time.time() - _HEALTH["at"] < HEALTH_TTL)
+
+
+def _dot(tone_name, name, detail):
+    with ui.row().classes("items-center no-wrap").style("gap:6px;").props(
+            'data-testid=service-%s title="%s"' % (name.lower(), detail)):
+        ui.element("span").classes(
+            "bm-dot" + (" is-idle" if tone_name == "idle" else "")).style(
+            "" if tone_name == "idle"
+            else "background:%s;" % tokens.tone(tone_name))
+        ui.label(name)
+        ui.label(detail).style("color:var(--text-secondary);font-size:12px;")
+
+
 def _build_dashboard(container):
     with container:
+        state = status.tab_state(STORE, "dashboard", TAB_LABELS)
         scan = STORE.load_cached_scan()
-        age_days = STORE.scan_age_days()
+        age_days = state["scan_age_days"]
+        client_id = _current_client_id()
 
-        with ui.row().classes("w-full items-center justify-between"):
-            ui.label(TAB_LABELS["dashboard"]).classes("text-lg font-bold")
-            age_label = ui.label(data.format_age(age_days)).props(
-                "data-testid=scan-age")
-            if age_days is not None and age_days > 3:
-                age_label.style("color:%s" % AMBER_COLOR)
-
-            rescan_button = ui.button("Re-scan").props(
-                "data-testid=rescan-button")
+        with ui.row().classes("w-full items-start justify-between"):
+            ui.label(state["headline"]["text"]).classes("bm-headline").props(
+                "data-testid=status-line role=status aria-live=polite").style(
+                "border-left-color:%s;flex:1 1 22em;"
+                % tokens.tone(state["headline"]["tone"]))
+            with ui.row().classes("items-center no-wrap").style(
+                    "gap:12px;flex:none;"):
+                age_label = ui.label(data.format_age(age_days)).props(
+                    "data-testid=scan-age")
+                if age_days is not None and age_days > 3:
+                    age_label.style("color:%s" % AMBER_COLOR)
+                rescan_button = ui.button("Re-scan").props(
+                    "data-testid=rescan-button")
 
             async def do_rescan():
                 # Offloaded to a thread and the button shows its own
@@ -161,6 +191,7 @@ def _build_dashboard(container):
                 rescan_button.props("loading")
                 try:
                     await nicegui_run.io_bound(STORE.run_scan)
+                    _HEALTH["results"] = None
                     ui.notify("Scan complete.", type="positive")
                 except data.ConfigError as exc:  # includes ServiceError
                     ui.notify("%s. %s" % (exc.title, exc.steps[0]),
@@ -176,50 +207,23 @@ def _build_dashboard(container):
 
             rescan_button.on_click(do_rescan)
 
-        if not scan:
-            with ui.column().style(_card_style()):
-                ui.label("The library has not been scanned yet in this "
-                        "install. Click Re-scan to run the first one.")
-            return
+        # Services: one dot each, filled in on load, Recheck to refresh.
+        with ui.row().classes("w-full items-center").style(
+                "gap:20px;").props("data-testid=services"):
+            ui.label("Services").classes("bm-section")
+            dots_row = ui.row().classes("items-center").style("gap:20px;")
+            recheck_button = ui.button("Recheck").props(
+                "outline dense data-testid=health-button")
 
-        tv = scan.get("tv") or {}
-        movies = scan.get("movies")
-
-        with ui.row().classes("w-full flex-wrap"):
-            for value, caption in (
-                (tv.get("total", 0), "series in Sonarr"),
-                (tv.get("candidates", 0), "candidates (cheap pass)"),
-                (len(tv.get("safe", [])), "safe to remove"),
-                ("%.1f GB" % sum(i["size_gb"] for i in tv.get("safe", [])),
-                 "reclaimable"),
-            ):
-                with ui.column().style(_card_style("min-width:140px;")):
-                    ui.label(str(value)).classes("text-2xl font-bold")
-                    ui.label(caption).style("color:var(--text-secondary);font-size:12px;")
-
-        if movies is not None:
-            with ui.row().classes("w-full flex-wrap"):
-                for value, caption in (
-                    (movies.get("total", 0), "movies in Radarr"),
-                    (len(movies.get("safe", [])), "safe to remove"),
-                    ("%.1f GB"
-                     % sum(i["size_gb"] for i in movies.get("safe", [])),
-                     "reclaimable"),
-                ):
-                    with ui.column().style(_card_style("min-width:140px;")):
-                        ui.label(str(value)).classes("text-2xl font-bold")
-                        ui.label(caption).style("color:var(--text-secondary);font-size:12px;")
-
-        ui.label("SERVICE HEALTH").classes("text-sm font-bold").style(
-            "margin-top:16px;color:var(--text-secondary);")
-
-        health_button = ui.button("Run health check").props(
-            "outline data-testid=health-button")
-        health = ui.column().classes("w-full")
+        def paint_dots(results):
+            dots_row.clear()
+            with dots_row:
+                for dot in view.service_dots(results):
+                    _dot(dot["tone"], dot["name"], dot["detail"])
 
         async def do_check():
-            health_button.set_enabled(False)
-            health_button.props("loading")
+            recheck_button.set_enabled(False)
+            recheck_button.props("loading")
             try:
                 try:
                     results = await nicegui_run.io_bound(STORE.check_health)
@@ -232,28 +236,77 @@ def _build_dashboard(container):
                               type="negative", timeout=0,
                               close_button=True)
                     return
+                _HEALTH.update(at=time.time(), results=results)
+                paint_dots(results)
             finally:
-                health_button.props(remove="loading")
-                health_button.set_enabled(True)
-            health.clear()
-            with health:
-                for name, ok, detail in results:
-                    with ui.row().classes("items-center"):
-                        ui.html(_badge("OK", SAFE_COLOR) if ok
-                               else _badge("FAIL", RED_COLOR))
-                        ui.label("%s - %s" % (name, detail))
+                recheck_button.props(remove="loading")
+                recheck_button.set_enabled(True)
 
-        health_button.on_click(do_check)
+        recheck_button.on_click(do_check)
+        paint_dots(_HEALTH["results"] if _health_fresh() else None)
+        if not _health_fresh() and scan:
+            ui.timer(0.2, do_check, once=True)
 
-        ui.label("IN HOLD").classes("text-sm font-bold").style(
-            "margin-top:16px;color:var(--text-secondary);")
-        pending = [r for r in STORE.queue().items.values()
-                  if r["state"] == "PENDING"]
-        if pending:
-            ui.label("%d item(s) flagged. Open the Hold Queue tab to "
-                     "review, confirm or cancel." % len(pending))
-        else:
-            ui.label("Nothing is currently flagged.")
+        if not scan:
+            with ui.column().style(_card_style()):
+                ui.label("The library has not been scanned yet in this "
+                        "install. Click Re-scan to run the first one.")
+            return
+
+        for key, title in (("tv", "TV shows"), ("movies", "Movies")):
+            tiles = state["stats"][key]
+            if not tiles:
+                continue
+            ui.label(title).classes("bm-section").style("margin-top:8px;")
+            with ui.element("div").classes("bm-grid"):
+                for tile in tiles:
+                    with ui.column().classes("bm-tile").props(
+                            "data-testid=stat-%s" % tile["id"]):
+                        ui.label(tile["value"]).classes("bm-num").style(
+                            "color:%s;" % tokens.tone(tile["tone"]))
+                        ui.label(tile["label"]).classes("bm-cap")
+
+        preview = state["hold_preview"]
+
+        def open_hold():
+            tab_state_for(client_id)["switch"]("hold")
+
+        with ui.row().classes("w-full items-center justify-between").style(
+                "margin-top:8px;"):
+            ui.label("Hold queue (%d)" % preview["total"]).classes(
+                "bm-section").style(
+                "border-left:3px solid %s;padding-left:8px;" % AMBER_COLOR)
+            ui.button("Open hold queue", on_click=open_hold).props(
+                "flat dense data-testid=hold-link")
+        if not preview["items"]:
+            ui.label("Nothing is in hold. Flag a safe item from the TV shows "
+                     "or Movies tab to start one.").style(
+                "color:var(--text-secondary);")
+        hold_days = state["hold_days"]
+        for item in preview["items"]:
+            elapsed = hold_days - item["days_left"]
+            pct = 100 if item["due"] else max(
+                4, min(100, int(100.0 * elapsed / max(1, hold_days))))
+            row = ui.row().classes("w-full items-center bm-link bm-hold-row").style(
+                _card_style("gap:16px;")).props(
+                "data-testid=hold-preview-%s tabindex=0" % item["item_id"])
+            row.on("click", open_hold)
+            row.on("keydown.enter", open_hold)
+            with row:
+                ui.label(item["title"]).style("flex:1;min-width:0;")
+                with ui.element("div").classes("bm-track").style(
+                        "flex:0 0 28%;"):
+                    ui.element("div").classes(
+                        "bm-fill" + (" is-due" if item["due"] else "")).style(
+                        "width:%d%%;" % pct)
+                ui.label("ready for your decision" if item["due"]
+                         else "%d day(s) left" % item["days_left"]).style(
+                    "flex:0 0 11em;text-align:right;color:%s;" % (
+                        SAFE_COLOR if item["due"] else AMBER_COLOR))
+        if preview["total"] > len(preview["items"]):
+            ui.label("and %d more, oldest shown first." % (
+                preview["total"] - len(preview["items"]))).style(
+                "color:var(--text-secondary);font-size:12px;")
 
 
 def _reason_badge(safe, reasons):
@@ -308,7 +361,7 @@ def _evidence_drawer(kind, item, quiet_days):
                     ui.label(label).style(
                         "color:var(--text-secondary);font-size:12px;min-width:130px;")
                     ui.label(value).style("font-size:13px;")
-            ui.label("VERDICT").classes("text-sm font-bold").style(
+            ui.label("Verdict").classes("text-sm font-bold").style(
                 "margin-top:8px;color:var(--text-secondary);")
             _verdict_lines(item)
     return dialog
@@ -511,7 +564,7 @@ def _build_hold(container):
             (due if queue.is_due(item_id, hold_days) else pending).append(
                 (item_id, record))
 
-        ui.label("ON HOLD").classes("text-sm font-bold").style(
+        ui.label("On hold").classes("text-sm font-bold").style(
             view.hold_section_style("on-hold")["header"]).props(
             "data-testid=section-on-hold")
         if not pending:
@@ -545,7 +598,7 @@ def _build_hold(container):
                         "outline color=grey data-testid=cancel-%s"
                         % item_id)
 
-        ui.label("READY TO REMOVE").classes("text-sm font-bold").style(
+        ui.label("Ready to remove").classes("text-sm font-bold").style(
             view.hold_section_style("ready")["header"]).props(
             "data-testid=section-ready")
         if not due:
@@ -870,6 +923,16 @@ def feedback_get(limit: int = 50):
     return JSONResponse({"feedback": feedback.read_recent(limit=limit)})
 
 
+def api_build():
+    """GET /api/build - {line, boot_id}: the footer's build line and this
+    process's boot id. An open page reloads itself when boot_id changes."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    return JSONResponse({"line": chrome.footer_text(), "boot_id": BUILD_ID})
+
+
+app.add_api_route("/api/build", api_build, methods=["GET"])
 app.add_api_route("/state.json", state_json, methods=["GET"])
 app.add_api_route("/state/{tab}.json", tab_state_json, methods=["GET"])
 app.add_api_route("/feedback.json", feedback_post, methods=["POST"])
@@ -887,21 +950,9 @@ def index(tab: str = "dashboard"):
     # Visible focus rings everywhere - the accessibility finding
     # was not limited to the destructive confirm,
     # and this is the cheap global fix for all of it.
-    ui.add_head_html(
-        "<style>*:focus-visible{outline:2px solid var(--accent) !important;"
-        "body,.q-btn,.q-field{font-family:Roboto,'Open Sans',system-ui,"
-        "'Segoe UI',sans-serif;font-size:13px;}"
-        "body.body--dark,.q-page,.q-layout{background:var(--bg-page) !important;}"
-        "outline-offset:2px;}"
-        ".bm-content{min-width:0;}"
-        "@media (max-width:768px){"
-        ".bm-shell{flex-wrap:wrap !important;}"
-        ".bm-side{width:100% !important;min-height:0 !important;"
-        "flex-direction:row !important;flex-wrap:wrap !important;"
-        "align-items:center !important;padding:8px !important;}"
-        ".bm-side .q-btn{width:auto !important;}"
-        ".bm-side-status,.bm-group{display:none !important;}"
-        ".bm-content{padding:8px !important;}}</style>")
+    ui.add_head_html("<style>%s</style>" % chrome.base_css())
+    ui.add_head_html(chrome.error_handler_html())
+
     # window.__debug (GUI-3): the same snapshot /status.json serves, plus
     # the active tab, so a browser agent can read state without scraping.
     chrome.render_footer()
@@ -916,14 +967,14 @@ def index(tab: str = "dashboard"):
     snapshot = status.build_status(STORE, TAB_LABELS, demo=DEMO,
                                          build_id=BUILD_ID)
     snapshot["active_tab"] = tab
-    if hot_reload.watch_enabled():
-        ui.add_head_html(hot_reload.reload_snippet(BUILD_ID))
+    ui.add_head_html(hot_reload.reload_snippet(BUILD_ID))
     ui.add_head_html("<script>window.__debug = %s;</script>"
                      % json.dumps(snapshot).replace("</", "<\\/"))
 
     with ui.row().classes("w-full no-wrap bm-shell").style(
             "gap:0;align-items:stretch;"):
-        with ui.column().classes("bm-side").style(
+        with ui.column().classes("bm-side").props(
+                "role=tablist aria-orientation=vertical").style(
                 "width:220px;background:var(--bg-sidebar);padding:16px 0;"
                 "min-height:100vh;gap:4px;"):
             ui.label("Broomarr").classes("text-lg font-bold").style(
@@ -968,9 +1019,10 @@ def index(tab: str = "dashboard"):
                     button.style(replace=view.nav_button_style(
                         nav_key == key))
                     if nav_key == key:
-                        button.props("aria-current=page")
+                        button.props("aria-current=page aria-selected=true")
                     else:
                         button.props(remove="aria-current")
+                        button.props("aria-selected=false")
                 build_active_tab(client_id)
                 if not initial:
                     ui.run_javascript(
@@ -987,7 +1039,8 @@ def index(tab: str = "dashboard"):
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
-                    ).props("flat align=left icon=%s data-testid=tab-%s"
+                    ).props("flat align=left icon=%s data-testid=tab-%s "
+                            "role=tab aria-selected=false"
                             % (view.TAB_ICONS[key], key)).style(
                         view.nav_button_style(False))
 
@@ -1025,11 +1078,13 @@ def index(tab: str = "dashboard"):
                 "padding:10px 16px;")
             with header_bar:
                 header_label = ui.label("").classes("font-bold").props(
-                    "data-testid=header-text")
-            with ui.column().classes("w-full bm-content").style(
+                    "data-testid=header-text aria-live=polite")
+            with ui.column().classes("w-full bm-content").props(
+                    "data-testid=tab-content").style(
                     "padding:16px;") as content:
                 tab_state_for(client_id)["container"] = content
 
+    tab_state_for(client_id)["switch"] = switch
     switch(tab, initial=True)
 
 
