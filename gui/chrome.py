@@ -78,6 +78,7 @@ def base_css():
 _ERROR_JS = (
     "(function(){function show(msg){"
     "console.error('[app-error] '+msg);"
+    "if(window.__debug)window.__debug.last_error=msg;"
     "var b=document.getElementById('error-banner');"
     "if(!b)return;b.textContent='Something went wrong in this page: '+msg;"
     "b.hidden=false;}"

@@ -8,7 +8,7 @@ spec = importlib.util.spec_from_file_location(
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 
-GOOD = ('<html data-hscroll="no" data-content-len="24"><body>'
+GOOD = ('<html data-hscroll="no" data-content-len="24" data-debug="ok" data-debug-tab="tv"><body>'
         '<div id="error-banner" hidden></div>'
         '<button data-testid="tab-tv" aria-selected="true" role="tab">tv</button>'
         '<div data-testid="tab-content">Some real content here</div>'
@@ -74,3 +74,11 @@ def test_native_scrollbar_in_chrome_fails():
 def test_capture_no_longer_hides_scrollbars():
     with open(os.path.join(REPO, "scripts", "capture.py"), encoding="utf-8") as fh:
         assert "--hide-scrollbars" not in fh.read().replace('"--hide-scrollbars" not in', "")
+
+
+def test_a_static_or_wrong_debug_handle_fails():
+    """WS-091: window.__debug must be live and agree with the visited tab."""
+    dom = GOOD.replace('data-debug="ok"', 'data-debug="missing"')
+    assert any("__debug" in p for p in capture.verify_dom("tv", dom, ""))
+    dom = GOOD.replace('data-debug-tab="tv"', 'data-debug-tab="movies"')
+    assert any("active tab" in p for p in capture.verify_dom("tv", dom, ""))

@@ -121,3 +121,19 @@ def test_no_in_page_feedback_box():
         with open(os.path.join(REPO, "gui", name), encoding="utf-8") as fh:
             src = fh.read()
         assert "feedback.json" not in src and "render_feedback" not in src
+
+
+def test_debug_handle_is_a_live_object_with_the_contract_methods():
+    """WS-057 and WS-091: window.__debug has version, state(), setTab(),
+    forceStatus() and help(), not a static snapshot."""
+    from gui import debug_handle
+    html = debug_handle.script({"build_id": "abc", "tabs": ["tv"]}, "tv")
+    assert html.startswith("<script>") and html.endswith("</script>")
+    for member in ("h.version", "h.state = function", "h.setTab = function",
+                   "h.forceStatus = function", "h.help = function"):
+        assert member in html, member
+    for method in debug_handle.METHODS:
+        assert "h.%s = function" % method in html
+    assert "</" not in html[len("<script>"):-len("</script>")]
+    # the old snapshot keys stay readable at the top level
+    assert "Object.keys(snap)" in html

@@ -177,6 +177,7 @@ def reload_snippet(build_id):
         "<script>(function(){var mine=%s;"
         "setInterval(function(){fetch('/api/build',{cache:'no-store'})"
         ".then(function(r){return r.ok?r.json():null})"
-        ".then(function(s){if(s&&s.boot_id&&s.boot_id!==mine)"
+        ".then(function(s){if(window.__debug)window.__debug.last_poll=Date.now();"
+        "if(s&&s.boot_id&&s.boot_id!==mine)"
         "location.reload();}).catch(function(){});},2000);})();</script>"
         % _js_string(build_id))

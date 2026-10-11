@@ -74,6 +74,10 @@ def verify_dom(tab, dom, console, width=None):
         problems.append("tab content was not measured")
     elif int(length.group(1)) == 0:
         problems.append("tab %s is empty" % tab)
+    if 'data-debug="ok"' not in dom:
+        problems.append("window.__debug is not a live handle with state, setTab, forceStatus and help")
+    elif 'data-debug-tab="%s"' % tab not in dom:
+        problems.append("window.__debug.state() does not report %s as the active tab" % tab)
     if 'data-chrome-scrollbar="yes"' in dom:
         problems.append("a native scrollbar shows in the header, tab area or page beside a short tab (WS-127)")
     if width and width <= PHONE_MAX:
@@ -224,6 +228,8 @@ MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelect
               'var shortPage=c&&c.getBoundingClientRect().bottom+16<=innerHeight;'
               'if(shortPage&&d.scrollHeight>innerHeight+1)bad=true;'
               'd.setAttribute("data-chrome-scrollbar",bad?"yes":"no");'
+              'var g=window.__debug,live=!!g&&["state","setTab","forceStatus","help"].every(function(m){return typeof g[m]==="function";});'
+              'd.setAttribute("data-debug",live?"ok":"missing");d.setAttribute("data-debug-tab",live?String(g.state().active_tab):"");'
               'd.setAttribute("data-content-len",String(c?c.innerText.trim().length:0));})()')
 
 

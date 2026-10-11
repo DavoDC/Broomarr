@@ -57,6 +57,10 @@ Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; hold `{on_h
 
 One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `hold` is amber (waiting on a person), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot).
 
+## window.__debug
+
+A live handle, installed by `gui/debug_handle.py`: `version` (the build id), `state()` (active tab read from the selected tab button, header text, painted row test ids and count, hold badge, scan banner, error banner visibility, `last_error`, `last_poll`, and `status`, the `/status.json` snapshot with any forced fields), `setTab(key)` (clicks that tab button, false for an unknown key), `forceStatus(obj)` (overlays fields on `state().status` until `forceStatus(null)`, and sets `data-forced-status` on the html element; it never changes what the server rendered) and `help()`. The status snapshot's keys stay readable as top-level properties.
+
 ## Browser-side signals
 
 The page installs a global `window.onerror` and `unhandledrejection` handler that logs `[app-error] <message>` to the console and reveals the red `#error-banner` (always present in the DOM, hidden until an error). `python scripts/capture.py` fails a visit on a logged `[app-error]`, a visible banner, a missing build line, an empty tab, a tab that is not `aria-selected`, or horizontal scroll at 390px.

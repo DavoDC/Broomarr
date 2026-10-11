@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, guard, hot_reload, status, tokens, view
+from gui import auth, chrome, config, data, debug_handle, guard, hot_reload, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -926,8 +926,7 @@ def index(tab: str = "dashboard"):
                                          build_id=BUILD_ID)
     snapshot["active_tab"] = tab
     ui.add_head_html(hot_reload.reload_snippet(BUILD_ID))
-    ui.add_head_html("<script>window.__debug = %s;</script>"
-                     % json.dumps(snapshot).replace("</", "<\\/"))
+    ui.add_head_html(debug_handle.script(snapshot, tab))
 
     with ui.row().classes("w-full no-wrap bm-shell").style(
             "gap:0;align-items:stretch;"):
