@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, feedback, hot_reload, status, tokens, view
+from gui import auth, chrome, config, data, hot_reload, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -886,43 +886,6 @@ def tab_state_json(tab: str):
     return JSONResponse(payload)
 
 
-def feedback_snapshot(tab, ui_state=None):
-    """The state a note was written against: counts, the tab's rows and
-    whatever the browser could report about its own view."""
-    try:
-        snap = {"status": status.build_status(STORE, TAB_LABELS, demo=DEMO,
-                                              build_id=BUILD_ID),
-                "state": status.tab_state(STORE, tab, TAB_LABELS)}
-    except Exception as exc:  # a broken store must not lose the note
-        snap = {"error": "%s: %s" % (type(exc).__name__, exc)}
-    if isinstance(ui_state, dict):
-        snap["ui"] = ui_state
-    return snap
-
-
-async def feedback_post(request: Request):
-    """POST /feedback.json {tab, text, ui?} - append one note."""
-    refused = _login_refusal()
-    if refused is not None:
-        return refused
-    try:
-        body = await request.json()
-        tab = str(body.get("tab") or "")
-        record = feedback.append(tab, body.get("text"),
-                                 feedback_snapshot(tab, body.get("ui")))
-    except (ValueError, AttributeError) as exc:
-        return JSONResponse({"error": str(exc)}, status_code=400)
-    return JSONResponse({"saved": True, "timestamp": record["timestamp"]})
-
-
-def feedback_get(limit: int = 50):
-    """GET /feedback.json?limit=N - the newest notes, newest last."""
-    refused = _login_refusal()
-    if refused is not None:
-        return refused
-    return JSONResponse({"feedback": feedback.read_recent(limit=limit)})
-
-
 def api_build():
     """GET /api/build - {line, boot_id}: the footer's build line and this
     process's boot id. An open page reloads itself when boot_id changes."""
@@ -935,8 +898,6 @@ def api_build():
 app.add_api_route("/api/build", api_build, methods=["GET"])
 app.add_api_route("/state.json", state_json, methods=["GET"])
 app.add_api_route("/state/{tab}.json", tab_state_json, methods=["GET"])
-app.add_api_route("/feedback.json", feedback_post, methods=["POST"])
-app.add_api_route("/feedback.json", feedback_get, methods=["GET"])
 
 
 @ui.page("/")
@@ -956,10 +917,6 @@ def index(tab: str = "dashboard"):
     # window.__debug (GUI-3): the same snapshot /status.json serves, plus
     # the active tab, so a browser agent can read state without scraping.
     chrome.render_footer()
-    chrome.render_feedback(
-        lambda: tab_state_for(client_id)["key"] or tab,
-        lambda t, text, ui_state: feedback.append(
-            t, text, feedback_snapshot(t, ui_state)))
     problem = STORE.config_problem()
     if problem is not None:
         render_config_error(problem)

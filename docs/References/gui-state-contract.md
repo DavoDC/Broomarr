@@ -1,6 +1,6 @@
 # GUI state contract
 
-Every endpoint below is read-only (GET, except the one feedback POST that appends a note to a gitignored file), spawns no process, and follows the login rule: with `gui_users` configured an anonymous caller gets 401. The schemas are asserted by `tests/test_gui_harness.py` and `tests/test_gui_dashboard_state.py`, so a key added to a payload without a line here fails the suite.
+Every endpoint below is read-only, spawns no process, and follows the login rule: with `gui_users` configured an anonymous caller gets 401. The schemas are asserted by `tests/test_gui_harness.py` and `tests/test_gui_dashboard_state.py`, so a key added to a payload without a line here fails the suite.
 
 ## GET /status.json
 
@@ -56,10 +56,6 @@ Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; hold `{on_h
 ## Tone vocabulary
 
 One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `hold` is amber (waiting on a person), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot).
-
-## GET /feedback.json and POST /feedback.json
-
-POST `{tab, text, ui?}` appends one note with a state snapshot to `data/feedback/feedback.jsonl` (gitignored); a blank note is a 400. GET `/feedback.json?limit=N` returns `{feedback: [...]}`, newest last, each `{timestamp, tab, text, snapshot}`.
 
 ## Browser-side signals
 

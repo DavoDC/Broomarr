@@ -102,7 +102,7 @@ def test_state_contract_doc_names_every_endpoint_and_payload_key(tmp_path):
                   encoding="utf-8") as fh:
             doc = fh.read()
         for endpoint in ("/state.json", "/state/<tab>.json", "/status.json",
-                         "/api/build", "/feedback.json"):
+                         "/api/build"):
             assert endpoint in doc, endpoint
         keys = set(status.build_status(store, list(main.TAB_LABELS)))
         for tab in main.TAB_LABELS:
@@ -111,3 +111,13 @@ def test_state_contract_doc_names_every_endpoint_and_payload_key(tmp_path):
             assert "`%s`" % key in doc, "contract doc misses key %s" % key
     finally:
         config.set_state_dir(old)
+
+
+def test_no_in_page_feedback_box():
+    """WS-095 retired: feedback goes to the maintainer directly, so no
+    module, route or widget for it may come back."""
+    assert not os.path.exists(os.path.join(REPO, "gui", "feedback.py"))
+    for name in ("main.py", "chrome.py"):
+        with open(os.path.join(REPO, "gui", name), encoding="utf-8") as fh:
+            src = fh.read()
+        assert "feedback.json" not in src and "render_feedback" not in src
