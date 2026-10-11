@@ -2,6 +2,21 @@
 
 Every endpoint below is read-only, spawns no process, and follows the login rule: with `gui_users` configured an anonymous caller gets 401. The schemas are asserted by `tests/test_gui_harness.py` and `tests/test_gui_dashboard_state.py`, so a key added to a payload without a line here fails the suite.
 
+## The envelope
+
+Every payload from `/status.json`, `/state.json` and `/state/<tab>.json` starts with the same four keys, so a reader can tell how old and how trustworthy it is without guessing.
+
+| Key | Meaning |
+|---|---|
+| `schema_version` | Integer, 1 today. Bumped when a key changes meaning or is removed, never for an added key. |
+| `generated_at` | Epoch seconds when this response was built. |
+| `stale` | True when nothing was ever scanned or the cached scan is older than 3 days (the same limit the reclaim freshness interlock uses; a test pins the two together). |
+| `poll_interval` | Seconds between the page's `/api/build` polls (2). |
+
+## GET /__debug/state
+
+Read-only, for an agent: `{status, tabs, boot_id, build_line}` in one response, where `status` is the `/status.json` payload and `tabs` is every tab's state. The request guard limits it to loopback hosts like every other route.
+
 ## GET /status.json
 
 Cross-tab counts and build identity, also embedded in the page as `window.__debug`.

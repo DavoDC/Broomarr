@@ -26,6 +26,7 @@ import time
 log = logging.getLogger(__name__)
 
 POLL_SECONDS = 1.0
+POLL_INTERVAL_MS = 2000  # the page poll; gui/status.py reports it as poll_interval
 DEBOUNCE_SECONDS = 1.5
 
 GUI_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -179,5 +180,5 @@ def reload_snippet(build_id):
         ".then(function(r){return r.ok?r.json():null})"
         ".then(function(s){if(window.__debug)window.__debug.last_poll=Date.now();"
         "if(s&&s.boot_id&&s.boot_id!==mine)"
-        "location.reload();}).catch(function(){});},2000);})();</script>"
-        % _js_string(build_id))
+        "location.reload();}).catch(function(){});},%d);})();</script>"
+        % (_js_string(build_id), POLL_INTERVAL_MS))

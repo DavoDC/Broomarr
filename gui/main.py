@@ -871,7 +871,8 @@ def state_json():
     refused = _login_refusal()
     if refused is not None:
         return refused
-    return JSONResponse({"build_id": BUILD_ID, "demo": bool(DEMO),
+    return JSONResponse({**status.envelope(STORE), "build_id": BUILD_ID,
+                         "demo": bool(DEMO),
                          "tabs": status.all_tab_states(STORE, TAB_LABELS)})
 
 
@@ -895,7 +896,22 @@ def api_build():
     return JSONResponse({"line": chrome.footer_text(), "boot_id": BUILD_ID})
 
 
+def debug_state_json():
+    """GET /__debug/state - the server's whole view in one read-only
+    payload for an agent: status snapshot, every tab's state, boot id. The
+    guard already limits it to loopback hosts."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    return JSONResponse({
+        "status": status.build_status(STORE, TAB_LABELS, demo=DEMO,
+                                      build_id=BUILD_ID),
+        "tabs": status.all_tab_states(STORE, TAB_LABELS),
+        "boot_id": BUILD_ID, "build_line": chrome.footer_text()})
+
+
 app.add_api_route("/api/build", api_build, methods=["GET"])
+app.add_api_route("/__debug/state", debug_state_json, methods=["GET"])
 app.add_api_route("/state.json", state_json, methods=["GET"])
 app.add_api_route("/state/{tab}.json", tab_state_json, methods=["GET"])
 

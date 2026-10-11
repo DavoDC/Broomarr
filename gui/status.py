@@ -4,14 +4,32 @@ No safety logic and no writes: it only counts what the cached scan, the
 queue and the history already hold. Kept free of NiceGUI so tests can call
 it directly.
 """
+import time
+
 import buildinfo
 
 from gui import config  # noqa: F401  (sys.path side effect)
 from gui import data, view
 
 
+SCHEMA_VERSION = 1
+POLL_INTERVAL_SECONDS = 2  # how often an open page polls /api/build
+STALE_SCAN_DAYS = 3  # mirrors reclaim.DEFAULT_MAX_SCAN_AGE_DAYS (a test pins it)
+
+
 def build_sha():
     return buildinfo.describe()["sha"]
+
+
+def envelope(store, now=None):
+    """The fields every payload carries (WS-050, WS-051, WS-061): the schema
+    version, when this was generated, whether the cached scan is too old to
+    trust (or missing), and how often a page polls."""
+    age = store.scan_age_days()
+    return {"schema_version": SCHEMA_VERSION,
+            "generated_at": time.time() if now is None else now,
+            "stale": age is None or age > STALE_SCAN_DAYS,
+            "poll_interval": POLL_INTERVAL_SECONDS}
 
 
 def build_status(store, tabs, demo=False, sha=None, build_id=None):
@@ -33,6 +51,7 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "history": len(store.history()),
     }
     return {
+        **envelope(store),
         "state_url": "/state/<tab>.json",
         "tabs": list(tabs),
         "counts": {t: counts.get(t, 0) for t in tabs},
@@ -125,7 +144,7 @@ def tab_state(store, tab, tab_labels, hold_days=None):
     if tab not in tab_labels:
         return None
     scan = store.load_cached_scan()
-    payload = {"tab": tab, "label": tab_labels[tab],
+    payload = {**envelope(store), "tab": tab, "label": tab_labels[tab],
                "scanned": scan is not None,
                "last_scan": (scan or {}).get("scanned_at"),
                "rows": [], "counts": {}}
