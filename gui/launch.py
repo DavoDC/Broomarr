@@ -34,7 +34,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 
-from gui import config, data
+from gui import config, data, guard
 from gui import demo as demo_mod
 
 DETACHED_PROCESS = 0x00000008
@@ -92,8 +92,13 @@ def resolve_port(args, cfg):
 
 
 def host_for(args, cfg):
-    host = "127.0.0.1" if args.demo else config.gui_host(cfg)
-    return "127.0.0.1" if host in ("", "0.0.0.0") else host
+    if args.demo:
+        return "127.0.0.1"
+    try:
+        return guard.bind_host(config.gui_host(cfg),
+                               cfg.get("gui_allow_non_loopback"))
+    except SystemExit as exc:
+        raise LaunchError(str(exc))
 
 
 def pythonw_for(python_exe):

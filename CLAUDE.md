@@ -35,6 +35,10 @@ BROOMARR_WATCH=1 python -m gui.main ...   hot reload: restarts on gui/ or src/ e
 curl http://127.0.0.1:8473/status.json   read-only tab counts, scan time, demo flag, sha (demo port)
 ```
 
+## Request guard
+
+`gui/guard.py` is a pure ASGI middleware registered in `run()` and `run_demo()`: Host allowlist (localhost, 127.0.0.1, plus config `gui_allowed_hosts`), same-origin Origin and the per-launch `X-Broomarr-Token` on every write, Origin check on every WebSocket handshake, nosniff, CSP and no-store on every response, and `bind_host` refusing a non-loopback `gui_host`. NiceGUI's own `/_nicegui_ws/` channel is exempt from the token and body rules only. It decides nothing about deletion and must never import `reclaim`. Tests: `tests/test_gui_guard.py`.
+
 ## GUI feedback loop (how an agent observes and verifies the GUI)
 
 Read, in order of cost: (1) `GET /state.json` or `GET /state/<tab>.json` is each tab's rows (id, title, verdict, reasons, size) and counts as JSON, no scraping and no browser; (2) `GET /status.json` is the cross-tab counts, scan time, demo flag and build id; (3) `window.__debug` in the open page (state, tab, forced status); (4) a screenshot or `read_page` through the Chrome browser tool for anything visual. There is no in-page feedback box: feedback comes from the person directly, with screenshots.

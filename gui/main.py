@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, hot_reload, status, tokens, view
+from gui import auth, chrome, config, data, guard, hot_reload, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -903,6 +903,7 @@ app.add_api_route("/state/{tab}.json", tab_state_json, methods=["GET"])
 @ui.page("/")
 def index(tab: str = "dashboard"):
     ui.add_head_html(tokens.style_block())
+    ui.add_head_html(guard.token_meta())
     client = ui.context.client
     client_id = client.id
     client.on_delete(lambda: forget_client(client_id))
@@ -1079,6 +1080,7 @@ def run_demo(port=None, scenario=None):
     chrome.set_demo(True)
     # Auth stays off in demo whatever the live config says.
     auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
+    app.add_middleware(guard.GuardMiddleware)
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
     ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,
@@ -1097,7 +1099,8 @@ def run():
     except data.ConfigError:
         cfg = {}
 
-    host = config.gui_host(cfg)
+    host = guard.bind_host(config.gui_host(cfg),
+                           cfg.get("gui_allow_non_loopback"))
     port = config.gui_port(cfg)
     storage_secret = cfg.get("gui_storage_secret")
 
@@ -1114,6 +1117,8 @@ def run():
         # docstring for why the order matters.
         app.add_middleware(auth.RequireLoginMiddleware)
 
+    app.add_middleware(guard.GuardMiddleware,
+                       extra_hosts=cfg.get("gui_allowed_hosts") or ())
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
     ui.run(title="Broomarr", host=host, port=port,

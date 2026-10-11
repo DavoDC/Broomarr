@@ -158,6 +158,8 @@ The GUI follows Sonarr's look so it sits naturally beside it: lowercase nav labe
 
 `GET /state.json` and `GET /state/<tab>.json` return what each tab shows as data: its rows (id, title, verdict, reasons, size) and counts, so a tool can read the GUI without scraping it. `python -m gui.ui_check --port 8473` checks that every tab paints exactly the rows its state endpoint lists. `python scripts/capture.py` screenshots every tab in every demo scenario at desktop and phone width and fails on a console error, an error banner, an empty tab or sideways scroll; the payload schemas are in `docs/References/gui-state-contract.md`. All of these follow the login rule above when `gui_users` is configured.
 
+Every request must carry a Host of `localhost` or `127.0.0.1` (or a name in `gui_allowed_hosts`), every write needs a same-origin Origin and a per-launch token, a WebSocket handshake from another origin is closed, and every response carries `nosniff`, a same-origin-only Content-Security-Policy with `frame-ancestors 'none'`, and `Cache-Control: no-store`; the guard is `gui/guard.py` and has no say over deletion, which stays behind the reclaim interlocks.
+
 ### Giving someone else access
 
 By default the GUI has no login at all, since it only ever listens on `127.0.0.1` - nothing outside your own machine can reach it. If you plan to make it reachable beyond that (for example through a private tunnel to one specific other person), set these in `config/config.json` first:
@@ -166,7 +168,9 @@ By default the GUI has no login at all, since it only ever listens on `127.0.0.1
 |---|---|
 | `gui_users` | A map of username to `{"password_hash": ..., "role": "admin" or "viewer"}`. Leave empty or omit it to keep the GUI login-free. |
 | `gui_storage_secret` | A long random string used to sign the session cookie. Required once `gui_users` is non-empty. |
-| `gui_host`, `gui_port` | Where the GUI listens. Default to `127.0.0.1:8472`. Never set `gui_host` to `0.0.0.0` - that exposes it to your whole local network, not just the one path in you intended. |
+| `gui_host`, `gui_port` | Where the GUI listens. Default to `127.0.0.1:8472`. The GUI refuses to start on any other host (so never `0.0.0.0`) unless `gui_allow_non_loopback` is true; reach it from elsewhere through a reverse proxy such as `tailscale serve` instead. |
+| `gui_allowed_hosts` | Extra Host names the GUI answers to, for example the name a reverse proxy forwards. Every other Host header gets a 403, which is what stops DNS rebinding. Empty by default. |
+| `gui_allow_non_loopback` | `true` lets `gui_host` be a non-loopback address. Off by default; leave it off. |
 
 Generate a password hash rather than typing a plaintext password into config.json:
 
