@@ -8,7 +8,7 @@ from gui import guard
 
 REPO = Path(__file__).resolve().parent.parent
 URL = re.compile(r"""https?://[^\s'")<>]+""")
-OK = re.compile(r"^https?://(127\.0\.0\.1|localhost|[a-z0-9.-]+\.invalid)",
+OK = re.compile(r"^https?://(127\.0\.0\.1|localhost|%s|[a-z0-9.-]+\.invalid)",
                 re.IGNORECASE)
 
 
