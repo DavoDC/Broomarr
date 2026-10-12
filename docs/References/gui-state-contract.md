@@ -81,3 +81,7 @@ A live handle, installed by `gui/debug_handle.py`: `version` (the build id), `st
 ## Browser-side signals
 
 The page installs a global `window.onerror` and `unhandledrejection` handler that logs `[app-error] <message>` to the console and reveals the red `#error-banner` (always present in the DOM, hidden until an error). `python scripts/capture.py` fails a visit on a logged `[app-error]`, a visible banner, a missing build line, an empty tab, a tab that is not `aria-selected`, or horizontal scroll at 390px.
+
+## POST /__log
+
+The same handler also posts `{message, source}` to `/__log` with the per-launch `X-Broomarr-Token` header (the guard requires same origin, JSON and the token). The server strips control characters, truncates to 500 characters, rate limits to a burst of 20 refilling 20 per minute (429 beyond that, 204 when written, 400 for a body without a message) and appends `<time> [app-error] <message>` to `data/logs/client-YYYY-MM-DD.log` (the demo writes under its temp state dir). Triage with `python -m gui.clientlog problems` (messages grouped by count) or `python -m gui.clientlog since 2h`.

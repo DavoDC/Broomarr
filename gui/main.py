@@ -19,16 +19,17 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import sys
 import threading
 import time
 
-from fastapi import Request
+from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, config, data, debug_handle, guard, hot_reload, status, tokens, view
+from gui import auth, chrome, clientlog, config, data, debug_handle, guard, hot_reload, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -913,6 +914,32 @@ def debug_state_json():
 
 
 app.add_api_route("/api/build", api_build, methods=["GET"])
+
+
+CLIENT_LOG = clientlog.ClientLog()
+
+
+async def client_log(request: Request):
+    """POST /__log - a page's [app-error] message into the daily client log.
+    The guard has already required the same origin and the per-launch
+    token; this only bounds and records. 204 written, 429 rate limited."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    try:
+        body = await request.json()
+        message = body["message"]
+    except Exception:
+        return JSONResponse({"error": "message required"}, status_code=400)
+    if not isinstance(message, str) or not message.strip():
+        return JSONResponse({"error": "message required"}, status_code=400)
+    source = body.get("source") if isinstance(body.get("source"), str) else ""
+    if not CLIENT_LOG.record(message, source):
+        return JSONResponse({"error": "rate limited"}, status_code=429)
+    return Response(status_code=204)
+
+
+app.add_api_route("/__log", client_log, methods=["POST"])
 app.add_api_route("/__debug/state", debug_state_json, methods=["GET"])
 app.add_api_route("/state.json", state_json, methods=["GET"])
 app.add_api_route("/state/{tab}.json", tab_state_json, methods=["GET"])
@@ -1102,6 +1129,7 @@ def run_demo(port=None, scenario=None):
     else:
         STORE, _services = demo_mod.build(scenario=scenario)
     DEMO = True
+    CLIENT_LOG.directory = os.path.join(config.STATE_DIR, "logs")
     chrome.set_demo(True)
     # Auth stays off in demo whatever the live config says.
     auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
