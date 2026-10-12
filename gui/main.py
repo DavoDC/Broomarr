@@ -157,7 +157,7 @@ def _dot(tone_name, name, detail):
             "bm-dot" + (" is-idle" if tone_name == "idle" else "")).style(
             "" if tone_name == "idle"
             else "background:%s;" % tokens.tone(tone_name))
-        ui.label(name)
+        ui.label(name).style("flex:none;white-space:nowrap;")
         ui.label(detail).style("color:var(--text-secondary);font-size:12px;")
 
 

@@ -45,3 +45,24 @@ def test_var_references_a_declared_token_and_rejects_unknown():
 
 def test_contrast_ratio_known_values():
     assert tokens.contrast_ratio("text-soft", "bg-card") > 7
+
+
+SURFACES = ("bg-page", "bg-sidebar", "bg-card")
+TEXT = ("text-soft", "text-secondary", "text-tertiary", "text-group",
+        "safe", "amber", "slate", "red", "accent")
+
+
+@pytest.mark.parametrize("surface", SURFACES)
+@pytest.mark.parametrize("fg", TEXT)
+def test_text_and_status_colours_meet_wcag_aa_on_every_surface(fg, surface):
+    assert tokens.contrast_ratio(fg, surface) >= 4.5, (fg, surface)
+
+
+def test_on_accent_text_meets_aa_on_the_accent():
+    assert tokens.contrast_ratio("on-accent", "accent") >= 4.5
+
+
+def test_toned_panels_keep_their_text_readable():
+    assert tokens.contrast_ratio("text-soft", "bg-error") >= 4.5
+    assert tokens.contrast_ratio("text-soft", "bg-warn") >= 4.5
+    assert tokens.contrast_ratio("safe", "bg-safe") >= 4.5

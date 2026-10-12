@@ -17,15 +17,15 @@ PALETTE = {
     # Text
     "text-soft": "#ccc",
     "text-secondary": "#999",
-    "text-tertiary": "#888",
+    "text-tertiary": "#979797",
     "text-group": "#a8a8a8",
     "on-accent": "#111",
     # Status colours (Sonarr's success, warning and danger; docs/design/gui-design.md "Visual system": red
     # appears in exactly one place, the execute control in the Hold Queue)
     "safe": "#27c24c",
     "amber": "#ff902b",
-    "slate": "#78909c",
-    "red": "#f45d5d",
+    "slate": "#8aa3af",
+    "red": "#f76e6e",
     # Tinted surfaces for a toned panel
     "bg-safe": "#16301d",
 }
