@@ -32,7 +32,8 @@ REPO = Path(__file__).resolve().parent.parent
 
 TABS = ("dashboard", "tv", "movies", "blocked", "hold", "history", "howto")
 # missing-config is left out on purpose: that page is a single config error screen with no tabs.
-SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down")
+SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down",
+             "long-text", "huge-list", "in-flight")
 WIDTHS = (1280, 390)
 PHONE_MAX = 500  # at or below this width a horizontal scrollbar is a failure
 
@@ -54,9 +55,11 @@ def _tag(dom, attr, value):
     return m.group(0) if m else ""
 
 
-def verify_dom(tab, dom, console, width=None):
+def verify_dom(tab, dom, console, width=None, scenario=None):
     """Problems found in one rendered visit (empty list means it passes)."""
     problems = []
+    if scenario not in (None, "default", "live") and 'data-testid="fixture-banner"' not in dom:
+        problems.append("fixture scenario %s shows no FIXTURE banner" % scenario)
     if "[app-error]" in console:
         line = next((l.strip() for l in console.splitlines() if "[app-error]" in l), "")
         problems.append("console logged an [app-error]: " + line)
@@ -334,7 +337,7 @@ class DemoServer:
             self.proc.kill()
 
 
-def capture(browser, base, outdir, tabs, widths):
+def capture(browser, base, outdir, tabs, widths, scenario=None):
     """Visit every tab at every width; returns {name: [problems]}."""
     outdir.mkdir(parents=True, exist_ok=True)
     results = {}
@@ -344,7 +347,7 @@ def capture(browser, base, outdir, tabs, widths):
             png = outdir / (name + ".png")
             dom, console = browser.visit("%s/?tab=%s" % (base, tab), png, width)
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
-            problems = verify_dom(tab, dom, console, width)
+            problems = verify_dom(tab, dom, console, width, scenario)
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
@@ -376,7 +379,7 @@ def main(argv=None):
             server = None if args.url else DemoServer(scenario)
             try:
                 base = args.url.rstrip("/") if args.url else server.base
-                results = capture(browser, base, Path(args.out) / scenario, tabs, widths)
+                results = capture(browser, base, Path(args.out) / scenario, tabs, widths, scenario)
             finally:
                 if server:
                     server.stop()

@@ -36,7 +36,7 @@ def base_css():
         "body.body--dark,.q-page,.q-layout{background:var(--bg-page) !important;}"
         "*:focus-visible{outline:2px solid var(--accent) !important;"
         "outline-offset:2px;}"
-        ".bm-content{min-width:0;}"
+        ".bm-content{min-width:0;overflow-wrap:anywhere;}"
         ".bm-section{font-size:15px;font-weight:600;color:var(--text-soft);"
         "margin:0;}"
         ".bm-headline{font-size:21px;font-weight:600;line-height:1.3;"

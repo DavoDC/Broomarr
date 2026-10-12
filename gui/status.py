@@ -29,6 +29,7 @@ def envelope(store, now=None):
     return {"schema_version": SCHEMA_VERSION,
             "generated_at": time.time() if now is None else now,
             "stale": age is None or age > STALE_SCAN_DAYS,
+            "scan_in_flight": bool(getattr(store, "scan_in_flight", False)),
             "poll_interval": POLL_INTERVAL_SECONDS}
 
 
@@ -57,6 +58,7 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "counts": {t: counts.get(t, 0) for t in tabs},
         "last_scan": scan.get("scanned_at"),
         "demo": bool(demo),
+        "scenario": getattr(store, "scenario", None),
         "build_sha": sha if sha is not None else build_sha(),
         "build_id": build_id,
     }
@@ -186,7 +188,8 @@ def tab_state(store, tab, tab_labels, hold_days=None):
         payload["stats"] = dashboard_stats(scan)
         text, tone = view.headline(
             scan is not None, payload["counts"]["safe"], ready,
-            preview["total"] - ready, dashboard_problem(store, scan))
+            preview["total"] - ready, dashboard_problem(store, scan),
+            in_flight=payload["scan_in_flight"])
         payload["headline"] = {"text": text, "tone": tone}
     elif tab == "hold":
         queue = store.queue()

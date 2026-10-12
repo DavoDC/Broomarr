@@ -12,6 +12,7 @@ Every payload from `/status.json`, `/state.json` and `/state/<tab>.json` starts 
 | `generated_at` | Epoch seconds when this response was built. |
 | `stale` | True when nothing was ever scanned or the cached scan is older than 3 days (the same limit the reclaim freshness interlock uses; a test pins the two together). |
 | `poll_interval` | Seconds between the page's `/api/build` polls (2). |
+| `scan_in_flight` | True while a scan is running (the `in-flight` demo scenario pins it true). |
 
 ## GET /__debug/state
 
@@ -28,6 +29,7 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | `counts` | Per tab: dashboard = safe candidates, tv and movies = items listed, blocked = blocked items, hold = pending queue items, history = removals, howto = 0. |
 | `last_scan` | Epoch seconds of the cached scan, or null when never scanned. |
 | `demo` | True when serving invented fixture data. |
+| `scenario` | The demo fixture scenario name, or null (default demo and live). |
 | `build_sha` | Short commit sha of the running code. |
 | `build_id` | Process boot id plus a hash of the watched files; changes on every restart and edit. |
 

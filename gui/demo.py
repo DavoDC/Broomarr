@@ -59,7 +59,9 @@ def spawn(scenario=None, cwd=None, timeout=40):
            if not k.startswith(("NICEGUI", "PYTEST", "BROOMARR_WATCH"))}
     proc = subprocess.Popen(argv, cwd=cwd or config.REPO_ROOT, env=env,
                             stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True)
+                            stderr=subprocess.STDOUT, text=True,
+                            creationflags=getattr(
+                                subprocess, "CREATE_NO_WINDOW", 0))
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         line = proc.stdout.readline()
@@ -174,6 +176,42 @@ class DemoServices:
              "stopped": self.now - 40 * DAY},
         ]
 
+    # -- awkward-state fixtures (WS-071) -------------------------------------
+    def _add_series(self, title, size_gb, watched=True):
+        """One ended one-episode series, fully watched 90 days ago (safe)
+        unless `watched` is False (then nothing was watched: blocked)."""
+        sid = max(s["id"] for s in self.series) + 1
+        self.series.append({
+            "id": sid, "title": title, "ended": True, "status": "ended",
+            "tvdbId": 9000 + sid,
+            "statistics": {"sizeOnDisk": int(size_gb * 10 ** 9)}})
+        self.episodes[sid] = [{"seasonNumber": 1, "episodeNumber": 1,
+                               "hasFile": True,
+                               "airDateUtc": "2020-01-01T00:00:00Z"}]
+        if watched:
+            self.episode_rows.append({
+                "grandparent_title": title, "friendly_name": WATCHER,
+                "watched_status": 1, "parent_media_index": 1,
+                "media_index": 1, "stopped": self.now - 90 * DAY})
+
+    def add_long_text(self):
+        """Titles that stress wrapping: a sentence-long one, one unbroken
+        token, and one with wide characters."""
+        self._add_series(
+            "The Extraordinarily Long Running Documentary Series About "
+            "Everything That Ever Happened Near The Harbour Over Many "
+            "Decades, Part One Of An Unfinished Anthology", 11.0)
+        self._add_series("Unbroken" + "Token" * 16 + "End", 9.5)
+        self._add_series("Wide ワイド 漢字 Title "
+                         "Fixture", 7.0, watched=False)
+
+    def add_many(self, count=320):
+        """A library of hundreds of invented series, a third of them
+        blocked (never watched)."""
+        for n in range(count):
+            self._add_series("Fixture Series %04d" % n,
+                             1.0 + (n % 17) * 0.5, watched=(n % 3 != 0))
+
     # -- the fake wire ----------------------------------------------------
     def fetch(self, url, headers=None):
         """GET only, by construction: the signature has no method."""
@@ -279,7 +317,7 @@ def _seed_queue_and_history(store, services):
 
 
 SCENARIOS = ("watcher-mismatch", "missing-config", "never-scanned",
-             "service-down")
+             "service-down", "long-text", "huge-list", "in-flight")
 
 
 def build_missing_config(state_dir=None):
@@ -308,6 +346,10 @@ def build(state_dir=None, scenario=None):
     config.set_state_dir(state_dir)
 
     services = DemoServices()
+    if scenario == "long-text":
+        services.add_long_text()
+    elif scenario == "huge-list":
+        services.add_many()
     cfg = dict(DEMO_CFG)
     if scenario == "watcher-mismatch":
         cfg["watcher"] = "nobody_by_this_name"
@@ -315,10 +357,13 @@ def build(state_dir=None, scenario=None):
     movie_lib = broomarr.MovieLibrary(cfg, fetch=services.fetch)
     store = data.Data(cfg=cfg, lib=lib, movie_lib=movie_lib,
                       request=services.request)
+    store.scenario = scenario
     if scenario == "never-scanned":
         return store, services  # no scan, empty queue and history
     store.run_scan()
     _seed_queue_and_history(store, services)
+    if scenario == "in-flight":
+        store.fixture_in_flight = True  # a scan that never finishes
     if scenario == "service-down":
         # Sonarr goes away after the first scan; a real Re-scan against it
         # fails and records the failure the way a live outage would.

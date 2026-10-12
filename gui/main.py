@@ -180,6 +180,8 @@ def _build_dashboard(container):
                     age_label.style("color:%s" % AMBER_COLOR)
                 rescan_button = ui.button("Re-scan").props(
                     "data-testid=rescan-button")
+                if STORE.scan_in_flight:
+                    rescan_button.props("loading disable")
 
             async def do_rescan():
                 # Offloaded to a thread and the button shows its own
@@ -450,7 +452,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                         ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
                                 else _reason_badge(item["safe"],
                                                    item["reasons"]))
-                        with ui.column().style("flex:1;"):
+                        with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
                             title = item["title"]
                             if item.get("year"):
                                 title += " (%s)" % item["year"]
@@ -577,7 +579,7 @@ def _build_hold(container):
                     "w-full items-center").style(_card_style(
                         view.hold_section_style("on-hold")["row"])).props(
                         "data-testid=row-hold-%s" % item_id):
-                with ui.column().style("flex:1;"):
+                with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
                     ui.label("hold ends in ~%d day(s)" % remaining)
@@ -608,7 +610,7 @@ def _build_hold(container):
                     "w-full items-center").style(_card_style(
                         view.hold_section_style("ready")["row"])).props(
                         "data-testid=row-ready-%s" % item_id):
-                with ui.column().style("flex:1;"):
+                with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
                     ui.label("hold elapsed").style("color:var(--text-secondary);font-size:12px;")
@@ -957,6 +959,13 @@ def index(tab: str = "dashboard"):
                     "margin:0 16px;background:%s;color:var(--on-accent);padding:1px 8px;"
                     "border-radius:10px;font-size:11px;font-weight:700;"
                     "width:fit-content;" % AMBER_COLOR)
+            if DEMO and STORE.scenario:
+                ui.label("FIXTURE: %s" % STORE.scenario).props(
+                    "data-testid=fixture-banner role=note").style(
+                    "margin:0 16px;border:1px dashed %s;color:%s;"
+                    "padding:1px 8px;border-radius:3px;font-size:11px;"
+                    "font-weight:700;width:fit-content;"
+                    % (AMBER_COLOR, AMBER_COLOR))
             age_days = STORE.scan_age_days()
             ui.label(data.format_age(age_days)).props(
                 "data-testid=scan-banner").style(

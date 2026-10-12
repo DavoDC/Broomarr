@@ -82,3 +82,18 @@ def test_a_static_or_wrong_debug_handle_fails():
     assert any("__debug" in p for p in capture.verify_dom("tv", dom, ""))
     dom = GOOD.replace('data-debug-tab="tv"', 'data-debug-tab="movies"')
     assert any("active tab" in p for p in capture.verify_dom("tv", dom, ""))
+
+
+def test_scenario_capture_requires_the_fixture_banner():
+    """WS-070: a fixture scenario's screenshot must say it is a fixture."""
+    assert any("FIXTURE" in p for p in
+               capture.verify_dom("tv", GOOD, "", scenario="long-text"))
+    dom = GOOD.replace("</body>", '<span data-testid="fixture-banner">'
+                       'FIXTURE: long-text</span></body>')
+    assert capture.verify_dom("tv", dom, "", scenario="long-text") == []
+    assert capture.verify_dom("tv", GOOD, "", scenario="default") == []
+    assert capture.verify_dom("tv", GOOD, "") == []
+
+
+def test_new_scenarios_are_captured():
+    assert {"long-text", "huge-list", "in-flight"} <= set(capture.SCENARIOS)

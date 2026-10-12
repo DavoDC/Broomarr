@@ -138,6 +138,14 @@ class Data:
         self._cfg_stamp = None  # set only when cfg was loaded from the file
         self.service_error = None  # last ServiceError from a scan, or None
         self.request = request or reclaim.http_request
+        self.scenario = None  # the demo fixture's name, None when live
+        self.fixture_in_flight = False  # in-flight fixture: never finishes
+        self._scan_running = False
+
+    @property
+    def scan_in_flight(self):
+        """True while a scan is running (or the in-flight fixture pins it)."""
+        return self._scan_running or self.fixture_in_flight
 
     def config_problem(self):
         """None when config loads, else the ConfigError to show a person."""
@@ -212,11 +220,14 @@ class Data:
         load.
         """
         self.ensure_libraries()
+        self._scan_running = True
         try:
             return self._run_scan()
         except broomarr.ServiceUnreachable as exc:
             self.service_error = ServiceError.from_unreachable(exc)
             raise self.service_error from exc
+        finally:
+            self._scan_running = False
 
     def _run_scan(self):
         safe, blocked, total_series, candidates = dry_run_report.evaluate(

@@ -316,12 +316,15 @@ def _items(n):
     return "%d item%s" % (n, "" if n == 1 else "s")
 
 
-def headline(scanned, safe, ready, on_hold, problem=None):
+def headline(scanned, safe, ready, on_hold, problem=None, in_flight=False):
     """(text, tone) for the one line that answers: is anything waiting on
     me, is anything unsafe. A problem comes first; every scanned state
     restates that nothing is deleted without the person."""
     if problem:
         return (problem, "problem")
+    if in_flight:
+        return ("A scan is running. These numbers are from the last finished "
+                "scan, and %s." % ASSURANCE, "idle")
     if not scanned:
         return ("Not scanned yet. Run a scan to see what is safe to remove.",
                 "idle")
