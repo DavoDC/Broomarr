@@ -4,7 +4,7 @@ process in a daemon thread.
 Menu: "Open dashboard" (left-click default), "Reload dashboard" (touches the
 hot-reload trigger), a status line from the one health verdict (read from the
 dashboard's own /status.json over loopback, so a hung server shows "Dashboard
-not answering") and "Stop dashboard". Stop dashboard stops ONLY this GUI
+not answering") and "Quit dashboard". Quit dashboard stops ONLY this GUI
 process. There is deliberately no delete, remove or reclaim item: removals
 stay a typed, confirmed action in the page.
 
@@ -26,7 +26,7 @@ REFRESH_SECONDS = 5
 NO_TRAY_ENV = "BROOMARR_NO_TRAY"
 NOT_ANSWERING = "Dashboard not answering"
 OPEN_LABEL = "Open dashboard"
-STOP_LABEL = "Stop dashboard"
+STOP_LABEL = "Quit dashboard"
 RELOAD_LABEL = "Reload dashboard"
 MUTEX_NAME = "Local\\BroomarrTray"
 _mutex_handle = None
