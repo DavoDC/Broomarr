@@ -41,6 +41,22 @@ from gui import demo as demo_mod
 
 DETACHED_PROCESS = 0x00000008
 READY_TIMEOUT_SECONDS = 40
+BIND_ATTEMPTS = 3  # a just-stopped server can hold the port for a moment
+BIND_RETRY_SECONDS = 2
+_BIND_MARKERS = ("10048", "address already in use", "errno 98", "errno 10048")
+
+
+def _read_log(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def _bind_failed(log_text):
+    low = log_text.lower()
+    return any(m in low for m in _BIND_MARKERS)
 
 
 class LaunchError(Exception):
@@ -349,7 +365,8 @@ def preflight(args, config_path=None, state=None):
 
 def launch(args, config_path=None, pythonw=None, stop=stop_instance,
            spawn=spawn, wait=wait_ready, open_browser=webbrowser.open,
-           out=sys.stdout):
+           out=sys.stdout, read_log=None, sleep=time.sleep):
+    read_log = read_log or _read_log
     cfg = {} if args.demo else load_cfg(config_path or default_config_path())
     port = resolve_port(args, cfg)
     pythonw = pythonw or pythonw_for(sys.executable)
@@ -358,9 +375,15 @@ def launch(args, config_path=None, pythonw=None, stop=stop_instance,
         out.write("[FAILED] Port %d is held by another program.\n" % port)
         return 1
     log = log_path(port)
-    proc = spawn(child_argv(pythonw, args, port), cwd=config.REPO_ROOT,
-                 env=child_env(args, os.environ), log_path=log)
-    ok, why = wait(proc, port, READY_TIMEOUT_SECONDS)
+    for attempt in range(1, BIND_ATTEMPTS + 1):
+        proc = spawn(child_argv(pythonw, args, port), cwd=config.REPO_ROOT,
+                     env=child_env(args, os.environ), log_path=log)
+        ok, why = wait(proc, port, READY_TIMEOUT_SECONDS)
+        if ok or attempt == BIND_ATTEMPTS or not _bind_failed(read_log(log)):
+            break
+        out.write("Port %d was still closing; retrying (%d of %d).\n"
+                  % (port, attempt, BIND_ATTEMPTS - 1))
+        sleep(BIND_RETRY_SECONDS)
     if not ok:
         out.write("[FAILED] %s\n" % why)
         return 1

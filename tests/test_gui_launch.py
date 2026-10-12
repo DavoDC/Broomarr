@@ -311,3 +311,37 @@ def test_check_distinguishes_free_and_foreign_ports():
                                   pids=lambda p: [7])
     assert not other["running"] and "OTHER" in launch.format_check(other)
     assert launch.parse_args(["--check"]).check is True
+
+
+# -- bind retry (WS-006) -------------------------------------------------------
+def _retry_launch(waits, log_text, spawns, sleeps):
+    results = iter(waits)
+    return launch.launch(
+        launch.parse_args(["--demo", "--port", "8474", "--no-browser"]),
+        config_path="x", pythonw="pw", stop=lambda p: "not running",
+        spawn=lambda argv, **kw: spawns.append(1) or Proc(),
+        wait=lambda proc, port, timeout: next(results),
+        open_browser=lambda u: None, out=io.StringIO(),
+        read_log=lambda path: log_text, sleep=sleeps.append)
+
+
+def test_bind_failure_is_retried_then_succeeds():
+    spawns, sleeps = [], []
+    code = _retry_launch([(False, "died"), (True, "")],
+                         "OSError: [WinError 10048] address already in use",
+                         spawns, sleeps)
+    assert code == 0 and len(spawns) == 2 and len(sleeps) == 1
+
+
+def test_bind_retry_gives_up_after_the_limit():
+    spawns, sleeps = [], []
+    code = _retry_launch([(False, "died")] * 10, "address already in use",
+                         spawns, sleeps)
+    assert code != 0 and len(spawns) == launch.BIND_ATTEMPTS
+
+
+def test_other_failures_are_not_retried():
+    spawns, sleeps = [], []
+    code = _retry_launch([(False, "died")] * 10, "ImportError: nicegui",
+                         spawns, sleeps)
+    assert code != 0 and len(spawns) == 1 and sleeps == []

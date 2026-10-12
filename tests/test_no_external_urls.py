@@ -8,7 +8,7 @@ from gui import guard
 
 REPO = Path(__file__).resolve().parent.parent
 URL = re.compile(r"""https?://[^\s'")<>]+""")
-OK = re.compile(r"^https?://(127\.0\.0\.1|localhost|%s|[a-z0-9.-]+\.invalid)",
+OK = re.compile(r"^https?://(www.w3.org/2000/svg|127\.0\.0\.1|localhost|%s|[a-z0-9.-]+\.invalid)",
                 re.IGNORECASE)
 
 
@@ -32,7 +32,8 @@ def test_no_remote_font_or_stylesheet_hook():
         text = path.read_text(encoding="utf-8")
         assert "@import" not in text, path.name
         assert "fonts.googleapis" not in text, path.name
-        assert "<link" not in text.lower(), path.name
+        for tag in re.findall(r"<link[^>]*>", text.lower()):
+            assert 'href="/' in tag, (path.name, tag)  # local icon only
 
 
 def test_csp_allows_only_this_origin():

@@ -89,7 +89,21 @@ def check_syntax(watch_dirs):
     return True, None
 
 
+_PRE_EXEC_HOOKS = []
+
+
+def add_pre_exec_hook(hook):
+    """Run `hook()` just before a restart replaces the process (the tray
+    removes its icon here, since execv skips atexit)."""
+    _PRE_EXEC_HOOKS.append(hook)
+
+
 def _restart():
+    for hook in list(_PRE_EXEC_HOOKS):
+        try:
+            hook()
+        except Exception:  # noqa: BLE001 - a hook must never block a restart
+            log.warning("pre-exec hook failed", exc_info=True)
     os.environ["BROOMARR_HOT_RELOAD_RESTART"] = "1"
     # orig_argv keeps `-m gui.main`; sys.argv[0] would be a bare file path.
     args = list(getattr(sys, "orig_argv", None)

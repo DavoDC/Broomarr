@@ -59,6 +59,7 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "last_scan": scan.get("scanned_at"),
         "demo": bool(demo),
         "scenario": getattr(store, "scenario", None),
+        "health": health(store),
         "build_sha": sha if sha is not None else build_sha(),
         "build_id": build_id,
     }
@@ -225,3 +226,33 @@ def tab_state(store, tab, tab_labels, hold_days=None):
 
 def all_tab_states(store, tab_labels):
     return {t: tab_state(store, t, tab_labels) for t in tab_labels}
+
+
+def health(store):
+    """The one health verdict: {state: ok|attention|problem, reasons}.
+    A problem (config unusable, a service failing) outranks attention
+    (never scanned, stale scan, watcher matches nobody). Read only; the
+    header, favicon and tray all show this same answer."""
+    problems, notes = [], []
+    probe = getattr(store, "config_problem", None)
+    cfg_problem = probe() if probe else None
+    if cfg_problem is not None:
+        problems.append("Config problem: %s" % cfg_problem.title)
+    err = getattr(store, "service_error", None)
+    if err is not None:
+        problems.append(err.title)
+    scan = store.load_cached_scan()
+    age = store.scan_age_days()
+    if scan is None:
+        notes.append("The library has not been scanned yet")
+    elif age is not None and age > STALE_SCAN_DAYS:
+        notes.append("The last scan is old (%d days), so it cannot be acted on"
+                     % int(age))
+    if scan and data.watcher_mismatch(scan) is not None:
+        notes.append("The watcher matches nobody in Tautulli, so every item "
+                     "is blocked")
+    if problems:
+        return {"state": "problem", "reasons": problems + notes}
+    if notes:
+        return {"state": "attention", "reasons": notes}
+    return {"state": "ok", "reasons": []}

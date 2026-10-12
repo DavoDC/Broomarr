@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, clientlog, config, data, debug_handle, guard, hot_reload, status, tokens, view
+from gui import auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -916,6 +916,17 @@ def debug_state_json():
 app.add_api_route("/api/build", api_build, methods=["GET"])
 
 
+def favicon_svg():
+    """GET /favicon.svg - a disc coloured by the one health verdict."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    return Response(favicon.svg(status.health(STORE)["state"]),
+                    media_type="image/svg+xml")
+
+
+app.add_api_route("/favicon.svg", favicon_svg, methods=["GET"])
+
 CLIENT_LOG = clientlog.ClientLog()
 
 
@@ -959,6 +970,9 @@ def index(tab: str = "dashboard"):
     # and this is the cheap global fix for all of it.
     ui.add_head_html("<style>%s</style>" % chrome.base_css())
     ui.add_head_html(chrome.error_handler_html())
+    ui.add_head_html('<link rel="icon" type="image/svg+xml" '
+                     'href="/favicon.svg?s=%s">'
+                     % status.health(STORE)["state"])
 
     # window.__debug (GUI-3): the same snapshot /status.json serves, plus
     # the active tab, so a browser agent can read state without scraping.
@@ -1176,6 +1190,8 @@ def run():
                        extra_hosts=cfg.get("gui_allowed_hosts") or ())
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
+    if tray.requested(port, live_port=port):
+        tray.start(port, on_stop=app.shutdown)
     ui.run(title="Broomarr", host=host, port=port,
           storage_secret=storage_secret, reload=False,
           favicon="\U0001F9F9", dark=True, show=False)

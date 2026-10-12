@@ -30,6 +30,7 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | `last_scan` | Epoch seconds of the cached scan, or null when never scanned. |
 | `demo` | True when serving invented fixture data. |
 | `scenario` | The demo fixture scenario name, or null (default demo and live). |
+| `health` | `{state, reasons}`: `ok`, `attention` (never scanned, old scan, watcher matches nobody) or `problem` (config unusable, a service failing). The favicon (`/favicon.svg`), tray and header all show this one verdict. |
 | `build_sha` | Short commit sha of the running code. |
 | `build_id` | Process boot id plus a hash of the watched files; changes on every restart and edit. |
 
