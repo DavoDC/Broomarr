@@ -36,5 +36,17 @@ def test_first_failure_stops_and_is_named():
     assert "capture" not in out.getvalue().replace("FAIL", "")
 
 
+def test_tests_step_runs_parallel_only_when_xdist_is_installed():
+    with_x = dict(verify.steps(True, has_xdist=True))["tests"]
+    without = dict(verify.steps(True, has_xdist=False))["tests"]
+    assert "-n" in with_x and "-n" not in without
+
+
+def test_capture_is_quick_by_default_and_full_on_request():
+    quick = dict(verify.steps(False))["capture"]
+    full = dict(verify.steps(False, full=True))["capture"]
+    assert "--scenarios" in quick and "--scenarios" not in full
+
+
 def test_fast_skips_the_browser_steps():
     assert [n for n, _ in verify.steps(True)] == ["tests"]

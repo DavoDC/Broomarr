@@ -23,7 +23,7 @@ Architecture rationale (why Sonarr not Plex, why Maintainerr was retired) lives 
 ## Commands
 
 ```
-python scripts/verify.py          one command: tests, ui_check, capture; last line is PASS or FAIL <step> (--fast: tests only)
+python scripts/verify.py          one command: tests, ui_check, capture; last line is PASS or FAIL <step> (--fast: tests only, about 20s; default captures 2 scenarios; --full: every scenario, several minutes)
 python -m pytest tests -q          run the suite
 python src/broomarr.py --all       scan the library (needs live Sonarr + Tautulli)
 python src/broomarr.py "Title"     explain one show

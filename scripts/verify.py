@@ -9,6 +9,7 @@ Read only: it starts throwaway demo servers on free ports and never touches
 the live GUI or any real service.
 """
 import argparse
+import importlib.util
 import os
 import subprocess
 import sys
@@ -18,12 +19,28 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 
 
-def steps(fast):
-    plan = [("tests", [PY, "-m", "pytest", "tests", "-q", "-x"])]
+def _xdist_installed():
+    return importlib.util.find_spec("xdist") is not None
+
+
+QUICK_SCENARIOS = "default,service-down"
+
+
+def steps(fast, has_xdist=None, full=False):
+    """Tests run in parallel (about 3x faster) when pytest-xdist is present."""
+    if has_xdist is None:
+        has_xdist = _xdist_installed()
+    pytest_argv = [PY, "-m", "pytest", "tests", "-q", "-x"]
+    if has_xdist:
+        pytest_argv += ["-n", "4"]
+    plan = [("tests", pytest_argv)]
     if not fast:
         plan.append(("ui_check", [PY, "-m", "gui.ui_check"]))
-        plan.append(("capture", [PY, os.path.join("scripts", "capture.py"),
-                                 "--widths", "1280,390"]))
+        capture = [PY, os.path.join("scripts", "capture.py"),
+                   "--widths", "1280,390"]
+        if not full:
+            capture += ["--scenarios", QUICK_SCENARIOS]
+        plan.append(("capture", capture))
     return plan
 
 
@@ -51,8 +68,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="python scripts/verify.py")
     parser.add_argument("--fast", action="store_true",
                         help="unit tests only, no browser")
+    parser.add_argument("--full", action="store_true",
+                        help="capture every demo scenario (slow, several minutes)")
     args = parser.parse_args(argv)
-    ok, _ = run(steps(args.fast))
+    ok, _ = run(steps(args.fast, full=args.full))
     return 0 if ok else 1
 
 
