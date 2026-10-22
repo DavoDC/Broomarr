@@ -10,6 +10,10 @@
 ::        --no-pause makes a failed start exit with code 2 instead of holding the window (automation).
 :: Code edits restart it and the open page reloads itself (hot reload); --no-watch turns that off.
 cd /d "%~dp0.."
+rem launch breadcrumb: one line per launch, written before Python starts. A failed write never stops the launch.
+if not exist "data\logs" mkdir "data\logs" 2>nul
+set "BC_TIME=%TIME: =0%"
+if exist "data\logs\" >> "data\logs\launch-breadcrumb.log" echo %DATE:~-4%-%DATE:~7,2%-%DATE:~4,2% %BC_TIME:~0,8% launch args=%*
 if "%1"=="--stop" goto console
 where python >nul 2>nul || goto nopython
 where pythonw >nul 2>nul || goto nopython
