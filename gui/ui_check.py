@@ -4,6 +4,9 @@ compares row test ids. Standard library only, read-only GETs, so it is
 safe against the live GUI too.
 
     python -m gui.ui_check [--port N] [--host 127.0.0.1]
+    python -m gui.ui_check --fast [--tab KEY] [--port N]
+
+--fast checks one tab: --tab KEY, or the first tab in /state.json.
 
 Without --port it starts its own demo server on a free port, checks it and
 stops it (the demo prints its port). With --port it checks that server.
@@ -97,12 +100,26 @@ def compare_chrome(html):
     return problems
 
 
-def check(base):
+def first_tab(base):
+    """The first tab key /state.json lists, or None if it cannot be read."""
+    code, body = _get(base + "/state.json")
+    if code != 200:
+        return None
+    return next(iter(json.loads(body).get("tabs") or {}), None)
+
+
+def check(base, only_tab=None):
     code, body = _get(base + "/state.json")
     if code != 200:
         return ["/state.json returned %s" % code]
+    tabs = json.loads(body)["tabs"]
+    if only_tab is not None:
+        if only_tab not in tabs:
+            return ["unknown tab %r: state lists %s"
+                    % (only_tab, ", ".join(tabs) or "none")]
+        tabs = {only_tab: tabs[only_tab]}
     problems = []
-    for tab, state in json.loads(body)["tabs"].items():
+    for tab, state in tabs.items():
         code, html = _get("%s/?tab=%s" % (base, tab))
         if code != 200:
             problems.append("%s: page returned %s" % (tab, code))
@@ -118,14 +135,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m gui.ui_check")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=None)
+    parser.add_argument("--fast", action="store_true",
+                        help="check one tab only (--tab, else the first)")
+    parser.add_argument("--tab", default=None, metavar="KEY",
+                        help="with --fast: the tab key to check")
     args = parser.parse_args(argv)
+    if args.tab is not None and not args.fast:
+        parser.error("--tab needs --fast")
     proc = None
     port = args.port
     if port is None:
         from gui import demo
         proc, port = demo.spawn()
     try:
-        problems = check("http://%s:%d" % (args.host, port))
+        base = "http://%s:%d" % (args.host, port)
+        only = None
+        if args.fast:
+            only = args.tab or first_tab(base)
+        problems = check(base, only_tab=only) if only else check(base)
     finally:
         if proc is not None:
             proc.terminate()
