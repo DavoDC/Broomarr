@@ -334,8 +334,9 @@ def days_left_text(n):
 def blocked_rows(tv_blocked, movie_blocked):
     """Both sides' blocked items, fewest reasons then largest first, each
     tagged so a TV show and a movie of similar title are told apart."""
-    rows = ([dict(i, kind_label="TV show") for i in tv_blocked]
-            + [dict(i, kind_label="Movie") for i in movie_blocked])
+    rows = ([dict(i, kind_label="TV show", testid="row-blocked-tv-%s" % i["id"]) for i in tv_blocked]
+            + [dict(i, kind_label="Movie",
+                testid="row-blocked-movie-%s" % i["id"]) for i in movie_blocked])
     return sorted(rows, key=lambda i: (len(i["reasons"]), -i["size_gb"]))
 
 

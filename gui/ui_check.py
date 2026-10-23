@@ -47,7 +47,7 @@ def _expected_ids(tab, state):
         return {"row-%s-%s" % (kind, r["id"]) for r in rows
                 if r["verdict"] == "safe"}
     if tab == "blocked":
-        return {"row-blocked-%s" % r["id"] for r in rows}
+        return {"row-blocked-%s-%s" % (r["kind"], r["id"]) for r in rows}
     if tab == "hold":
         return {"row-%s-%s" % ("ready" if r["section"] == "ready" else "hold",
                                r["item_id"]) for r in rows}

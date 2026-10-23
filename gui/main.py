@@ -536,7 +536,7 @@ def _build_blocked(container):
             return
         for item in all_blocked:
             with ui.column().style(_card_style()).classes("w-full").props(
-                    "data-testid=row-blocked-%s" % item["id"]):
+                    "data-testid=%s" % item["testid"]):
                 with ui.row().classes("items-baseline gap-2"):
                     ui.label(item["title"]).classes("font-bold")
                     ui.label(item["kind_label"]).style(

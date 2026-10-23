@@ -231,3 +231,10 @@ def test_blocked_rows_say_tv_or_movie_and_keep_the_sort():
     rows = view.blocked_rows(tv, mv)
     assert [(r["title"], r["kind_label"]) for r in rows] == [
         ("M", "Movie"), ("T", "TV show")]
+
+
+def test_blocked_rows_testids_unique_when_ids_collide():
+    tv = [{"id": 7, "title": "T", "reasons": ["a"], "size_gb": 1.0}]
+    mv = [{"id": 7, "title": "M", "reasons": ["a"], "size_gb": 2.0}]
+    ids = [r["testid"] for r in view.blocked_rows(tv, mv)]
+    assert sorted(ids) == ["row-blocked-movie-7", "row-blocked-tv-7"]
