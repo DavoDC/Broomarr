@@ -150,15 +150,17 @@ def _health_fresh():
             and time.time() - _HEALTH["at"] < HEALTH_TTL)
 
 
-def _dot(tone_name, name, detail):
+def _dot(tone_name, name, detail, shown=None):
     with ui.row().classes("items-center no-wrap").style("gap:6px;").props(
-            'data-testid=service-%s title="%s"' % (name.lower(), detail)):
+            'data-testid=service-%s title="%s"'
+            % (name.lower(), detail.replace('"', "'"))):
         ui.element("span").classes(
             "bm-dot" + (" is-idle" if tone_name == "idle" else "")).style(
             "" if tone_name == "idle"
             else "background:%s;" % tokens.tone(tone_name))
         ui.label(name).style("flex:none;white-space:nowrap;")
-        ui.label(detail).style("color:var(--text-secondary);font-size:12px;")
+        ui.label(detail if shown is None else shown).style(
+            "color:var(--text-secondary);font-size:12px;")
 
 
 def _build_dashboard(container):
@@ -222,7 +224,8 @@ def _build_dashboard(container):
             dots_row.clear()
             with dots_row:
                 for dot in view.service_dots(results):
-                    _dot(dot["tone"], dot["name"], dot["detail"])
+                    _dot(dot["tone"], dot["name"], dot["detail"],
+                         dot["shown"])
 
         async def do_check():
             recheck_button.set_enabled(False)

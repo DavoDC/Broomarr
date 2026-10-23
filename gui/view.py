@@ -403,9 +403,13 @@ def service_dots(results):
     for name in SERVICE_NAMES:
         if name not in by_name:
             detail = "not checked" if results is None else "not configured"
-            dots.append({"name": name, "tone": "idle", "detail": detail})
+            dots.append({"name": name, "tone": "idle", "detail": detail,
+                         "shown": detail})
         else:
+            # A down service shows a short label; the full error is the
+            # dot's tooltip and the banner above, not a third copy here.
             ok, detail = by_name[name]
             dots.append({"name": name, "tone": "safe" if ok else "problem",
-                         "detail": detail})
+                         "detail": detail,
+                         "shown": detail if ok else "not reachable"})
     return dots

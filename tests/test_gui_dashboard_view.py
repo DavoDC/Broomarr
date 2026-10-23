@@ -96,3 +96,14 @@ def test_service_dots_use_green_for_up_and_red_for_down():
     assert dots["Radarr"]["tone"] == "problem"
     assert dots["Radarr"]["detail"] == "refused"
     assert len(dots) == 3
+
+
+def test_a_down_service_dot_shows_a_short_label_not_the_whole_error():
+    # The error banner already carries the full text and the fix steps;
+    # repeating it beside the dot was the third copy on the page.
+    long = "Sonarr at http://x did not respond as expected (URLError ...)"
+    dots = {d["name"]: d for d in view.service_dots(
+        [("Sonarr", False, long), ("Radarr", True, "3 movies")])}
+    assert dots["Sonarr"]["shown"] == "not reachable"
+    assert dots["Sonarr"]["detail"] == long
+    assert dots["Radarr"]["shown"] == "3 movies"
