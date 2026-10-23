@@ -137,3 +137,9 @@ def test_debug_handle_is_a_live_object_with_the_contract_methods():
     assert "</" not in html[len("<script>"):-len("</script>")]
     # the old snapshot keys stay readable at the top level
     assert "Object.keys(snap)" in html
+
+
+def test_build_footer_stops_floating_over_content_on_phones():
+    css = chrome.base_css().replace(" ", "")
+    mobile = css.split("@media(max-width:768px){", 1)[1]
+    assert ".bm-footer{position:static!important" in mobile

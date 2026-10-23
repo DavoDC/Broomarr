@@ -16,7 +16,8 @@ def footer_text():
 
 def render_footer():
     """Fixed bottom strip: repo, short sha, commit date, DEMO when relevant."""
-    ui.label(footer_text()).props("data-testid=build-footer").style(
+    ui.label(footer_text()).classes("bm-footer").props(
+        "data-testid=build-footer").style(
         "position:fixed;bottom:0;right:0;padding:2px 10px;font-size:11px;"
         "color:var(--text-tertiary);background:var(--bg-sidebar);border-top-left-radius:6px;"
         "z-index:1000;")
@@ -68,7 +69,9 @@ def base_css():
         ".bm-grid{grid-template-columns:repeat(2,minmax(0,1fr));}"
         ".bm-headline{font-size:18px;}"
         ".bm-hold-row .bm-track{flex:1 1 100% !important;order:3;}"
-        ".bm-hold-row{gap:6px 12px !important;}}"
+        ".bm-hold-row{gap:6px 12px !important;}"
+        ".bm-footer{position:static !important;display:block;"
+        "text-align:right;border-radius:0 !important;}}"
         "@media (prefers-reduced-motion: reduce){"
         "*,*::before,*::after{transition:none !important;"
         "animation:none !important;scroll-behavior:auto !important;}}"
