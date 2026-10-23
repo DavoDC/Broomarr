@@ -109,10 +109,13 @@ class ServiceError(ConfigError):
     def from_unreachable(cls, exc):
         service = getattr(exc, "service", None) or "A service"
         where = getattr(exc, "base_url", None)
+        # The bare cause, not str(exc): str(exc) ends in the same advice
+        # the numbered steps below give.
+        cause = getattr(exc, "cause", None) or str(exc)
         return cls(
             "%s is not reachable" % service,
-            "%s did not answer%s. The last attempt failed with: %s"
-            % (service, " at %s" % where if where else "", exc),
+            "%s did not answer%s (%s)."
+            % (service, " at %s" % where if where else "", cause),
             ["Check that %s is running and reachable from this machine."
              % service,
              "Open config/config.json and check the %s URL and API key are "

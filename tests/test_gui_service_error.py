@@ -102,3 +102,11 @@ def test_rescan_refetches_the_radarr_movie_list(tmp_path, restore_state):
     store.movie_lib.fetch = fetch
     store.run_scan()
     assert store.last_scan["movies"]["total"] == before + 1
+
+
+def test_error_detail_states_the_failure_once_without_repeating_the_steps():
+    exc = broomarr._wrap_service_error("Sonarr", "http://s", OSError("boom"))
+    assert exc.cause == "OSError: boom"
+    err = data.ServiceError.from_unreachable(exc)
+    assert err.detail == "Sonarr did not answer at http://s (OSError: boom)."
+    assert "Check the URL" not in err.detail

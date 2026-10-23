@@ -203,10 +203,11 @@ class ServiceUnreachable(OSError):
     existing `except SERVICE_ERRORS` path behaves as before; the extra
     attributes let a front end name the service without parsing text."""
 
-    def __init__(self, message, service=None, base_url=None):
+    def __init__(self, message, service=None, base_url=None, cause=None):
         super().__init__(message)
         self.service = service
         self.base_url = base_url
+        self.cause = cause
 
 
 def _wrap_service_error(service, base_url, exc):
@@ -220,7 +221,8 @@ def _wrap_service_error(service, base_url, exc):
         "%s at %s did not respond as expected (%s: %s). Check the URL is "
         "correct, that %s is running, and the API key in config.json."
         % (service, base_url, type(exc).__name__, exc, service),
-        service=service, base_url=base_url)
+        service=service, base_url=base_url,
+        cause="%s: %s" % (type(exc).__name__, exc))
 
 
 class _ServiceClient:
