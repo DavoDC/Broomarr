@@ -331,6 +331,14 @@ def days_left_text(n):
     return "%s left" % plural(n, "day")
 
 
+def blocked_rows(tv_blocked, movie_blocked):
+    """Both sides' blocked items, fewest reasons then largest first, each
+    tagged so a TV show and a movie of similar title are told apart."""
+    rows = ([dict(i, kind_label="TV show") for i in tv_blocked]
+            + [dict(i, kind_label="Movie") for i in movie_blocked])
+    return sorted(rows, key=lambda i: (len(i["reasons"]), -i["size_gb"]))
+
+
 def hold_row_parts(record):
     """(title, size) shown as two labels so the size does not read as part
     of the title."""

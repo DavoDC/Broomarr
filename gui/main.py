@@ -527,18 +527,22 @@ def _build_blocked(container):
         tv_blocked = (scan.get("tv") or {}).get("blocked", [])
         movie_blocked = ((scan.get("movies") or {}).get("blocked", [])
                         if scan.get("movies") else [])
-        all_blocked = sorted(tv_blocked + movie_blocked,
-                             key=lambda i: (len(i["reasons"]),
-                                           -i["size_gb"]))
+        all_blocked = view.blocked_rows(tv_blocked, movie_blocked)
         if not all_blocked:
             ui.label("Nothing is blocked - or nothing has been scanned yet.")
             return
         for item in all_blocked:
             with ui.column().style(_card_style()).classes("w-full").props(
                     "data-testid=row-blocked-%s" % item["id"]):
-                ui.label(item["title"]).classes("font-bold")
-                for reason in item["reasons"]:
-                    ui.label("- %s" % reason)
+                with ui.row().classes("items-baseline gap-2"):
+                    ui.label(item["title"]).classes("font-bold")
+                    ui.label(item["kind_label"]).style(
+                        "color:var(--text-secondary);font-size:12px;")
+                with ui.element("ul").style(
+                        "margin:0;padding-left:1.2em;list-style:disc;"):
+                    for reason in item["reasons"]:
+                        with ui.element("li"):
+                            ui.label(reason)
 
 
 def _build_hold(container):

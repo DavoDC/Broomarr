@@ -223,3 +223,11 @@ def test_flagged_button_leads_to_the_hold_queue_not_a_dead_end():
 def test_hold_row_parts_split_title_from_size():
     assert view.hold_row_parts({"title": "A", "size_bytes": 12e9}) == (
         "A", "12.0 GB")
+
+
+def test_blocked_rows_say_tv_or_movie_and_keep_the_sort():
+    tv = [{"id": 1, "title": "T", "reasons": ["a", "b"], "size_gb": 1.0}]
+    mv = [{"id": 2, "title": "M", "reasons": ["a"], "size_gb": 5.0}]
+    rows = view.blocked_rows(tv, mv)
+    assert [(r["title"], r["kind_label"]) for r in rows] == [
+        ("M", "Movie"), ("T", "TV show")]
