@@ -218,3 +218,8 @@ def test_flagged_button_leads_to_the_hold_queue_not_a_dead_end():
     assert label == "In hold queue"
     assert "disable" not in props
     assert "data-testid=flagged-tv-7" in props
+
+
+def test_hold_row_parts_split_title_from_size():
+    assert view.hold_row_parts({"title": "A", "size_bytes": 12e9}) == (
+        "A", "12.0 GB")

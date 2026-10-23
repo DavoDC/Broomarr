@@ -583,8 +583,11 @@ def _build_hold(container):
                         view.hold_section_style("on-hold")["row"])).props(
                         "data-testid=row-hold-%s" % item_id):
                 with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
-                    ui.label("%s   %.1f GB" % (record["title"],
-                                              record["size_bytes"] / 1e9))
+                    title, size = view.hold_row_parts(record)
+                    with ui.row().classes("items-baseline gap-2"):
+                        ui.label(title).style("font-weight:600;")
+                        ui.label(size).style(
+                            "color:var(--text-secondary);font-size:12px;")
                     ui.label("hold ends in %s" % view.plural(
                         remaining, "day"))
                     _why_expansion(record, "why-hold-%s" % item_id)
@@ -615,8 +618,11 @@ def _build_hold(container):
                         view.hold_section_style("ready")["row"])).props(
                         "data-testid=row-ready-%s" % item_id):
                 with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
-                    ui.label("%s   %.1f GB" % (record["title"],
-                                              record["size_bytes"] / 1e9))
+                    title, size = view.hold_row_parts(record)
+                    with ui.row().classes("items-baseline gap-2"):
+                        ui.label(title).style("font-weight:600;")
+                        ui.label(size).style(
+                            "color:var(--text-secondary);font-size:12px;")
                     ui.label("hold elapsed").style("color:var(--text-secondary);font-size:12px;")
                     _why_expansion(record, "why-ready-%s" % item_id)
 

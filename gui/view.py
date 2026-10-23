@@ -331,6 +331,12 @@ def days_left_text(n):
     return "%s left" % plural(n, "day")
 
 
+def hold_row_parts(record):
+    """(title, size) shown as two labels so the size does not read as part
+    of the title."""
+    return record["title"], "%.1f GB" % (record["size_bytes"] / 1e9)
+
+
 def flagged_button_props(kind, item_id):
     """An already-flagged row links to the hold queue instead of showing a
     disabled button that goes nowhere."""
