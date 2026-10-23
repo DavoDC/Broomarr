@@ -312,8 +312,30 @@ SERVICE_NAMES = ("Sonarr", "Radarr", "Tautulli")
 ASSURANCE = "nothing is deleted without you"
 
 
+def plural(n, word):
+    return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+
 def _items(n):
-    return "%d item%s" % (n, "" if n == 1 else "s")
+    return plural(n, "item")
+
+
+def days_left(hold_days, elapsed_days):
+    """Whole days left on a hold, rounded up, 0 once elapsed. Display only:
+    queue.is_due() still decides what is offerable."""
+    import math
+    return max(0, int(math.ceil(hold_days - elapsed_days)))
+
+
+def days_left_text(n):
+    return "%s left" % plural(n, "day")
+
+
+def flagged_button_props(kind, item_id):
+    """An already-flagged row links to the hold queue instead of showing a
+    disabled button that goes nowhere."""
+    return ("In hold queue",
+            "outline data-testid=flagged-%s-%s" % (kind, item_id))
 
 
 def headline(scanned, safe, ready, on_hold, problem=None, in_flight=False):
@@ -345,16 +367,16 @@ def hold_preview(queue_items, hold_days, now, limit=3):
     """The oldest PENDING hold items first, each with whole days left (0 and
     due once the hold has elapsed), plus the total pending count. Display
     only: it never marks anything offerable, is_due() still decides that."""
-    import math
     pending = [(iid, r) for iid, r in queue_items.items()
                if r.get("state") == "PENDING"]
     pending.sort(key=lambda pair: pair[1]["flagged_at"])
     out = []
     for iid, record in pending[:limit]:
-        left = hold_days - (now - record["flagged_at"]) / 86400.0
+        elapsed = (now - record["flagged_at"]) / 86400.0
+        left = hold_days - elapsed
         out.append({"item_id": iid, "title": record["title"],
                     "kind": record["kind"],
-                    "days_left": max(0, int(math.ceil(left))),
+                    "days_left": days_left(hold_days, elapsed),
                     "due": left <= 0})
     return {"total": len(pending), "items": out}
 

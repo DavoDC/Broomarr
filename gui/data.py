@@ -17,6 +17,7 @@ import queue_cli
 import reclaim
 
 from gui import config
+from gui.view import plural
 
 
 def _atomic_write_json(path, data):
@@ -272,15 +273,15 @@ class Data:
         if self.movie_lib is not None:
             try:
                 count = len(self.movie_lib.movies())
-                results.append(("Radarr", True, "%d movie(s)" % count))
+                results.append(("Radarr", True, plural(count, "movie")))
             except broomarr.SERVICE_ERRORS as exc:
                 results.append(("Radarr", False, str(exc)))
         try:
             index = self.lib.watch_index()
             friendly_names = broomarr._friendly_names(index)
             results.append(("Tautulli", True,
-                           "%d distinct friendly name(s)"
-                           % len(friendly_names)))
+                           plural(len(friendly_names),
+                                  "distinct friendly name")))
         except broomarr.SERVICE_ERRORS as exc:
             results.append(("Tautulli", False, str(exc)))
         watcher_ok = any(self.lib.matches_watcher(n) for n in friendly_names)
@@ -356,4 +357,4 @@ def format_age(days):
         return "not scanned yet"
     if days < 1:
         return "scanned today"
-    return "scanned %d day(s) ago" % int(days)
+    return "scanned %s ago" % plural(int(days), "day")

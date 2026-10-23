@@ -187,3 +187,34 @@ def test_movie_evidence_facts():
     assert facts["Last watched"] == "2026-02-01"
     assert facts["Watcher"] == "alice"
     assert "Episodes" not in facts
+
+
+def test_plural_reads_as_english_not_parenthesised():
+    assert view.plural(1, "day") == "1 day"
+    assert view.plural(0, "day") == "0 days"
+    assert view.plural(3, "movie") == "3 movies"
+    assert view.plural(2, "friendly name") == "2 friendly names"
+
+
+def test_days_left_rounds_up_like_the_dashboard_preview():
+    # The hold tab said "~4 day(s)" for an item the dashboard called
+    # "5 day(s) left": one floored, the other ceiled. Both now use this.
+    assert view.days_left(7, 2.5) == 5
+    assert view.days_left(7, 7.0) == 0
+    assert view.days_left(7, 9.0) == 0
+    assert view.days_left_text(5) == "5 days left"
+    assert view.days_left_text(1) == "1 day left"
+
+
+def test_hold_preview_uses_the_shared_days_left():
+    items = {"a": {"state": "PENDING", "title": "A", "kind": "tv",
+                   "flagged_at": 0}}
+    out = view.hold_preview(items, 7, 2.5 * 86400)
+    assert out["items"][0]["days_left"] == view.days_left(7, 2.5)
+
+
+def test_flagged_button_leads_to_the_hold_queue_not_a_dead_end():
+    label, props = view.flagged_button_props("tv", 7)
+    assert label == "In hold queue"
+    assert "disable" not in props
+    assert "data-testid=flagged-tv-7" in props

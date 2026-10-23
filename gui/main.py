@@ -303,7 +303,7 @@ def _build_dashboard(container):
                         "bm-fill" + (" is-due" if item["due"] else "")).style(
                         "width:%d%%;" % pct)
                 ui.label("ready for your decision" if item["due"]
-                         else "%d day(s) left" % item["days_left"]).style(
+                         else view.days_left_text(item["days_left"])).style(
                     "flex:0 0 11em;text-align:right;color:%s;" % (
                         SAFE_COLOR if item["due"] else AMBER_COLOR))
         if preview["total"] > len(preview["items"]):
@@ -471,9 +471,11 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                                 "color:var(--text-secondary);font-size:12px;")
                         elif item["safe"]:
                             if item["id"] in flagged_ids:
-                                ui.button("Already flagged").props(
-                                    "disable data-testid=flagged-%s-%s"
-                                    % (kind, item["id"]))
+                                label, props = view.flagged_button_props(
+                                    kind, item["id"])
+                                ui.button(label, on_click=lambda _: tab_state_for(
+                                    _current_client_id())["switch"]("hold")
+                                ).props(props)
                             elif auth.is_admin():
                                 ui.button(
                                     "Flag for removal",
@@ -575,7 +577,7 @@ def _build_hold(container):
         for item_id, record in pending:
             elapsed_days = ((queue.now().timestamp() - record["flagged_at"])
                            / 86400)
-            remaining = max(0, hold_days - elapsed_days)
+            remaining = view.days_left(hold_days, elapsed_days)
             with ui.row().classes(
                     "w-full items-center").style(_card_style(
                         view.hold_section_style("on-hold")["row"])).props(
@@ -583,7 +585,8 @@ def _build_hold(container):
                 with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
                     ui.label("%s   %.1f GB" % (record["title"],
                                               record["size_bytes"] / 1e9))
-                    ui.label("hold ends in ~%d day(s)" % remaining)
+                    ui.label("hold ends in %s" % view.plural(
+                        remaining, "day"))
                     _why_expansion(record, "why-hold-%s" % item_id)
 
                 if can_mutate:
@@ -638,8 +641,8 @@ def _build_hold(container):
             with ui.row().classes(
                     "w-full items-center").style(_card_style()):
                 total_bytes = sum(r["size_bytes"] for _, r in due)
-                ui.label("%d item(s), %.1f GB." % (len(due),
-                                                   total_bytes / 1e9))
+                ui.label("%s, %.1f GB." % (view.plural(len(due), "item"),
+                                           total_bytes / 1e9))
                 if not can_mutate:
                     pass  # viewer sees the summary only, per item 4.
                 elif scan_age is not None and scan_age > max_scan_age:
@@ -663,8 +666,8 @@ def _build_hold(container):
                     mismatch_label = ui.label("").style(
                         "color:%s;font-size:12px;min-height:16px;"
                         % AMBER_COLOR)
-                    remove_button = ui.button("Remove %d item(s)"
-                                             % len(due))
+                    remove_button = ui.button("Remove %s"
+                                             % view.plural(len(due), "item"))
                     remove_button.props(view.remove_button_props(False))
                     remove_button.set_enabled(False)
 
