@@ -1,7 +1,7 @@
 """run-gui.bat writes one launch breadcrumb line before Python starts.
 
 The bat cds to the folder above its own location, so it is copied into a tmp tree
-with no `gui` package. `--no-pause` makes the failed Python start exit with code 2
+with no `gui` package. The copy has no `gui` package, so the windowless start fails with a non-zero code
 at once, and nothing in the copy can start the real GUI.
 """
 import re
@@ -36,5 +36,5 @@ def test_each_launch_appends_one_breadcrumb_line(tmp_path):
 def test_failed_breadcrumb_write_does_not_fail_the_launch(tmp_path):
     (tmp_path / "data").write_text("a file, so data\\logs cannot be created", encoding="utf-8")
     result = _run_copy(tmp_path, "--no-pause")
-    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert result.returncode != 0, (result.returncode, result.stdout, result.stderr)
     assert "cannot find the path" not in (result.stdout + result.stderr).lower()

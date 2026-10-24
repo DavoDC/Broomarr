@@ -270,14 +270,31 @@ def test_bat_follows_the_windowless_contract():
     text = "\n".join(l for l in _bat().splitlines()
                      if not l.lstrip().startswith(("::", "rem", "REM")))
     lowered = text.lower()
-    assert "exit /b 0" in lowered
-    assert "gui.launch --preflight" in text and "gui.launch --launch" in text
+    assert "pythonw -m gui.launch --launch" in text and "/wait" in lowered
+    assert "gui.launch --preflight" not in text
     assert "%*" in text
-    assert "start " not in lowered.replace("start_time", "")
     assert "pause" not in lowered.replace("--no-pause", "")
-    # cmd /k is only ever reached from the failure path.
-    before_hold = lowered.split(":hold")[0]
-    assert "cmd /k" not in before_hold
+    assert "cmd /k" not in lowered
+
+
+def test_launch_failure_logs_and_shows_a_dialog(monkeypatch, tmp_path):
+    logged, boxes = [], []
+    monkeypatch.setattr(launch, "_log_failure", logged.append)
+    monkeypatch.setattr(launch, "_message_box", boxes.append)
+    monkeypatch.setattr(launch, "preflight", lambda a, p=None: ["no nicegui"])
+    args = launch.parse_args(["--launch"])
+    assert launch.launch_windowless(args) == 1
+    assert logged == ["no nicegui"] and boxes == ["no nicegui"]
+
+
+def test_launch_failure_no_dialog_still_logs(monkeypatch):
+    logged, boxes = [], []
+    monkeypatch.setattr(launch, "_log_failure", logged.append)
+    monkeypatch.setattr(launch, "_message_box", boxes.append)
+    monkeypatch.setattr(launch, "preflight", lambda a, p=None: ["boom"])
+    args = launch.parse_args(["--launch", "--no-dialog"])
+    assert launch.launch_windowless(args) == 1
+    assert logged == ["boom"] and boxes == []
 
 
 def test_bat_is_short():

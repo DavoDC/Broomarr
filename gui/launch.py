@@ -9,11 +9,13 @@ returned. Here the child gets DEVNULL for stdin, a log file for stdout and
 stderr, close_fds and detached process flags, so it holds nothing of the
 caller's.
 
-Modes (one per call; the bat runs --preflight, then --launch):
+Modes (one per call; the bat runs --launch under pythonw):
   --preflight  check python, nicegui, config (live mode) and the port; print
                every problem as [FAILED] and exit 1
-  --launch     replace a Broomarr already on the port, start the server
-               detached, wait until it answers, open the browser
+  --launch     preflight, then replace a Broomarr already on the port, start
+               the server detached, wait until it answers, open the browser;
+               a failure is a message box (--no-dialog skips it) plus a line
+               in data/logs/launch-failures.log
   --stop       stop the Broomarr on the port (console, prints the result)
   --check      one line about the Broomarr on the port: url, pid, boot id, sha,
                demo or live; exit 0 when it is running, 1 when not (read only)
@@ -77,6 +79,7 @@ def parse_args(argv):
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-watch", action="store_true")
     parser.add_argument("--no-pause", action="store_true")
+    parser.add_argument("--no-dialog", action="store_true")
     args = parser.parse_args(argv)
     if args.port is not None and not args.demo:
         parser.error("--port is only valid together with --demo")
@@ -394,6 +397,63 @@ def launch(args, config_path=None, pythonw=None, stop=stop_instance,
     return 0
 
 
+def _log_failure(text):
+    """One line in data/logs/launch-failures.log; never raises."""
+    try:
+        folder = os.path.join(config.REPO_ROOT, "data", "logs")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "launch-failures.log"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("%s FAILED: %s\n" % (
+                time.strftime("%Y-%m-%d %H:%M:%S"), text))
+    except OSError:
+        pass
+
+
+def _message_box(text):
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, text, "Broomarr GUI did not start",
+                                         0x10)
+    except Exception:  # no windll off Windows; the log line remains
+        pass
+
+
+class _Tee:
+    """Collects launch output; pythonw has no stdout so print is optional."""
+
+    def __init__(self):
+        self.parts = []
+
+    def write(self, text):
+        self.parts.append(text)
+        if sys.stdout is not None:
+            sys.stdout.write(text)
+
+    def text(self):
+        return "".join(self.parts).strip()
+
+
+def launch_windowless(args, config_path=None):
+    """What the bat runs under pythonw: preflight, then launch. Any failure
+    becomes a log line plus a message box (pythonw has no console)."""
+    out = _Tee()
+    try:
+        problems = preflight(args, config_path or default_config_path())
+        if problems:
+            code, why = 1, "; ".join(problems)
+        else:
+            code = launch(args, config_path, out=out)
+            why = out.text()
+    except LaunchError as exc:
+        code, why = 1, str(exc)
+    if code != 0:
+        _log_failure(why)
+        if not args.no_dialog:
+            _message_box(why)
+    return code
+
+
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.stop:
@@ -424,7 +484,7 @@ def main(argv=None):
         return 0 if info["running"] else 1
     if args.launch:
         try:
-            return launch(args)
+            return launch_windowless(args)
         except LaunchError as exc:
             print("[FAILED] %s" % exc)
             return 1
