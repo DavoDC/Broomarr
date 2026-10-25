@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, status, tokens, view
+from gui import auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, manifest, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -929,7 +929,16 @@ def debug_state_json():
         "boot_id": BUILD_ID, "build_line": chrome.footer_text()})
 
 
+def api_manifest():
+    """GET /api/manifest.json - the read-only route list (gui/manifest.py)."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    return JSONResponse(manifest.build())
+
+
 app.add_api_route("/api/build", api_build, methods=["GET"])
+app.add_api_route("/api/manifest.json", api_manifest, methods=["GET"])
 
 
 def favicon_svg():
