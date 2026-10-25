@@ -1,6 +1,6 @@
 # Build brief: movies, reclaim, and the GUI
 
-For the Sonnet build agent. Read `docs/References/reclaim-backend-design.md` and `docs/design/gui-design.md` in full before writing anything, then `src/broomarr.py`, `src/dry_run_report.py`, `tests/test_verdict.py` and `tests/conftest.py` in full. This brief tells you the order and the acceptance criteria; those two design docs tell you the *what* and the *why*, and where they disagree with this brief, they win.
+For the Sonnet build agent. Read `docs/References/reclaim-backend-design.md`, `docs/References/movie-support-design.md`, `docs/References/empty-vs-unreadable-design.md` and `docs/design/gui-design.md` in full before writing anything, then `src/broomarr.py`, `src/dry_run_report.py`, `tests/test_verdict.py` and `tests/conftest.py` in full. This brief tells you the order and the acceptance criteria; those two design docs tell you the *what* and the *why*, and where they disagree with this brief, they win.
 
 ## Ground rules
 
@@ -15,7 +15,7 @@ For the Sonnet build agent. Read `docs/References/reclaim-backend-design.md` and
 
 ## Step 1: close the empty-versus-unreadable collapse (TV side)
 
-This is first because everything after it attaches a delete button to `verdict()`'s output. See `reclaim-backend-design.md` section 2 for the full defect analysis.
+This is first because everything after it attaches a delete button to `verdict()`'s output. See `empty-vs-unreadable-design.md` for the full defect analysis.
 
 **Tests first**, in `tests/test_verdict.py`, using the existing `library()` / `checked_library()` helpers:
 
@@ -38,7 +38,7 @@ Update `CLAUDE.md`'s Invariants with one sentence recording that an empty or unr
 
 ## Step 2: Radarr and the movie verdict
 
-See `reclaim-backend-design.md` section 1. Pattern-copy `Library` closely; this is an extension of an existing shape, not a new design.
+See `movie-support-design.md`. Pattern-copy `Library` closely; this is an extension of an existing shape, not a new design.
 
 **Tests first**, in a new `tests/test_movie_verdict.py`, mirroring `test_verdict.py`'s fixture-helper style (`movie()`, `movie_history_row()`, `movie_library()`):
 
@@ -108,7 +108,7 @@ Non-negotiables from the design: the two-group sidebar with REVIEW and RECLAIM v
 
 ## Step 5: documentation
 
-Apply the drafted replacement text from `reclaim-backend-design.md` section 5 to `CLAUDE.md`, `README.md` and `docs/References/DevContext.md` **verbatim unless the code you actually built diverges from the design**, in which case correct the text to match the code and say so in the commit message. If you find yourself softening the "what is genuinely worse than before" paragraph, stop: that paragraph is the point of the rewrite.
+Apply the drafted replacement text from `proposed-replacement-text.md` to `CLAUDE.md`, `README.md` and `docs/References/DevContext.md` **verbatim unless the code you actually built diverges from the design**, in which case correct the text to match the code and say so in the commit message. If you find yourself softening the "what is genuinely worse than before" paragraph, stop: that paragraph is the point of the rewrite.
 
 Then add a project-history entry in the existing style (prose, dated, leading with what changed and why, naming the specific thing that was wrong before) and move the now-settled backlog entries into the history per the maintainer's convention.
 

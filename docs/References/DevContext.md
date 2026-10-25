@@ -84,3 +84,13 @@ Broomarr now has a removal path, and it is built to stay on the achievable side 
 **What is genuinely worse than before, stated plainly.** The old guarantee was absolute and cost nothing to state. The new one is conditional and depends on seven interlocks continuing to work, which means it depends on nobody removing one as redundant. `CLAUDE.md` names them and `docs/References/reclaim-backend-design.md` states what each protects against, for that reason. What justifies the trade is that the manual step was the main friction in actually using the tool, an unused safety tool protects nothing, and the person confirming knows what they watched better than any heuristic does. That is a judgment rather than a proof, and pretending otherwise would be the more dangerous document.
 
 **What has not changed:** unknown still blocks, no decision is ever made from a count, and `src/broomarr.py` still contains no write call of any kind. The decision engine and the write engine are separate modules, which is the specific thing Maintainerr does not do and the third reason it was retired.
+
+## Reference documents
+
+- `docs/References/reclaim-backend-design.md`: the reclaim path (state machine, interlocks, API calls) and the answer to "Why it cannot delete".
+- `docs/References/movie-support-design.md`: movie support via Radarr.
+- `docs/References/empty-vs-unreadable-design.md`: the empty-versus-unreadable collapse and its fix.
+- `docs/References/proposed-replacement-text.md`: the drafted replacement text for CLAUDE.md, README.md and this file.
+- `docs/References/build-brief.md`: the ordered build steps.
+- `docs/References/gui-state-contract.md`: the GUI state endpoints.
+- `docs/design/gui-design.md`: the visual and structural specification of the interface.
