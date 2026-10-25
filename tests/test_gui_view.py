@@ -238,3 +238,10 @@ def test_blocked_rows_testids_unique_when_ids_collide():
     mv = [{"id": 7, "title": "M", "reasons": ["a"], "size_gb": 2.0}]
     ids = [r["testid"] for r in view.blocked_rows(tv, mv)]
     assert sorted(ids) == ["row-blocked-movie-7", "row-blocked-tv-7"]
+
+
+def test_card_style_lives_in_view_not_main():
+    import gui.main as main_mod
+    assert not hasattr(main_mod, "_card_style")
+    assert view._card_style().startswith("background:var(--bg-card)")
+    assert view._card_style("gap:4px;").endswith("gap:4px;")

@@ -70,11 +70,6 @@ SLATE_COLOR = "var(--slate)"
 RED_COLOR = "var(--red)"
 
 
-def _card_style(extra=""):
-    return ("background:var(--bg-card);border:1px solid var(--border-card);border-radius:3px;"
-           "padding:6px 12px;" + extra)
-
-
 def _badge(text, color):
     return ('<span style="background:%s;color:var(--on-accent);padding:1px 8px;'
            'border-radius:10px;font-size:11px;font-weight:600;">%s</span>'
@@ -124,7 +119,7 @@ def render_config_error(err, container=None):
     names the file or key and says how to fix it. No safety logic."""
     def body():
         with ui.column().props("data-testid=config-error").style(
-                _card_style("max-width:640px;margin:60px auto;gap:8px;")):
+                view._card_style("max-width:640px;margin:60px auto;gap:8px;")):
             ui.label(err.title).classes("text-lg font-bold").style(
                 "color:%s;" % AMBER_COLOR)
             ui.label(err.detail).style("color:var(--text-soft);")
@@ -254,7 +249,7 @@ def _build_dashboard(container):
             ui.timer(0.2, do_check, once=True)
 
         if not scan:
-            with ui.column().style(_card_style()):
+            with ui.column().style(view._card_style()):
                 ui.label("The library has not been scanned yet in this "
                         "install. Click Re-scan to run the first one.")
             return
@@ -294,7 +289,7 @@ def _build_dashboard(container):
             pct = 100 if item["due"] else max(
                 4, min(100, int(100.0 * elapsed / max(1, hold_days))))
             row = ui.row().classes("w-full items-center bm-link bm-hold-row").style(
-                _card_style("gap:16px;")).props(
+                view._card_style("gap:16px;")).props(
                 "data-testid=hold-preview-%s tabindex=0" % item["item_id"])
             row.on("click", open_hold)
             row.on("keydown.enter", open_hold)
@@ -329,7 +324,7 @@ def _render_empty_state(kind, safe_items, blocked_items, scanned,
                              show_blocked, query, 0)
     key, message = state
     with ui.column().props("data-testid=empty-%s-%s" % (key, kind)).style(
-            _card_style("gap:4px;")):
+            view._card_style("gap:4px;")):
         ui.label(message)
 
 
@@ -449,7 +444,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 for item in items:
                     with ui.row().classes(
                             "w-full items-center").style(
-                                _card_style()).props(
+                                view._card_style()).props(
                                     "data-testid=row-%s-%s"
                                     % (kind, item["id"])):
                         is_removed = item["id"] in removed
@@ -535,7 +530,7 @@ def _build_blocked(container):
             ui.label("Nothing is blocked - or nothing has been scanned yet.")
             return
         for item in all_blocked:
-            with ui.column().style(_card_style()).classes("w-full").props(
+            with ui.column().style(view._card_style()).classes("w-full").props(
                     "data-testid=%s" % item["testid"]):
                 with ui.row().classes("items-baseline gap-2"):
                     ui.label(item["title"]).classes("font-bold")
@@ -586,7 +581,7 @@ def _build_hold(container):
                            / 86400)
             remaining = view.days_left(hold_days, elapsed_days)
             with ui.row().classes(
-                    "w-full items-center").style(_card_style(
+                    "w-full items-center").style(view._card_style(
                         view.hold_section_style("on-hold")["row"])).props(
                         "data-testid=row-hold-%s" % item_id):
                 with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
@@ -621,7 +616,7 @@ def _build_hold(container):
             ui.label("Nothing is ready to remove.")
         for item_id, record in due:
             with ui.row().classes(
-                    "w-full items-center").style(_card_style(
+                    "w-full items-center").style(view._card_style(
                         view.hold_section_style("ready")["row"])).props(
                         "data-testid=row-ready-%s" % item_id):
                 with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
@@ -652,7 +647,7 @@ def _build_hold(container):
             scan_age = STORE.scan_age_days()
             max_scan_age = cfg.get("max_scan_age_days", 3)
             with ui.row().classes(
-                    "w-full items-center").style(_card_style()):
+                    "w-full items-center").style(view._card_style()):
                 total_bytes = sum(r["size_bytes"] for _, r in due)
                 ui.label("%s, %.1f GB." % (view.plural(len(due), "item"),
                                            total_bytes / 1e9))
@@ -794,7 +789,7 @@ def _build_history(container):
             # Absent on any record written before this field existed.
             if record.get("removed_by"):
                 line += "   by %s" % record["removed_by"]
-            with ui.column().style(_card_style()).classes("w-full").props(
+            with ui.column().style(view._card_style()).classes("w-full").props(
                     "data-testid=row-history-%s" % record.get("item_id")):
                 ui.label(line)
                 _why_expansion(record, "why-history-%s"
@@ -807,7 +802,7 @@ def _build_howto(container):
         ui.label("A short guide to flagging, holding and removing."
                  ).style("color:var(--text-secondary);")
         for heading, paragraphs in view.HOWTO_SECTIONS:
-            with ui.column().style(_card_style("gap:4px;")).classes(
+            with ui.column().style(view._card_style("gap:4px;")).classes(
                     "w-full").props("data-testid=howto-section"):
                 ui.label(heading).classes("font-bold")
                 for paragraph in paragraphs:

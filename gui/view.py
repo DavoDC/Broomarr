@@ -414,3 +414,8 @@ def service_dots(results):
                          "detail": detail,
                          "shown": detail if ok else "not reachable"})
     return dots
+
+
+def _card_style(extra=""):
+    return ("background:var(--bg-card);border:1px solid var(--border-card);border-radius:3px;"
+           "padding:6px 12px;" + extra)
