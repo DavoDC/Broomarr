@@ -19,7 +19,7 @@ import threading
 import urllib.request
 import webbrowser
 
-from gui import hot_reload, tokens
+from gui import hot_reload, tokens, tray_identity
 from gui.favicon import STATE_TOKEN
 
 REFRESH_SECONDS = 5
@@ -160,6 +160,7 @@ def start(port, on_stop, log=print, fetch=fetch_status):
     )
     icon = pystray.Icon("Broomarr", render_icon(backend, "problem"),
                         "Broomarr", menu)
+    tray_identity.apply_guid(icon, tray_identity.TRAY_GUID, log=log)
     halt = threading.Event()
     # execv skips atexit: remove the icon before a hot-reload restart.
     hot_reload.add_pre_exec_hook(
