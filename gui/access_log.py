@@ -3,7 +3,7 @@
 Each line holds exactly: time (ISO 8601 with offset), ip, method, path (no
 query string), status, user_agent. Nothing else is read or written: no body,
 no cookies, no auth headers, no tokens, no query string. The client address
-is X-Forwarded-For's first entry only when the direct peer is loopback (the
+is X-Forwarded-For's last entry only when the direct peer is loopback (the
 tailnet proxy case), otherwise the peer itself.
 
 The file rotates at 20 MB, keeping three backups (.1 newest to .3 oldest).
