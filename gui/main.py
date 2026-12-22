@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, manifest, status, tokens, view
+from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, manifest, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -1168,6 +1168,9 @@ def run_demo(port=None, scenario=None):
     # Auth stays off in demo whatever the live config says.
     auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
     app.add_middleware(guard.GuardMiddleware)
+    # Demo traffic (fixtures, ui_check, capture) stays in the temp state dir.
+    app.add_middleware(access_log.AccessLogMiddleware,
+                       directory=os.path.join(config.STATE_DIR, "logs"))
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
     print("Broomarr demo listening on http://127.0.0.1:%d/" % port,
@@ -1208,6 +1211,9 @@ def run():
 
     app.add_middleware(guard.GuardMiddleware,
                        extra_hosts=cfg.get("gui_allowed_hosts") or ())
+    # Added last so it is outermost of ours and records guard and login
+    # refusals with their real status. Logs to data/logs/access.jsonl.
+    app.add_middleware(access_log.AccessLogMiddleware)
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
     if tray.requested(port, live_port=port):
