@@ -4,7 +4,7 @@ REM   1. --all      scan TV, and movies too if Radarr is configured
 REM   2. one title   explain a single show
 REM   3. --movies   scan movies only (needs radarr_url/radarr_api_key)
 REM --no-pause skips the menu (defaults to a full scan) and exits cleanly
-REM instead of leaving the window open - see feedback_windows.md.
+REM instead of leaving the window open.
 title Broomarr
 set START_TIME=%TIME%
 cd /d "%~dp0.."

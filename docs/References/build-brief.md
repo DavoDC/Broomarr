@@ -6,7 +6,7 @@ For the Sonnet build agent. Read `docs/References/reclaim-backend-design.md`, `d
 
 - **TDD, per the repo's own convention**: "New safety behaviour gets a test first" (`CLAUDE.md`). Every step below names its tests before its implementation. Write the test, watch it fail for the right reason, then implement.
 - **No em dashes or en dashes anywhere**, in code, comments, docs or commit messages. Hyphens only.
-- **This repo is public.** No real show titles, no real film titles, no profile names, no paths outside the repo, in code, tests, fixtures, docs or commit messages. Test fixtures use placeholder titles exactly as `tests/test_verdict.py` already does ("A Show", "Watcher").
+- **Treat everything in this repo as public.** No real show titles, no real film titles, no profile names, no paths outside the repo, in code, tests, fixtures, docs or commit messages. Test fixtures use placeholder titles exactly as `tests/test_verdict.py` already does ("A Show", "Watcher").
 - **Commit in logical chunks**, one per numbered step below. Do not batch steps into one commit.
 - Do not push.
 - `python -m pytest tests -q` must pass at the end of every step, not just at the end of the build.
@@ -32,7 +32,7 @@ This is first because everything after it attaches a delete button to `verdict()
 - In `verdict()`'s deep branch, add an explicit `if on_disk_eps is None:` block, and separately `if not on_disk_eps:` appending "no episodes with files found on disk, nothing to verify against." `verdict()`'s existing `except Exception` already catches `UnreadableFacts`; leave that handler as it is.
 - Update `explain()` and `dry_run_report.evaluate()` for the new `None` case. `evaluate()`'s `except Exception: pass` at line 91 must also handle `on_disk_eps is None` explicitly rather than silently keeping its initialised empty set.
 
-Update `CLAUDE.md`'s Invariants with one sentence recording that an empty or unreadable episode list blocks, and record the change in the project history. Per `feedback_doc_follows_fix`, the doc update is part of this commit, not a follow-up.
+Update `CLAUDE.md`'s Invariants with one sentence recording that an empty or unreadable episode list blocks, and record the change in the project history. The doc update is part of this commit, not a follow-up.
 
 ---
 
@@ -96,7 +96,7 @@ Before writing the delete URLs, verify both parameter names against the live ins
 
 ## Step 4: the GUI
 
-See `gui-design.md` in full. New top-level `gui/` with its own `requirements.txt` (`nicegui>=2.0`). Follow `AudioManager/gui/` for structure: `main.py` with a `NAV_GROUPS` sidebar, one module per tab.
+See `gui-design.md` in full. New top-level `gui/` with its own `requirements.txt` (`nicegui>=2.0`). Follow the layout of an existing NiceGUI reference app (see the stack decision in `gui-design.md`): `main.py` with a `NAV_GROUPS` sidebar, one module per tab.
 
 **Test first**: `tests/test_no_gui_dependency.py` asserting that `broomarr` and `reclaim` import successfully with no NiceGUI present and that neither module's source contains `nicegui`. Also assert the GUI binds `localhost`, not `0.0.0.0`.
 
@@ -110,9 +110,9 @@ Non-negotiables from the design: the two-group sidebar with REVIEW and RECLAIM v
 
 Apply the drafted replacement text from `proposed-replacement-text.md` to `CLAUDE.md`, `README.md` and `docs/References/DevContext.md` **verbatim unless the code you actually built diverges from the design**, in which case correct the text to match the code and say so in the commit message. If you find yourself softening the "what is genuinely worse than before" paragraph, stop: that paragraph is the point of the rewrite.
 
-Then add a project-history entry in the existing style (prose, dated, leading with what changed and why, naming the specific thing that was wrong before) and move the now-settled backlog entries into the history per the maintainer's convention.
+Then add a project-history entry in the existing style (prose, dated, leading with what changed and why, naming the specific thing that was wrong before) and move the now-settled backlog entries into the history per the project's existing history convention.
 
-Before editing `CLAUDE.md`, check its size budget; it is close to the point where the workspace's BLOAT limits bite. The replacement text is longer than what it replaces, so trim elsewhere in the same edit rather than editing twice.
+Before editing `CLAUDE.md`, check its size budget; it is close to the point where a size limit bites. The replacement text is longer than what it replaces, so trim elsewhere in the same edit rather than editing twice.
 
 ---
 

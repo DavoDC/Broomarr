@@ -1,8 +1,8 @@
 # GUI design: the review-and-reclaim interface
 
-Status: design, not built. This document is the visual and structural specification for Broomarr's local web interface. The backend it sits on (the Radarr join, the staged delete path, the empty-vs-unreadable fix) is specified separately in `docs/References/reclaim-backend-design.md`, and the ordered build steps are in `docs/References/build-brief.md`.
+Status: built, in `gui/` (NiceGUI; entry point `gui/main.py`). This document is the visual and structural specification the interface was built against; where the code and this text disagree, the code is the truth. The backend it sits on (the Radarr join, the staged delete path, the empty-vs-unreadable fix) is specified separately in `docs/References/reclaim-backend-design.md`, and the ordered build steps are in `docs/References/build-brief.md`.
 
-**Why this file is here and not in `docs/References/DevContext.md`.** DevContext is a truthful account of the architecture that exists and the arguments that produced it. This is a proposal for something unbuilt, and visual design at that. Filing it into DevContext would both dilute that file's purpose and make it stop being a reliable description of the shipped system. `docs/design/` is the new home for unbuilt-proposal documents; when a design here ships, the durable part of its reasoning is folded into DevContext and the design file is retired to a HISTORY entry rather than left to rot as a second, stale source of truth.
+**Why this file is here and not in `docs/References/DevContext.md`.** DevContext is a truthful account of the architecture that exists and the arguments that produced it. When written it was a proposal for something unbuilt, and visual design at that. Filing it into DevContext would both dilute that file's purpose and make it stop being a reliable description of the shipped system. `docs/design/` is the new home for unbuilt-proposal documents; when a design here ships, the durable part of its reasoning is folded into DevContext and the design file is retired to a HISTORY entry rather than left to rot as a second, stale source of truth.
 
 ---
 
@@ -26,12 +26,12 @@ The test that keeps this honest, and which the builder must write: **`tests/test
 
 **Why NiceGUI specifically, over the alternatives considered:**
 
-- **Precedent on this machine.** `AudioManager/gui/` is a working, non-trivial NiceGUI application built to an explicitly Sonarr/Radarr-shaped design vision, with a solved hot-reload story, a solved theming story, a solved chart story and a solved table-with-pagination story. Per the pattern-copy research approach, adapting a working local example beats building from scratch, and the layout decisions in `AudioManager/docs/References/GUI-Architecture.md` are directly transferable rather than merely inspirational.
+- **Precedent.** A working, non-trivial NiceGUI application already exists in another local project, built to an explicitly Sonarr/Radarr-shaped design vision, with a solved hot-reload story, a solved theming story, a solved chart story and a solved table-with-pagination story. Per the pattern-copy research approach, adapting a working example beats building from scratch, and that project's layout decisions are directly transferable rather than merely inspirational.
 - **The event model is safer for a delete button than a hand-rolled HTTP server is.** In NiceGUI a button handler is a Python callable invoked over a per-session websocket, not a URL. There is no `DELETE /api/remove?id=42` route sitting on localhost that any process on the machine, or any page in the browser, can reach by guessing it. A hand-rolled `http.server` would need such a route, and would need CSRF handling and origin checking hand-written to protect it, at exactly the point in the system where a mistake costs files. Fewer hand-written lines on the write path is the whole argument.
 - **No JavaScript build step**, so the repo gains one `requirements.txt`, not a `node_modules`, a bundler config and a lockfile.
 - Quasar underneath supplies the dark theme, sortable data tables, dialogs, chips and the responsive grid for free, which is most of what this interface is.
 
-**What the choice costs, stated plainly:** the GUI pulls in FastAPI, uvicorn, starlette, Vue and Quasar. That is a very large amount of code sitting next to a tool whose pitch is smallness. The mitigation is the directory boundary above, and the fact that this surface is local-only for now. The maintainer's planning notes already argue that a hand-written app is a worse thing to expose to a network than a widely-used community one; that argument gets *stronger*, not weaker, under NiceGUI, because more of the exposed surface is then maintained upstream by people who publish advisories. It is still not a reason to expose it, and this design does not.
+**What the choice costs, stated plainly:** the GUI pulls in FastAPI, uvicorn, starlette, Vue and Quasar. That is a very large amount of code sitting next to a tool whose pitch is smallness. The mitigation is the directory boundary above, and the fact that this surface is local-only for now. The case against exposing a hand-written app to a network is already well understood: it is a worse thing to expose than a widely-used community one; that argument gets *stronger*, not weaker, under NiceGUI, because more of the exposed surface is then maintained upstream by people who publish advisories. It is still not a reason to expose it, and this design does not.
 
 **Not chosen, and why:** a stdlib `http.server` plus hand-written frontend loses the argument on the delete-route point above. A desktop toolkit (Tkinter, Qt) cannot plausibly reach the *arr visual language and cannot be viewed from a phone on the same LAN later. Flask or FastAPI directly means hand-writing the frontend anyway, which is the `http.server` option with extra steps.
 
@@ -51,7 +51,7 @@ The test that keeps this honest, and which the builder must write: **`tests/test
 
 ## Sidebar: mutate-versus-observe grouping
 
-AudioManager groups its flat tab list into labelled sections that separate write-capable tabs from read-only ones. That principle is more load-bearing here than it is there, because here the write path deletes files rather than committing a mirror repo. The grouping is the primary structural safety affordance of the interface.
+Grouping a flat tab list into labelled sections that separate write-capable tabs from read-only ones is a well-established pattern. It is more load-bearing here than in a music browser, because here the write path deletes files rather than committing a mirror repo. The grouping is the primary structural safety affordance of the interface.
 
 ```
 +------------------------+
@@ -262,7 +262,7 @@ This is not a nicety. The planning notes' auto-delete proposal wants "a persiste
 
 ## Running it
 
-`scripts/run-gui.bat` on Windows, following the existing `scripts/run.bat` thin-wrapper contract: check `config/config.json` exists and print the setup step if not, launch, `cmd /k` so the window survives. Host binds to `localhost` explicitly, not `0.0.0.0`, and this is asserted by a test rather than left to a default. Local-first means local-only until a separate design says otherwise, and the planning notes already hold the mesh-network argument for the day that changes.
+`scripts/run-gui.bat` on Windows, following the existing `scripts/run.bat` thin-wrapper contract: check `config/config.json` exists and print the setup step if not, launch, `cmd /k` so the window survives. Host binds to `localhost` explicitly, not `0.0.0.0`, and this is asserted by a test rather than left to a default. Local-first means local-only until a separate design says otherwise, and the mesh-network deployment is out of scope until a separate design says otherwise.
 
 `python -m gui.main --demo` serves invented fixture data on a free port it prints (never the live port) from a temp state dir, with the fake services answering GET only. Drive handles for scripts and browser agents: deep links `/?tab=<dashboard|tv|movies|blocked|hold|history>`, `data-testid` attributes on tabs, tables, rows and action buttons, a read-only `GET /status.json` (tabs, counts per tab, last scan, demo flag, build sha; login required when `gui_users` is set) and the same snapshot as `window.__debug`.
 

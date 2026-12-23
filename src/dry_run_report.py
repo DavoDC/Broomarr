@@ -149,8 +149,8 @@ def _render_safe(lib, item):
         lines.append("    ** CLOSE CALL: only %d day(s) past the %d-day "
                      "quiet period - look at this one first **"
                      % (margin, lib.quiet_days))
-    lines.append("    proposed action : candidate for deletion (Broomarr "
-                "does not delete - you would do this in Sonarr)")
+    lines.append("    proposed action : candidate for deletion (this report "
+                "does not delete - remove it in Sonarr, or flag it in the GUI)")
     lines.append("    watcher         : %s (matched %r)"
                 % (item["watcher_matched"],
                    item.get("watcher_configured", lib.watcher)))

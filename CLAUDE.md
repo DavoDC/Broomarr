@@ -1,6 +1,6 @@
 # Broomarr - working notes
 
-**This repo is public on GitHub.** Nothing personal goes in here: no real profile names, no real show titles, no household context, no paths outside this repo. `config/config.json` holds the live credentials and is gitignored - never commit it, never quote its contents in a commit message, an issue or a doc.
+**Treat everything in this repo as public.** Nothing personal goes in here: no real profile names, no real show titles, no household context, no paths outside this repo. `config/config.json` holds the live credentials and is gitignored - never commit it, never quote its contents in a commit message, an issue or a doc.
 
 Architecture rationale (why Sonarr not Plex, why Maintainerr was retired) lives in `docs/References/DevContext.md` - CLAUDE.md stays orientation-only.
 

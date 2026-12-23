@@ -1,6 +1,6 @@
 # Backend design, part 1: movie support via Radarr
 
-Split out of `reclaim-backend-design.md` (section 1, text unchanged). Status: design, not built. Companion to `docs/References/reclaim-backend-design.md`.
+Split out of `reclaim-backend-design.md` (section 1, text unchanged). Status: built. The Radarr-backed verdict is `MovieLibrary` in `src/broomarr.py`. Where this text and the code disagree, the code is the truth. Companion to `docs/References/reclaim-backend-design.md`.
 
 ## 1. Movie support via Radarr
 
