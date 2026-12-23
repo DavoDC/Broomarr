@@ -43,9 +43,9 @@ The test that keeps this honest, and which the builder must write: **`tests/test
 
 **The interface has one job the CLI cannot do, and it is not prettiness.** `scan()` prints a shortlist; the person reading it then has to go to Sonarr, find each title, and delete it by hand, which is enough friction that the tool gets run and then not acted on. The GUI closes that gap by letting the person who actually knows what they watched confirm or reject each candidate against the evidence, in one place. Every design decision below serves that: **surface the evidence next to the title, make rejecting a candidate as easy as accepting one, and make the delete the least convenient action on the screen.**
 
-**GUI is not a replacement for the CLI** (AudioManager's stated principle, adopted unchanged). `--check`, `--all` and the single-show explain form stay. Anyone scripting Broomarr uses them. The GUI is an alternative interface for the interactive review, not a superset.
+**GUI is not a replacement for the CLI** (a principle adopted unchanged). `--check`, `--all` and the single-show explain form stay. Anyone scripting Broomarr uses them. The GUI is an alternative interface for the interactive review, not a superset.
 
-**No auto-scan on launch** (AudioManager's rejected auto-run pattern, adopted unchanged, and it matters more here). On launch the GUI reads the cached scan state from `state/last-scan.json` and renders instantly with a visible "last scanned 3 days ago" staleness marker plus a "Re-scan" button. A full scan is hundreds of HTTP calls to two services; firing that on every launch is rude to the services and trains the user to leave a tab open that silently hammers them. More importantly, **a stale scan must be visibly stale**, because acting on a week-old verdict is exactly how you delete something somebody started watching on Tuesday. The staleness marker turns amber past a configurable age and the Hold Queue's execute path refuses to run against a scan older than that threshold at all (see the backend design).
+**No auto-scan on launch** (an auto-run pattern rejected on purpose, and it matters more here). On launch the GUI reads the cached scan state from `state/last-scan.json` and renders instantly with a visible "last scanned 3 days ago" staleness marker plus a "Re-scan" button. A full scan is hundreds of HTTP calls to two services; firing that on every launch is rude to the services and trains the user to leave a tab open that silently hammers them. More importantly, **a stale scan must be visibly stale**, because acting on a week-old verdict is exactly how you delete something somebody started watching on Tuesday. The staleness marker turns amber past a configurable age and the Hold Queue's execute path refuses to run against a scan older than that threshold at all (see the backend design).
 
 ---
 
@@ -186,7 +186,7 @@ Every column sortable. The `On disk` column shows enumerated episodes with files
 +---------------------------------------------------------------------------+
 ```
 
-"THE SET DIFFERENCE" is named as its own section rather than folded into a verdict line, for the same reason the planning notes want the incomplete-series protection surfaced as a named reason in `explain()`: the thing that makes this tool worth trusting is the specific check it runs, and a user who cannot see that check running has no basis for trusting the answer over their own memory. On a blocked show this section lists the unwatched episode identifiers by name, which is the single most persuasive artifact the tool produces.
+"THE SET DIFFERENCE" is named as its own section rather than folded into a verdict line, for the same reason the design wants the incomplete-series protection surfaced as a named reason in `explain()`: the thing that makes this tool worth trusting is the specific check it runs, and a user who cannot see that check running has no basis for trusting the answer over their own memory. On a blocked show this section lists the unwatched episode identifiers by name, which is the single most persuasive artifact the tool produces.
 
 **Poster loading goes through the GUI's own server, never directly from the browser to Sonarr or Radarr.** Both services expose cover art at `/api/v3/MediaCover/{id}/poster.jpg`, which requires the API key. Letting the browser fetch that means putting the API key in page source or in a query string in the browser history. The GUI registers its own route that fetches server-side with the key in a header and streams the bytes back, caching to `state/covers/` (gitignored). The `images[].remoteUrl` field is a fallback only, and it reaches out to TheTVDB/TMDB from the browser, which is a small privacy leak and should be off by default.
 
@@ -245,7 +245,7 @@ Behaviour that the layout encodes, specified fully in the backend design:
 
 Append-only record of every executed removal: what, when, size reclaimed, and the evidence snapshot as it stood at flag time and at execute time. Read-only, no controls.
 
-This is not a nicety. The planning notes' auto-delete proposal wants "a persisted record of each run so the streak is evidence rather than recollection," and notes that building the run log is worth doing regardless of whether auto-delete ever follows, because a shortlist that changes between runs for no reason is a bug nobody would currently see. This tab is that record, and building it now means the evidence for any future reliability bar starts accumulating from the first removal rather than from the day somebody decides to measure.
+This is not a nicety. A possible auto-delete mode would want "a persisted record of each run so the streak is evidence rather than recollection," and building the run log is worth doing regardless of whether auto-delete ever follows, because a shortlist that changes between runs for no reason is a bug nobody would currently see. This tab is that record, and building it now means the evidence for any future reliability bar starts accumulating from the first removal rather than from the day somebody decides to measure.
 
 ---
 
@@ -255,7 +255,7 @@ This is not a nicety. The planning notes' auto-delete proposal wants "a persiste
 - **Type:** system sans stack. Tabular numerals for every size, count and day figure so columns align and a 9 cannot be mistaken for a 4 in a scanned column.
 - **Accent:** one green for safe, one amber for close-call and staleness, slate for blocked, red exclusively for execute. Four colours carrying meaning, no others.
 - **Density:** compact. This is a table tool. Generous whitespace between sections, tight within them.
-- **Motion:** none beyond Quasar defaults. AudioManager's pointer-tracking spotlight and mood-reactive theming are charming and belong in a music browser; they would be actively wrong in an interface whose job is to be believed about deletions.
+- **Motion:** none beyond Quasar defaults. A pointer-tracking spotlight and mood-reactive theming are charming and belong in a music browser; they would be actively wrong in an interface whose job is to be believed about deletions.
 - **Empty states say which kind of empty they are.** "Nothing is safe to remove" and "the scan has not been run" and "the watcher matches nobody so everything blocked" are three completely different states that all render as an empty list, and conflating them recreates the exact failure `_warn_if_watcher_unmatched()` was written to prevent, in a prettier form. Each has its own distinct empty state with its own wording and, where relevant, its own remedy button.
 
 ---
@@ -266,10 +266,10 @@ This is not a nicety. The planning notes' auto-delete proposal wants "a persiste
 
 `python -m gui.main --demo` serves invented fixture data on a free port it prints (never the live port) from a temp state dir, with the fake services answering GET only. Drive handles for scripts and browser agents: deep links `/?tab=<dashboard|tv|movies|blocked|hold|history>`, `data-testid` attributes on tabs, tables, rows and action buttons, a read-only `GET /status.json` (tabs, counts per tab, last scan, demo flag, build sha; login required when `gui_users` is set) and the same snapshot as `window.__debug`.
 
-Hot-reload during development follows `AudioManager/gui/hot_reload.py`'s contract if it is wanted, but it is not part of this build.
+Hot-reload during development is optional and not part of this build.
 
 ---
 
 ## Out of scope for this design
 
-Remote or hosted access, authentication, multi-user, and the mesh-network deployment. All held in the planning notes, all deliberately excluded here. Also excluded: overriding a block, editing config from the GUI, and any bulk "select all safe items" control, which would make a fifty-item mistake exactly as cheap as a one-item one.
+Remote or hosted access, authentication, multi-user, and the mesh-network deployment. All deliberately excluded here. Also excluded: overriding a block, editing config from the GUI, and any bulk "select all safe items" control, which would make a fifty-item mistake exactly as cheap as a one-item one.
