@@ -95,8 +95,8 @@ def test_parents_tag_is_case_insensitive_and_cheap_pass_agrees():
 
 
 def test_parents_names_are_configurable():
-    cfg = dict(CONFIG, parents_tags=["family"], parents_watcher="Mum")
-    lib, show = tv_lib([3], [history_row(user="Mum")], cfg=cfg)
+    cfg = dict(CONFIG, parents_tags=["family"], parents_watcher="Parent")
+    lib, show = tv_lib([3], [history_row(user="Parent")], cfg=cfg)
     assert tv_verdict(lib, show) == (True, [])
     lib, show = tv_lib([3], [history_row(user="Parents")], cfg=cfg)
     assert not tv_verdict(lib, show)[0]

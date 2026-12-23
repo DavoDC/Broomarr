@@ -367,13 +367,13 @@ def test_matches_watcher_is_case_insensitive_exact():
     assert not lib.matches_watcher("Someone Else")
 
 
-def test_watcher_sam_does_not_match_samantha():
+def test_watcher_sam_does_not_match_alexandra():
     """WATCH-2: substring matching consulted the wrong person's history."""
     lib = library([])
-    lib.watcher = "sam"
-    assert lib.matches_watcher("Sam")
-    assert not lib.matches_watcher("samantha")
-    assert not lib.matches_watcher("Watcher Fan sam")
+    lib.watcher = "alex"
+    assert lib.matches_watcher("Alex")
+    assert not lib.matches_watcher("alexandra")
+    assert not lib.matches_watcher("Watcher Fan alex")
 
 
 def test_substring_only_user_blocks_the_show():

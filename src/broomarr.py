@@ -163,7 +163,7 @@ class UnreadableFacts(Exception):
 def matches_watcher(watcher, name):
     """The one matching rule for "is this Tautulli friendly name the
     configured watcher" - case-insensitive, the whole name, never a
-    substring (a watcher "sam" must not read "samantha"'s history).
+    substring (a watcher "alex" must not read "alexandra"'s history).
     Module-level so Library (TV) and MovieLibrary (movies) share exactly
     one copy; a fix to the rule cannot drift between the two sides.
     """

@@ -68,7 +68,7 @@ Fill in `config/config.json`, which is gitignored so your keys stay local:
 | `sonarr_url`, `sonarr_api_key` | Sonarr, Settings - General - API Key |
 | `tautulli_url`, `tautulli_api_key` | Tautulli, Settings - Web Interface - API Key |
 | `radarr_url`, `radarr_api_key` (optional) | Radarr, Settings - General - API Key. Set both to enable movies, or leave both out - one without the other is refused at startup rather than silently half-working. |
-| `watcher` | the Tautulli friendly name whose viewing decides, matched case-insensitively against the whole name, never a substring (`sam` does not match `samantha`); if two users match, everything blocks as ambiguous |
+| `watcher` | the Tautulli friendly name whose viewing decides, matched case-insensitively against the whole name, never a substring (`alex` does not match `samantha`); if two users match, everything blocks as ambiguous |
 | `quiet_days` | how long a show must be left alone, default 14 |
 | `hold_days` | the cooling-off period a flagged item sits in the Hold Queue before it can be offered for removal, default 7 |
 | `max_scan_age_days` | removal is refused when the scan behind an item is older than this, default 3 |
