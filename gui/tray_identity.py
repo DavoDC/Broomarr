@@ -1,4 +1,4 @@
-"""Fixed tray identity for the editor's pystray icon (Windows NIF_GUID).
+"""Fixed tray identity for the dashboard's pystray icon (Windows NIF_GUID).
 
 Without a GUID, Windows 11 keys a notification icon by its exe path, so every pystray icon hosted by
 the same pythonw.exe shares one slot and dragging one moves them all. apply_guid gives one icon its
