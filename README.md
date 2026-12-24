@@ -6,6 +6,8 @@
 
 Broomarr reads your Sonarr library (and Radarr, if you have it configured) and your Tautulli watch history, and answers one question per show or movie: has the person who was watching this actually finished it, and is there genuinely nothing left for them to watch? It prints a shortlist. You delete through Sonarr or Radarr yourself.
 
+**Status:** Active development. TV and movie support, a local web interface, and a confirm-then-hold removal flow.
+
 ## What it checks
 
 Broomarr makes **one decision** - safe to delete, or not - and on the TV side it applies **six conditions, all of which must hold**. It is not a rule engine and there is nothing to configure beyond who the watcher is and how long the quiet period lasts. That is deliberate: a rule you can express is a rule you can express wrongly.
@@ -56,7 +58,7 @@ The decision engine cannot delete. `src/broomarr.py` makes no write call to anyt
 Python 3.8 or newer. The command-line tool needs nothing else: no dependencies, standard library only. The optional GUI needs NiceGUI, installed once with `pip install -r gui/requirements.txt`; the launcher's preflight tells you if it is missing.
 
 ```
-git clone https://github.com/<you>/Broomarr.git
+git clone https://github.com/DavoDC/Broomarr.git
 cd Broomarr
 copy config\config.example.json config\config.json
 ```
@@ -75,7 +77,7 @@ Fill in `config/config.json`, which is gitignored so your keys stay local:
 | `max_items` | most items one removal run may touch; a bigger run aborts entirely rather than removing part of it, default 10 |
 | `max_bytes` | most bytes one removal run may free, with the same abort-not-truncate behaviour, default 250000000000 (250 GB) |
 
-**Optional: keep keys out of this file with arrkit.** If you already run the separate arrkit tool, which holds one named entry per app, name those entries instead of repeating the url and key: `"sonarr_instance": "sonarr"`, `"radarr_instance": "radarr"` and `"tautulli_instance": "tautulli"`. Broomarr resolves each name through arrkit at load time, in memory only, so rotating a key touches arrkit and nothing here. This is the recommended form when arrkit is present. For each service use either the instance name or the literal url and key, never both (that is refused). arrkit is found through the `ARRKIT_ROOT` environment variable, else a folder named `arrkit` next to this repo, and its `API_VERSION` must be 1.2 or newer within major 1; if it is missing or too old Broomarr stops with a message saying so. Without arrkit, the literal `*_url` and `*_api_key` fields above work exactly as before, and `--check` prints where each service came from.
+**Optional: keep keys out of this file with arrkit.** If you already run [arrkit](https://github.com/DavoDC/arrkit), which holds one named entry per app, name those entries instead of repeating the url and key: `"sonarr_instance": "sonarr"`, `"radarr_instance": "radarr"` and `"tautulli_instance": "tautulli"`. Broomarr resolves each name through arrkit at load time, in memory only, so rotating a key touches arrkit and nothing here. This is the recommended form when arrkit is present. For each service use either the instance name or the literal url and key, never both (that is refused). arrkit is found through the `ARRKIT_ROOT` environment variable, else a folder named `arrkit` next to this repo, and its `API_VERSION` must be 1.2 or newer within major 1; if it is missing or too old Broomarr stops with a message saying so. Without arrkit, the literal `*_url` and `*_api_key` fields above work exactly as before, and `--check` prints where each service came from.
 
 The GUI re-reads `config/config.json` whenever the file changes, so an edit to `watcher`, `quiet_days` or the removal limits shows on the next page load with no restart (a broken edit shows the config screen until fixed). `gui_host`, `gui_port` and the login settings are read once at startup and still need a restart.
 
@@ -108,6 +110,8 @@ python src/queue_cli.py --cancel <id or title>     cancel a PENDING item
 
 `--flag` and `--flag-movie` take a title from the cached scan's safe list (`state/last-scan.json`, written by the GUI's Re-scan), run the same code as the GUI's Flag button (live keep-tag re-read, local queue write only) and print when the item becomes due. Blocked, ambiguous or unknown titles are refused. There is deliberately no remove command: real deletion stays in the GUI behind the typed REMOVE confirmation, and a test asserts the CLI module has no path to `reclaim.execute`.
 
+The single-show form prints what Sonarr holds, which episodes were never downloaded, who watched how many and when, and every reason the show is or is not a candidate. Reach for it whenever you disagree with the scan - it is the same six conditions, shown working.
+
 On Windows, `scripts\run.bat` prompts for the mode and keeps the window open.
 
 For the GUI - Dashboard, TV Shows, Movies, Blocked, and the Hold Queue where a flagged item can actually be removed after its hold elapses - run:
@@ -131,8 +135,6 @@ python -m gui.main --demo
 ```
 
 Serves the whole GUI from invented fixture data on a free port it prints (for example `http://localhost:54321`) with no config file, no network and no real service. State lives in a fresh temp directory, every page carries a "DEMO DATA" badge, and it refuses to start on the live GUI port. The fake services answer GET only: a removal confirmed in the demo is recorded in memory and never sent anywhere. `--port N` picks another demo port. `--demo-scenario NAME` starts in a named state: `watcher-mismatch`, `missing-config`, `service-down` (Sonarr unreachable, to see the named error screen) `never-scanned` (no scan yet, to see the empty states), `long-text` (very long and unbroken titles), `huge-list` (hundreds of rows) or `in-flight` (a scan that never finishes). Every scenario but the default carries a "FIXTURE: name" banner. When Sonarr, Radarr or Tautulli stops answering during a Re-scan or a removal run, the GUI names the service, shows numbered fix steps in a red panel on the review tabs, and keeps a persistent notification, instead of a raw traceback.
-
-`--demo-scenario NAME` starts the demo in a named state: `missing-config` (the friendly config screen, see below) or `watcher-mismatch` (the warning banner, see below).
 
 #### Hot reload
 
@@ -180,8 +182,6 @@ python scripts/set-gui-password.py
 
 It prompts for a password (never echoed, never written to any log) and prints a `gui_users` snippet to paste in. A `viewer` account can see everything but cannot flag, cancel or remove anything, at the point each of those actions runs, not only in which buttons the page happens to show. `scripts/check-auth-enforced.py` sends unauthenticated requests at a running GUI and confirms every route redirects to `/login` or refuses instead of serving app content.
 
-The single-show form prints what Sonarr holds, which episodes were never downloaded, who watched how many and when, and every reason the show is or is not a candidate. Reach for it whenever you disagree with the scan - it is the same six conditions, shown working.
-
 ## Tests
 
 ```
@@ -195,8 +195,6 @@ The suite is mostly deletions that must not happen, including regression fixture
 TV and movies. The movie join is a simpler version of the same idea: Radarr has no episodes, so one film either has a file or does not, and the join is on title and year rather than a per-episode set. Radarr is optional - a config without it is a valid TV-only install.
 
 The decision engine (`src/broomarr.py`) still reads from Sonarr, Radarr and Tautulli and writes to none of them. The optional reclaim path (`src/reclaim.py`, reached through the GUI) keeps its own local state under `state/` (gitignored - a hold queue and a removal history) and, only after two confirmations days apart, deletes through the same APIs Sonarr's and Radarr's own UIs use.
-
-**Status:** Active development. TV and movie support, a local web interface, and a confirm-then-hold removal flow.
 
 ## Licence
 
