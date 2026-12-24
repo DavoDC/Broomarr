@@ -2,7 +2,7 @@
 
 Status: built. The hold queue and the gated delete path are in `src/reclaim.py` (`Queue`, `execute`), and the empty-versus-unreadable fix is in `src/broomarr.py` (`UnreadableFacts`). Where this text and the code disagree, the code is the truth. Companion to `docs/design/gui-design.md` (the interface) and `docs/References/build-brief.md` (the ordered build steps).
 
-**Why this file is here and not appended to `docs/References/DevContext.md`.** DevContext is the account of the architecture that exists and the arguments that produced it, and one of those arguments is "Why it cannot delete," which this design contradicts. Writing a proposal into that file would leave DevContext simultaneously asserting and denying the same property, which is worse than either. So the proposal lives here while it is a proposal. Section 5 (now `docs/References/proposed-replacement-text.md`) drafts the replacement text for the affected invariant sections of `CLAUDE.md`, `README.md` and DevContext itself, to be applied by the builder **in the same commit as the code that makes it true**, never before and never after.
+**Why this file is here and not appended to `docs/References/DevContext.md`.** DevContext is the account of the architecture that exists and the arguments that produced it, and one of those arguments is "Why it cannot delete," which this design contradicts. Writing a proposal into that file would leave DevContext simultaneously asserting and denying the same property, which is worse than either. So the proposal lives here while it is a proposal. Section 5 (since applied and removed) drafted the replacement text for the affected invariant sections of `CLAUDE.md`, `README.md` and DevContext itself, to be applied by the builder **in the same commit as the code that makes it true**, never before and never after.
 
 ---
 
@@ -12,7 +12,6 @@ Sections of this design now live in separate files, each unchanged apart from it
 
 - Section 2, the empty-versus-unreadable collapse: `docs/References/empty-vs-unreadable-design.md`
 
-- Section 5, proposed replacement text: `docs/References/proposed-replacement-text.md`
 
 This file keeps sections 3 and 4, the reclaim path and the answer to "Why it cannot delete".
 

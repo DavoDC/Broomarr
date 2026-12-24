@@ -90,7 +90,6 @@ Broomarr now has a removal path, and it is built to stay on the achievable side 
 - `docs/References/reclaim-backend-design.md`: the reclaim path (state machine, interlocks, API calls) and the answer to "Why it cannot delete".
 - `docs/References/movie-support-design.md`: movie support via Radarr.
 - `docs/References/empty-vs-unreadable-design.md`: the empty-versus-unreadable collapse and its fix.
-- `docs/References/proposed-replacement-text.md`: the drafted replacement text for CLAUDE.md, README.md and this file.
 - `docs/References/build-brief.md`: the ordered build steps.
 - `docs/References/gui-state-contract.md`: the GUI state endpoints.
 - `docs/design/gui-design.md`: the visual and structural specification of the interface.

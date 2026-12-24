@@ -108,7 +108,7 @@ Non-negotiables from the design: the two-group sidebar with REVIEW and RECLAIM v
 
 ## Step 5: documentation
 
-Apply the drafted replacement text from `proposed-replacement-text.md` to `CLAUDE.md`, `README.md` and `docs/References/DevContext.md` **verbatim unless the code you actually built diverges from the design**, in which case correct the text to match the code and say so in the commit message. If you find yourself softening the "what is genuinely worse than before" paragraph, stop: that paragraph is the point of the rewrite.
+Apply the drafted replacement text (since applied and removed) to `CLAUDE.md`, `README.md` and `docs/References/DevContext.md` **verbatim unless the code you actually built diverges from the design**, in which case correct the text to match the code and say so in the commit message. If you find yourself softening the "what is genuinely worse than before" paragraph, stop: that paragraph is the point of the rewrite.
 
 Then add a project-history entry in the existing style (prose, dated, leading with what changed and why, naming the specific thing that was wrong before) and move the now-settled backlog entries into the history per the project's existing history convention.
 
