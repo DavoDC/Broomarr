@@ -10,11 +10,13 @@ No NiceGUI import here, so tests can build a demo store directly.
 """
 import json
 import os
+import queue
 import re
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -62,9 +64,21 @@ def spawn(scenario=None, cwd=None, timeout=40):
                             stderr=subprocess.STDOUT, text=True,
                             creationflags=getattr(
                                 subprocess, "CREATE_NO_WINDOW", 0))
+    lines = queue.Queue()
+
+    def pump():
+        for line in proc.stdout:
+            lines.put(line)
+        lines.put("")
+
+    # readline blocks, so it runs on a thread: a silent server must still time out.
+    threading.Thread(target=pump, daemon=True).start()
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        line = proc.stdout.readline()
+        try:
+            line = lines.get(timeout=max(0.0, end - time.monotonic()))
+        except queue.Empty:
+            break
         if not line:
             break
         found = LISTEN_RE.search(line)
