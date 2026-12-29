@@ -1,0 +1,33 @@
+# Broomarr UI improvement loop
+
+Goal: as simple and easy to use as possible. Standard: the webapp design checklist; use the frontend-design skill.
+
+Source: owner request, 2026-12-29.
+
+## Each run (one item)
+1. If a previous run's verify or edits are still in flight, do nothing.
+2. Run `python scripts/capture.py`, look at the dashboard, TV and hold captures.
+3. Pick the top unchecked item below (add any new defect seen), test first, fix, run `python scripts/verify.py`, commit path-scoped.
+4. Tick it and add one log line.
+
+Limits: demo data only, never the REMOVE flow, no change to `src/` safety logic, repo text stays free of personal data.
+
+## Items
+- [ ] Look at the new broom icon at native 16px (favicon and tray)
+- [ ] Dashboard: plain words for service details ("distinct friendly names")
+- [ ] Dashboard: fewer tiles, each media type with one clear Review action
+- [ ] Drop the "review / dashboard" breadcrumb if it repeats the sidebar
+- [ ] Sentence-case tab labels
+- [ ] Blocked tab: decide if the TV and Movies "show blocked" box makes it redundant (propose only)
+- [ ] 390px width check of the big Scan button
+
+## Finish line
+
+Done when: all items are ticked and one full capture review finds no new defect.
+
+## Way out
+Stop if: two runs in a row fail verify on the same item, or 12 runs have happened. Then delete the cron (CronDelete) and report.
+
+## Log
+
+Log line: each run adds `date, item, verify result, commit`.
