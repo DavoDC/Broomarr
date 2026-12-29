@@ -14,11 +14,12 @@ import time
 
 import broomarr
 import dry_run_report
+import protect
 import queue_cli
 import reclaim
 
 from gui import config
-from gui.view import plural
+from gui.view import plural, protected_id
 
 
 def _atomic_write_json(path, data):
@@ -51,6 +52,7 @@ def _gather_movies(movie_lib):
             "year": movie.get("year"),
             "size_gb": movie.get("sizeOnDisk", 0) / 1e9,
             "size_bytes": movie.get("sizeOnDisk", 0),
+            "tmdb_id": movie.get("tmdbId"),
             "status": movie.get("status"),
             "watcher_matched": watcher,
             "last_watched": (
@@ -144,6 +146,7 @@ class Data:
         self.service_error = None  # last ServiceError from a scan, or None
         self.request = request or reclaim.http_request
         self.scenario = None  # the demo fixture's name, None when live
+        self.protected_file = None  # overrides the config's protected list
         self.fixture_in_flight = False  # in-flight fixture: never finishes
         self._scan_running = False
 
@@ -204,14 +207,61 @@ class Data:
 
     def load_cached_scan(self):
         """Read state/last-scan.json without touching any service - what
-        the GUI shows on launch, per "no auto-scan on launch".
+        the GUI shows on launch, per "no auto-scan on launch". Protected
+        titles are left out on every read, so protecting one needs no new
+        scan; the cache itself stays whole, so unprotecting brings it back.
         """
-        if self.last_scan is not None:
-            return self.last_scan
-        if os.path.exists(config.LAST_SCAN_PATH):
+        if self.last_scan is None and os.path.exists(config.LAST_SCAN_PATH):
             with open(config.LAST_SCAN_PATH, encoding="utf-8") as fh:
                 self.last_scan = json.load(fh)
-        return self.last_scan
+        if self.last_scan is None:
+            return None
+        entries, error = self.protected()
+        return protect.filter_scan(self.last_scan, entries, error)
+
+    def protected_path(self):
+        """Where the protected list lives. Raises ProtectedFileError for an
+        unusable override."""
+        if self.protected_file:
+            return self.protected_file
+        if self.lib is None or self._cfg_stamp is not None:
+            self.config_problem()  # (re)loads the config that may move it
+        return protect.path_for(self.cfg)
+
+    def protected(self):
+        """(entries, None), or ([], why) when the list cannot be trusted."""
+        try:
+            return protect.load(self.protected_path()), None
+        except protect.ProtectedFileError as exc:
+            return [], "protected list: %s - blocking everything" % exc
+
+    def protected_entries(self):
+        return self.protected()[0]
+
+    def protect_item(self, kind, item):
+        """Keep a title forever. The ids come from the current scan entry,
+        and only if it is still the title the person was asked about."""
+        scan = self.load_cached_scan() or {}
+        section = scan.get("tv" if kind == "tv" else "movies") or {}
+        current = next((i for i in section.get("safe", [])
+                        + section.get("blocked", []) if i["id"] == item["id"]),
+                       None)
+        if current is None or current.get("title") != item.get("title"):
+            raise protect.ProtectedFileError(
+                "The list changed since this page loaded. Reload the page "
+                "and try again.")
+        protect.add(self.protected_path(), kind, current["id"],
+                    current.get("title"), current.get("tvdb_id"),
+                    current.get("tmdb_id"))
+
+    def unprotect_item(self, kind, row_id):
+        """Drop the entry the Protected tab showed as (kind, row_id)."""
+        path = self.protected_path()
+        for entry in protect.load(path):
+            if entry["kind"] == kind and protected_id(entry) == row_id:
+                protect.remove(path, kind, entry.get("service_id"),
+                               entry.get("tvdbId"), entry.get("tmdbId"))
+                return
 
     def scan_age_days(self):
         scan = self.load_cached_scan()

@@ -36,7 +36,7 @@ def envelope(store, now=None):
 def build_status(store, tabs, demo=False, sha=None, build_id=None):
     """Counts per tab: dashboard = safe candidates (tv + movies), tv and
     movies = items listed on the tab (safe + blocked), blocked = blocked
-    items across both, history = removals.
+    items across both, protected = titles kept by hand, history = removals.
     """
     scan = store.load_cached_scan() or {}
     tv = scan.get("tv") or {}
@@ -46,6 +46,7 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "tv": len(tv.get("safe", [])) + len(tv.get("blocked", [])),
         "movies": len(movies.get("safe", [])) + len(movies.get("blocked", [])),
         "blocked": len(tv.get("blocked", [])) + len(movies.get("blocked", [])),
+        "protected": len(_protected(store)[0]),
         "history": len(store.history()),
     }
     return {
@@ -60,6 +61,16 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "build_sha": sha if sha is not None else build_sha(),
         "build_id": build_id,
     }
+
+
+# Outranks the rest: with no readable list, nothing is safe.
+PROTECTED_PROBLEM = "The protected list cannot be read, so every item is blocked"
+
+
+def _protected(store):
+    """(entries, error) - empty for a store that keeps no protected list."""
+    probe = getattr(store, "protected", None)
+    return probe() if probe else ([], None)
 
 
 def _row(kind_, item):
@@ -114,6 +125,8 @@ def dashboard_problem(store, scan):
     """The one sentence that outranks everything else on the dashboard, or
     None. Read only: it reports a recorded service failure or a watcher who
     matches nobody (which blocks everything)."""
+    if _protected(store)[1]:
+        return PROTECTED_PROBLEM
     err = getattr(store, "service_error", None)
     if err is not None:
         return err.title
@@ -165,6 +178,9 @@ def tab_state(store, tab, tab_labels):
             dashboard_problem(store, scan),
             in_flight=payload["scan_in_flight"])
         payload["headline"] = {"text": text, "tone": tone}
+    elif tab == "protected":
+        payload["rows"] = view.protected_rows(_protected(store)[0])
+        payload["counts"] = {"protected": len(payload["rows"])}
     elif tab == "history":
         for record in sorted(store.history(),
                              key=lambda r: -r.get("removed_at", 0)):
@@ -192,6 +208,8 @@ def health(store):
     cfg_problem = probe() if probe else None
     if cfg_problem is not None:
         problems.append("Config problem: %s" % cfg_problem.title)
+    if _protected(store)[1]:
+        problems.append(PROTECTED_PROBLEM)
     err = getattr(store, "service_error", None)
     if err is not None:
         problems.append(err.title)

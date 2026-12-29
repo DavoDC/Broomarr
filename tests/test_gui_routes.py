@@ -105,7 +105,7 @@ def test_status_json(server):
     data = json.loads(body)
     assert data["demo"] is True
     assert data["tabs"] == ["dashboard", "tv", "movies", "blocked",
-                            "history", "howto"]
+                            "protected", "history", "howto"]
     assert "hold" not in data["counts"]
     assert data["last_scan"]
 

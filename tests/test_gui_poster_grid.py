@@ -42,9 +42,8 @@ def test_poster_images_are_two_by_three_and_lazy():
     assert "/poster/%s/%s" in body
 
 
-def test_tile_has_no_evidence_or_remove_button():
+def test_tile_has_no_evidence_button():
     body = _function_body(_read("main.py"), "def _poster_tile(")
-    assert "ui.button" not in body
     assert '"Evidence"' not in body
 
 
@@ -62,12 +61,6 @@ def test_tiles_keep_the_row_testid():
 
 
 # -- Popup (gui/main.py _item_popup) ----------------------------------------
-
-def test_remove_button_is_disabled_until_the_tickbox_is_ticked():
-    body = _function_body(_read("main.py"), "def _item_popup(")
-    assert "bind_enabled_from(" in body
-    assert "Delete this from disk" in body
-
 
 def test_popup_offers_no_removal_for_blocked_or_viewers():
     body = _function_body(_read("main.py"), "def _item_popup(")
@@ -111,10 +104,6 @@ def test_blocked_tab_opens_the_same_popup():
 
 
 # -- Pure rules (gui/view.py) -----------------------------------------------
-
-def test_remove_label_names_the_size_to_one_decimal():
-    assert view.remove_label(17.44) == "Remove 17.4 GB"
-
 
 def test_remove_summary_is_gone_with_the_confirm_box():
     assert not hasattr(view, "remove_summary")
@@ -182,11 +171,11 @@ def test_howto_no_longer_names_the_evidence_button_or_the_confirm_box():
     text = " ".join(t for _, ts in view.HOWTO_SECTIONS for t in ts)
     assert "Evidence" not in text
     assert "confirm box" not in text
-    assert "tick" in view.HOWTO_PROMISE
+    assert view.REMOVE_LABEL in view.HOWTO_PROMISE
 
 
 def test_popup_confirm_footer_stays_on_screen():
-    """The tickbox and Remove button are pinned to the popup bottom."""
+    """The popup buttons are pinned to the popup bottom."""
     root = Path(__file__).resolve().parent.parent / "gui"
     main = (root / "main.py").read_text(encoding="utf-8")
     css = (root / "chrome.py").read_text(encoding="utf-8")

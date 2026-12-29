@@ -1,6 +1,6 @@
 # GUI design: the review-and-reclaim interface
 
-Status: built, in `gui/` (NiceGUI; entry point `gui/main.py`). Revised: the Hold Queue tab, the hold wait, the hold preview and the typed REMOVE word described below were removed. TV Shows and Movies are a poster grid (`bm-posters`, 150px minimum columns, 2:3 posters from `/poster/<kind>/<id>`). A click on a poster opens one popup: the conditions as green ticks or red crosses with the reason, the scanned facts, and for a safe item an admin sees "Delete this from disk" and a red Remove button that stays disabled until ticked. The popup replaces the old drawer and the second confirm box; Blocked rows open the same popup with no removal control. The sections on the Hold Queue are kept as design history and are not the current behaviour. This document is the visual and structural specification the interface was built against; where the code and this text disagree, the code is the truth. The backend it sits on (the Radarr join, the staged delete path, the empty-vs-unreadable fix) is specified separately in `docs/References/reclaim-backend-design.md`, and the ordered build steps are in `docs/References/build-brief.md`.
+Status: built, in `gui/` (NiceGUI; entry point `gui/main.py`). Revised: the Hold Queue tab, the hold wait, the hold preview and the typed REMOVE word described below were removed. TV Shows and Movies are a poster grid (`bm-posters`, 150px minimum columns, 2:3 posters from `/poster/<kind>/<id>`). A click on a poster opens one popup, about 960px wide, in three columns (poster, facts, conditions) that stacks on a phone: green ticks or red crosses with the reason, no fact shown twice (no SAFE badge when every condition is ticked, size once). For a safe item an admin sees a red "Remove and delete from disk" button along the bottom beside Protect and Close; the popup is the confirm step. Each poster carries labelled Remove (opens the popup) and Protect buttons; Blocked rows carry Protect only and open the same popup with no removal control. Protect asks "Keep <title>?" (Yes or Cancel), hides the title from TV Shows, Movies, Blocked and the dashboard counts, and lists it on the Protected tab (heart icon: title, type, added date, Unprotect with a confirm). The sections on the Hold Queue are kept as design history and are not the current behaviour. This document is the visual and structural specification the interface was built against; where the code and this text disagree, the code is the truth. The backend it sits on (the Radarr join, the staged delete path, the empty-vs-unreadable fix) is specified separately in `docs/References/reclaim-backend-design.md`, and the ordered build steps are in `docs/References/build-brief.md`.
 
 **Why this file is here and not in `docs/References/DevContext.md`.** DevContext is a truthful account of the architecture that exists and the arguments that produced it. When written it was a proposal for something unbuilt, and visual design at that. Filing it into DevContext would both dilute that file's purpose and make it stop being a reliable description of the shipped system. `docs/design/` is the new home for unbuilt-proposal documents; when a design here ships, the durable part of its reasoning is folded into DevContext and the design file is retired to a HISTORY entry rather than left to rot as a second, stale source of truth.
 
@@ -64,6 +64,7 @@ Grouping a flat tab list into labelled sections that separate write-capable tabs
 |    TV Shows            |
 |    Movies              |
 |    Blocked             |
+|    Protected           |
 |                        |
 |  RECLAIM               |
 |    Hold Queue      (2) |
@@ -74,7 +75,7 @@ Grouping a flat tab list into labelled sections that separate write-capable tabs
 +------------------------+
 ```
 
-**REVIEW is read-only in the strict sense: nothing in that group can reach a write call to any service.** Browsing, sorting, filtering, expanding evidence, and flagging. Flagging writes only to the local hold-queue file and is fully reversible; it is the one action in REVIEW that persists anything, and it is deliberately not a deletion, which is why it can live there.
+**REVIEW is read-only in the strict sense: nothing in that group can reach a write call to any service.** Protect and Unprotect write only the local protected list. Browsing, sorting, filtering, expanding evidence, and flagging. Flagging writes only to the local hold-queue file and is fully reversible; it is the one action in REVIEW that persists anything, and it is deliberately not a deletion, which is why it can live there.
 
 **RECLAIM is the only group whose code path can issue an HTTP method other than GET.** Two tabs: the Hold Queue, where flagged items sit out their cooling-off period and are ultimately executed or cancelled, and History, the immutable record of what was removed.
 
@@ -194,7 +195,7 @@ Every column sortable. The `On disk` column shows enumerated episodes with files
 
 ## Tab: Blocked
 
-Read-only, no checkboxes, no flag button. Everything that survived the cheap prefilter and was then blocked by the strict pass, each with its reasons listed. Sorted fewest-reasons-first, matching `dry_run_report.py`'s `blocked_sort_key`, because a show blocked by one thing is the one worth a second look and a show blocked six ways is not.
+No removal control: no checkboxes, no flag button, only Protect (keep for good). Everything that survived the cheap prefilter and was then blocked by the strict pass, each with its reasons listed. Sorted fewest-reasons-first, matching `dry_run_report.py`'s `blocked_sort_key`, because a show blocked by one thing is the one worth a second look and a show blocked six ways is not.
 
 This tab exists because it is the strongest evidence the tool works. `scan()` already prints it under the heading "These are the ones a count-based rule would get wrong," and that framing is kept verbatim as the tab's subtitle. A user who sees a show they are midway through sitting in Blocked, with the exact unwatched episodes named, learns in one glance that the safe list is worth acting on. It also has no flag control at all, deliberately: there is no path from "I can see why this was blocked" to "remove it anyway" in this interface. Overriding a block is not a feature, and adding one would make every other screen meaningless.
 

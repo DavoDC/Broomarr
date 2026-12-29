@@ -132,32 +132,22 @@ def test_tv_evidence_facts_show_the_real_numbers():
             "unwatched_on_disk": ["S01E07", "S01E08"],
             "missing_episodes": [], "upcoming_episodes": ["S02E01"],
             "reasons": ["2 episode(s) on disk not watched"], "safe": False}
-    facts = dict(view.evidence_facts("tv", item, quiet_days=14))
-    assert facts["Episodes"] == "8 on disk, 6 watched by alice"
-    assert facts["Unwatched on disk"] == "S01E07, S01E08"
-    assert facts["Missing episodes"] == "none"
-    assert facts["Upcoming episodes"] == "S02E01"
+    facts = dict(view.evidence_facts("tv", item))
+    assert facts["Episodes"] == "8 on disk, 6 watched"
     assert facts["Last watched"] == "2026-01-10"
-    assert "12 day(s)" in facts["Quiet period"] and "14" in facts[
-        "Quiet period"]
-    assert facts["Series status"] == "ended"
+    assert facts["Watcher"] == "alice"
 
 
 def test_tv_evidence_facts_never_invent_what_the_scan_lacks():
-    facts = dict(view.evidence_facts("tv", {"reasons": [], "safe": False},
-                                     quiet_days=14))
-    assert facts["Last watched"] == "no recorded view"
-    assert facts["Episodes"] == "unknown"
-    assert facts["Unwatched on disk"] == "unknown"
-    assert facts["Watcher"] == "no match in watch history"
+    facts = dict(view.evidence_facts("tv", {"reasons": [], "safe": False}))
+    assert set(facts) == {"Size"}  # an absent fact is left out, not guessed
 
 
 def test_movie_evidence_facts():
     item = {"status": "released", "watcher_matched": "alice",
             "last_watched": "2026-02-01", "size_gb": 4.0, "reasons": [],
             "safe": True}
-    facts = dict(view.evidence_facts("movie", item, quiet_days=14))
-    assert facts["Status"] == "released"
+    facts = dict(view.evidence_facts("movie", item))
     assert facts["Last watched"] == "2026-02-01"
     assert facts["Watcher"] == "alice"
     assert "Episodes" not in facts

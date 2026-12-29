@@ -173,6 +173,7 @@ class DemoServices:
 
         def movie(mid, title, year, size_gb, has_file, status="released"):
             return {"id": mid, "title": title, "year": year,
+                    "tmdbId": 8000 + mid,
                     "sizeOnDisk": int(size_gb * gb) if has_file else 0,
                     "hasFile": has_file, "status": status}
 
@@ -341,7 +342,9 @@ def build_missing_config(state_dir=None):
         state_dir = tempfile.mkdtemp(prefix="broomarr-demo-")
     os.makedirs(state_dir, exist_ok=True)
     config.set_state_dir(state_dir)
-    return data.Data(config_path=os.path.join(state_dir, "no-config.json"))
+    store = data.Data(config_path=os.path.join(state_dir, "no-config.json"))
+    store.protected_file = os.path.join(state_dir, "protected.json")
+    return store
 
 
 def build(state_dir=None, scenario=None):
@@ -365,6 +368,8 @@ def build(state_dir=None, scenario=None):
     elif scenario == "huge-list":
         services.add_many()
     cfg = dict(DEMO_CFG)
+    cfg["protected_file"] = os.path.abspath(
+        os.path.join(state_dir, "protected.json"))
     if scenario == "watcher-mismatch":
         cfg["watcher"] = "nobody_by_this_name"
     lib = broomarr.Library(cfg, fetch=services.fetch)

@@ -28,7 +28,7 @@ def test_howto_explains_each_step_in_a_heading(word):
 
 def test_howto_says_nothing_is_deleted_until_delete_is_pressed():
     text = _text()
-    assert "Nothing is deleted until you tick Delete this from disk and press Remove." in text
+    assert "Nothing is deleted until you press Remove and delete from disk." in text
     assert "REMOVE" not in text
     assert "hold" not in text.lower()
 

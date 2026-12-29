@@ -3,18 +3,24 @@ page code in main.py renders. No NiceGUI import, no I/O and no safety
 logic - every safe/blocked call is still verdict(), untouched, and every
 destructive action is still gated in reclaim.py.
 """
+import datetime
+import re
 
 
-def remove_label(size_gb):
-    """The popup's red button: names the space it frees. Display only."""
-    return "Remove %.1f GB" % (size_gb or 0)
+# The popup's red button says exactly what one press does.
+REMOVE_LABEL = "Remove and delete from disk"
 
 
 def can_remove(safe, admin, removed):
-    """Whether the popup shows the tickbox and Remove button at all. Only a
-    safe item, for an admin, not already removed. Display only: the press
-    still goes through require_admin and reclaim.py again."""
+    """Whether a card and its popup offer removal at all. Only a safe item,
+    for an admin, not already removed. Display only: the press still goes
+    through require_admin and reclaim.py again."""
     return bool(safe) and bool(admin) and not removed
+
+
+def can_protect(admin, removed):
+    """Protect is for an admin, on anything still there."""
+    return bool(admin) and not removed
 
 
 # What the scan checks for a safe item, named for the popup. A safe verdict
@@ -38,17 +44,55 @@ MOVIE_CONDITIONS = (
 )
 
 
-def condition_lines(kind, item):
+def episode_ranges(labels):
+    """"S01E01-E09, S02E03": every episode named, runs joined. A label of
+    any other shape passes through as it is."""
+    runs = []  # [first label, season, first episode, last episode]
+    for label in labels:
+        match = re.match(r"S(\d+)E(\d+)$", label)
+        season, number = map(int, match.groups()) if match else (None, None)
+        last = runs[-1] if runs else None
+        if match and last and last[1] == season and last[3] + 1 == number:
+            last[3] = number
+        else:
+            runs.append([label, season, number, number])
+    return ", ".join(
+        first if start == end else "%s-E%02d" % (first, end)
+        for first, _, start, end in runs)
+
+
+# A failing reason mentions these words; the item's list of that key names
+# every episode, where the reason itself stops after a few.
+_EPISODE_REASONS = (("never watched", "unwatched_on_disk"),
+                    ("never downloaded", "missing_episodes"),
+                    ("not yet aired", "upcoming_episodes"))
+
+
+def _full_reason(reason, item):
+    for words, key in _EPISODE_REASONS:
+        if words in reason and item.get(key):
+            return "%s: %s" % (reason.split(": S")[0],
+                               episode_ranges(item[key]))
+    return reason
+
+
+def condition_lines(kind, item, quiet_days=None):
     """(met, text) per condition for the popup. Safe: every condition for the
-    kind, met. Blocked: one unmet line per reason the scan recorded. An item
-    with no recorded reason and no safe verdict is never ticked."""
+    kind, met. Blocked: one unmet line per reason the scan recorded, naming
+    every episode. An item with no recorded reason and no safe verdict is
+    never ticked."""
     if item.get("safe"):
         names = TV_CONDITIONS if kind == "tv" else MOVIE_CONDITIONS
-        return [(True, name) for name in names]
+        margin = item.get("quiet_margin_days")
+        if margin is None or quiet_days is None:
+            return [(True, name) for name in names]
+        return [(True, "%s (%d days past the %d)" % (name, margin, quiet_days)
+                 if name.startswith("Quiet period") else name)
+                for name in names]
     reasons = list(item.get("reasons") or [])
     if not reasons:
         return [(False, "The scan did not mark this safe")]
-    return [(False, reason) for reason in reasons]
+    return [(False, _full_reason(reason, item)) for reason in reasons]
 
 
 def removed_ids(kind, scanned_at, queue_items, history):
@@ -165,49 +209,43 @@ def filter_sort(items, query, sort):
     return out
 
 
-def _episode_list(item, key):
-    value = item.get(key)
-    if value is None:
-        return "unknown"
-    return ", ".join(value) if value else "none"
-
-
-def evidence_facts(kind, item, quiet_days):
-    """(label, value) pairs for the item popup, read straight from the
-    scanned item. A fact the scan did not record reads "unknown" or "no
-    recorded view" - it is never guessed, and nothing here feeds a verdict."""
-    watcher = item.get("watcher_matched")
+def evidence_facts(kind, item):
+    """(label, value) pairs for the popup: only what the condition lines do
+    not already say. A fact the scan did not record is left out, never
+    guessed, and nothing here feeds a verdict."""
     facts = []
-    if kind == "tv":
-        facts.append(("Series status", item.get("status") or (
-            "ended" if item.get("ended") else "unknown")))
-    else:
-        facts.append(("Status", item.get("status") or "unknown"))
-    facts.append(("Watcher", watcher or "no match in watch history"))
-    facts.append(("Last watched", item.get("last_watched")
-                  or "no recorded view"))
-    if kind == "tv":
-        on_disk = item.get("episodes_on_disk")
-        if on_disk is None:
-            facts.append(("Episodes", "unknown"))
-        else:
-            facts.append(("Episodes", "%d on disk, %s watched by %s" % (
-                on_disk, item.get("episodes_watched", 0),
-                watcher or "nobody")))
-        facts.append(("Unwatched on disk",
-                      _episode_list(item, "unwatched_on_disk")))
-        facts.append(("Missing episodes",
-                      _episode_list(item, "missing_episodes")))
-        facts.append(("Upcoming episodes",
-                      _episode_list(item, "upcoming_episodes")))
-        margin = item.get("quiet_margin_days")
-        if margin is not None:
-            facts.append(("Quiet period", "%d day(s) %s the %d-day quiet "
-                          "period" % (abs(margin),
-                                      "past" if margin >= 0 else "short of",
-                                      quiet_days)))
+    if item.get("watcher_matched"):
+        facts.append(("Watcher", item["watcher_matched"]))
+    if item.get("last_watched"):
+        facts.append(("Last watched", item["last_watched"]))
+    if kind == "tv" and item.get("episodes_on_disk") is not None:
+        facts.append(("Episodes", "%d on disk, %d watched" % (
+            item["episodes_on_disk"], item.get("episodes_watched", 0))))
     facts.append(("Size", "%.1f GB" % (item.get("size_gb") or 0)))
     return facts
+
+
+def protected_id(entry):
+    """The one id the Protected tab names an entry by."""
+    return (entry.get("service_id") or entry.get("tvdbId")
+            or entry.get("tmdbId"))
+
+
+def protected_rows(entries):
+    """The Protected tab's rows, newest first."""
+    rows = []
+    for entry in sorted(entries, key=lambda e: -e["added_at"]):
+        try:
+            added = datetime.date.fromtimestamp(entry["added_at"]).isoformat()
+        except (OverflowError, OSError, ValueError):
+            added = "unknown"
+        row_id = protected_id(entry)
+        rows.append({
+            "kind": entry["kind"], "id": row_id, "title": entry["title"],
+            "kind_label": "TV show" if entry["kind"] == "tv" else "Movie",
+            "added": added, "added_at": entry["added_at"],
+            "testid": "row-protected-%s-%s" % (entry["kind"], row_id)})
+    return rows
 
 
 def page_title():
@@ -240,6 +278,7 @@ TAB_ICONS = {
     "tv": "tv",
     "movies": "movie",
     "blocked": "block",
+    "protected": "favorite",
     "history": "history",
     "howto": "help_outline",
 }
@@ -251,17 +290,18 @@ HOWTO_STEPS = [
     ("Scan", "accent", "Broomarr finds what has been watched."),
     ("Open", "slate", "Click a poster marked safe. A window shows why it "
                       "is safe, and its size."),
-    ("Remove", "safe", "Tick Delete this from disk, then press the red "
-                       "Remove button, or close the window."),
+    ("Remove", "safe", "Press Remove and delete from disk in that window, "
+                       "or Close it."),
 ]
 HOWTO_NOTES = [
+    ("Keep", "accent",
+     "Protect anything you love. It is never removed."),
     ("Safe or blocked", "slate",
      "Not sure means blocked. Open the poster to see why."),
     ("Something wrong?", "accent",
      "Tell whoever runs Broomarr for you."),
 ]
-HOWTO_PROMISE = ("Nothing is deleted until you tick Delete this from disk "
-                 "and press Remove.")
+HOWTO_PROMISE = "Nothing is deleted until you press %s." % REMOVE_LABEL
 HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS + HOWTO_NOTES] + [
     ("The promise", [HOWTO_PROMISE])]
 

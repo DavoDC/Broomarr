@@ -37,6 +37,7 @@ from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
 import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
+import protect  # noqa: E402
 
 STORE = data.Data()
 # Changes on every restart and every watched-file edit (GUI-5): an open page
@@ -50,7 +51,7 @@ DEMO = False
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
-    ("REVIEW", ["dashboard", "tv", "movies", "blocked"]),
+    ("REVIEW", ["dashboard", "tv", "movies", "blocked", "protected"]),
     ("RECLAIM", ["history"]),
     ("HELP", ["howto"]),
 ]
@@ -60,6 +61,7 @@ TAB_LABELS = {
     "tv": "TV shows",
     "movies": "Movies",
     "blocked": "Blocked",
+    "protected": "Protected",
     "history": "History",
     "howto": "How it works",
 }
@@ -79,7 +81,9 @@ def _badge(text, color):
            % (color, text))
 
 
-REVIEW_KEYS = NAV_GROUPS[0][1]
+# The tabs that show scan results, so carry the watcher and service warnings.
+# Protected lists a local file, not the scan.
+REVIEW_KEYS = [key for key in NAV_GROUPS[0][1] if key != "protected"]
 
 
 def render_watcher_banner(container):
@@ -302,95 +306,206 @@ def _make_popup():
     return dialog, body
 
 
-def _item_popup(body, dialog, kind, item, quiet_days, removed, on_remove):
-    """The popup for one item: poster, title, size, one line per condition
-    (view.condition_lines), the scanned facts, then - only for a safe item,
-    an admin, not yet removed - a tickbox and a Remove button that stays
-    disabled until ticked. `on_remove` is None on the Blocked tab."""
+def _item_popup(body, dialog, kind, item, quiet_days, removed, on_remove,
+                on_protect):
+    """The popup for one item in three columns: poster, scanned facts, one
+    line per condition (view.condition_lines). No fact appears twice. The
+    buttons sit along the bottom: Remove (only for a safe item, an admin, not
+    yet removed; this popup is the confirm step), Protect and Close.
+    `on_remove` is None on the Blocked tab."""
     body.clear()
+    admin = auth.is_admin()
     show_remove = on_remove is not None and view.can_remove(
-        item["safe"], auth.is_admin(), removed)
+        item["safe"], admin, removed)
+    show_protect = view.can_protect(admin, removed)
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with body:
-        with ui.row().classes("w-full items-start no-wrap").style("gap:16px;"):
-            ui.element("img").props(
-                'src=/poster/%s/%s loading=lazy alt=""'
-                % (kind, item["id"])).style(
-                "width:160px;max-width:40%;flex:0 0 auto;aspect-ratio:2/3;"
-                "object-fit:cover;border-radius:3px;background:var(--bg-page);")
-            with ui.column().style("flex:1 1 0;min-width:0;gap:6px;"):
-                ui.label(title).classes("text-lg font-bold").style(
-                    "overflow-wrap:anywhere;")
-                ui.label("%.1f GB" % item["size_gb"]).style(
-                    "color:var(--text-secondary);font-size:13px;")
-                ui.html(_reason_badge(item["safe"], item["reasons"]))
-            ui.button(icon="close", on_click=dialog.close).props(
-                "flat dense round aria-label=Close")
-        ui.label("Conditions").classes("text-sm font-bold").style(
-            "margin-top:4px;color:var(--text-secondary);")
-        for met, text in view.condition_lines(kind, item):
-            with ui.row().classes("w-full items-start no-wrap").style(
-                    "gap:8px;"):
-                ui.icon("check_circle" if met else "cancel").props(
-                    'aria-label="%s"' % ("met" if met else "not met")).style(
-                    "color:%s;font-size:20px;flex:0 0 auto;"
-                    % (SAFE_COLOR if met else RED_COLOR))
-                ui.label(text).style("font-size:13px;")
-        ui.label("Details").classes("text-sm font-bold").style(
-            "margin-top:4px;color:var(--text-secondary);")
-        for label, value in view.evidence_facts(kind, item, quiet_days):
-            with ui.row().classes("w-full no-wrap").style("gap:8px;"):
-                ui.label(label).style(
-                    "color:var(--text-secondary);font-size:12px;min-width:130px;")
-                ui.label(value).style("font-size:13px;")
-        if removed:
-            ui.label("Removed - scan to refresh").props(
-                "data-testid=removed-%s-%s" % (kind, item["id"])).style(
-                "color:var(--text-secondary);font-size:12px;")
-        elif show_remove:
-            with ui.column().classes("bm-popup-foot w-full"):
-                tick = ui.checkbox("Delete this from disk").props(
-                    "data-testid=remove-tick-%s-%s" % (kind, item["id"]))
-
+        ui.label(title).classes("text-lg font-bold").style(
+            "overflow-wrap:anywhere;")
+        with ui.element("div").classes("bm-detail"):
+            ui.element("img").classes("bm-detail-poster").props(
+                'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"]))
+            with ui.column().style("min-width:0;gap:6px;"):
+                if not item["safe"]:
+                    ui.html(_reason_badge(item["safe"], item["reasons"]))
+                ui.label("Details").classes("text-sm font-bold").style(
+                    "color:var(--text-secondary);")
+                for label, value in view.evidence_facts(kind, item):
+                    with ui.row().classes("w-full items-start no-wrap").style(
+                            "gap:8px;"):
+                        ui.label(label).style(
+                            "color:var(--text-secondary);font-size:12px;"
+                            "flex:0 0 90px;")
+                        ui.label(value).style("font-size:13px;min-width:0;")
+                if removed:
+                    ui.label("Removed - scan to refresh").props(
+                        "data-testid=removed-%s-%s" % (kind, item["id"])).style(
+                        "color:var(--text-secondary);font-size:12px;")
+            with ui.column().style("min-width:0;gap:6px;"):
+                ui.label("Conditions").classes("text-sm font-bold").style(
+                    "color:var(--text-secondary);")
+                for met, text in view.condition_lines(kind, item, quiet_days):
+                    with ui.row().classes("w-full items-start no-wrap").style(
+                            "gap:8px;"):
+                        ui.icon("check_circle" if met else "cancel").props(
+                            'aria-label="%s"'
+                            % ("met" if met else "not met")).style(
+                            "color:%s;font-size:20px;flex:0 0 auto;"
+                            % (SAFE_COLOR if met else RED_COLOR))
+                        ui.label(text).style("font-size:13px;min-width:0;")
+        with ui.element("div").classes("bm-popup-foot"):
+            if show_remove:
                 async def press():
                     dialog.close()
                     await on_remove(kind, item)
 
-                ui.button(view.remove_label(item["size_gb"]), on_click=press).props(
+                ui.button(view.REMOVE_LABEL, icon="delete_outline",
+                          on_click=press).props(
                     "color=negative unelevated no-caps "
-                    "data-testid=remove-%s-%s" % (kind, item["id"])
-                ).bind_enabled_from(tick, "value")
+                    "data-testid=remove-%s-%s" % (kind, item["id"]))
+            if show_protect:
+                def keep():
+                    dialog.close()
+                    on_protect(kind, item)
+
+                ui.button("Protect", icon="favorite_border",
+                          on_click=keep).props(
+                    "outline no-caps data-testid=popup-protect-%s-%s"
+                    % (kind, item["id"]))
+            ui.button("Close", on_click=dialog.close).props(
+                "flat no-caps data-testid=popup-close")
 
 
-def _poster_tile(kind, item, is_removed, open_popup):
-    """One grid cell: the poster (lazy, 2:3), a safe or blocked strip with the
-    size, and the title on one line. A safe poster carries a small trash
-    icon. The whole tile opens the popup by click, Enter or Space."""
-    with ui.element("div").classes("bm-poster").props(
-            "data-testid=row-%s-%s role=button tabindex=0"
-            % (kind, item["id"])) as tile:
-        ui.element("img").props(
-            'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"])).style(
-            "display:block;width:100%;aspect-ratio:2/3;object-fit:cover;"
-            "background:var(--bg-page);")
-        if item["safe"] and not is_removed:
-            ui.icon("delete_outline").props("aria-hidden=true").classes(
-                "bm-poster-trash")
-        with ui.column().style("padding:6px 8px;gap:2px;min-width:0;"):
-            with ui.row().classes("items-center no-wrap").style("gap:6px;"):
-                ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
-                        else _reason_badge(item["safe"], item["reasons"]))
-                ui.label("%.1f GB" % item["size_gb"]).style(
-                    "color:var(--text-secondary);font-size:12px;white-space:nowrap;")
-            title = item["title"] + (
-                " (%s)" % item["year"] if item.get("year") else "")
-            ui.label(title).style(
-                "max-width:100%;white-space:nowrap;overflow:hidden;"
-                "text-overflow:ellipsis;font-size:13px;")
+def _poster_tile(kind, item, is_removed, open_popup, on_protect):
+    """One grid cell: the poster (lazy, 2:3), a safe or blocked badge with the
+    size, the title on one line, then the card buttons. The tile opens the
+    popup by click, Enter or Space; so does Remove, which deletes nothing
+    itself."""
+    title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
+    with ui.element("div").classes("bm-card"):
+        with ui.element("div").classes("bm-poster").props(
+                "data-testid=row-%s-%s role=button tabindex=0"
+                % (kind, item["id"])) as tile:
+            ui.element("img").props(
+                'src=/poster/%s/%s loading=lazy alt=""'
+                % (kind, item["id"])).style(
+                "display:block;width:100%;aspect-ratio:2/3;object-fit:cover;"
+                "background:var(--bg-page);")
+            with ui.column().style("padding:6px 8px;gap:2px;min-width:0;"):
+                with ui.row().classes("items-center no-wrap").style(
+                        "gap:6px;"):
+                    ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
+                            else _reason_badge(item["safe"], item["reasons"]))
+                    ui.label("%.1f GB" % item["size_gb"]).style(
+                        "color:var(--text-secondary);font-size:12px;"
+                        "white-space:nowrap;")
+                ui.label(title).style(
+                    "max-width:100%;white-space:nowrap;overflow:hidden;"
+                    "text-overflow:ellipsis;font-size:13px;")
+        admin = auth.is_admin()
+        show_remove = view.can_remove(item["safe"], admin, is_removed)
+        show_protect = view.can_protect(admin, is_removed)
+        if show_remove or show_protect:
+            with ui.element("div").classes("bm-card-actions"):
+                if show_remove:
+                    ui.button("Remove", icon="delete_outline",
+                              on_click=lambda _: open_popup(item)).props(
+                        "flat dense no-caps "
+                        "data-testid=card-remove-%s-%s" % (kind, item["id"]))
+                if show_protect:
+                    ui.button("Protect", icon="favorite_border",
+                              on_click=lambda _: on_protect(kind, item)).props(
+                        "flat dense no-caps "
+                        "data-testid=card-protect-%s-%s" % (kind, item["id"]))
     tile.on("click", lambda _: open_popup(item))
     tile.on("keydown.enter", lambda _: open_popup(item))
     tile.on("keydown.space", lambda _: open_popup(item))
     return tile
+
+
+def _say(host, message, **kwargs):
+    """Notify through an element that outlives the clicked button."""
+    with host:
+        ui.notify(message, **kwargs)
+
+
+def _ask(host, title, detail, yes_label, on_yes):
+    """A small confirm popup: the question, then the yes button and Cancel."""
+    with host:
+        with ui.dialog().props("data-testid=confirm-popup") as dialog:
+            with ui.card().style("border-radius:6px;gap:10px;max-width:420px;"):
+                ui.label(title).classes("text-lg font-bold").style(
+                    "overflow-wrap:anywhere;")
+                ui.label(detail).style("color:var(--text-soft);")
+                with ui.row().classes("w-full justify-end").style("gap:8px;"):
+                    def yes():
+                        dialog.close()
+                        on_yes()
+
+                    ui.button(yes_label, on_click=yes).props(
+                        "unelevated no-caps data-testid=confirm-yes")
+                    ui.button("Cancel", on_click=dialog.close).props(
+                        "flat no-caps data-testid=confirm-cancel")
+    dialog.open()
+
+
+def _ask_keep(host, kind, item, after):
+    _ask(host, "Keep %s?" % item["title"],
+         "It stays on disk and leaves the lists. You can undo this on the "
+         "Protected tab.", "Yes",
+         lambda: do_protect(kind, item, host, after))
+
+
+def do_protect(kind, item, host, after):
+    """Keep a title forever: record it in the protected list (a local file,
+    nothing is sent to Sonarr or Radarr), then `after` redraws the list."""
+    try:
+        auth.require_admin()
+    except PermissionError as exc:
+        _say(host, str(exc), type="negative")
+        return
+    # Same lock as removal: never change what is kept in the middle of a run.
+    if not _execute_lock.acquire(blocking=False):
+        _say(host, "A removal is running - please wait for it to finish.",
+             type="warning")
+        return
+    try:
+        STORE.protect_item(kind, item)
+    except (protect.ProtectedFileError, OSError) as exc:
+        _say(host, "Could not protect it: %s" % exc, type="negative",
+             timeout=0, close_button=True)
+        return
+    finally:
+        _execute_lock.release()
+    with host:
+        ui.notify("%s is protected. It will never be removed."
+                  % item["title"], type="positive")
+        after(item)
+
+
+def do_unprotect(row, host, after):
+    """Stop keeping a title. It returns to the normal checks."""
+    try:
+        auth.require_admin()
+    except PermissionError as exc:
+        _say(host, str(exc), type="negative")
+        return
+    if not _execute_lock.acquire(blocking=False):
+        _say(host, "A removal is running - please wait for it to finish.",
+             type="warning")
+        return
+    try:
+        STORE.unprotect_item(row["kind"], row["id"])
+    except (protect.ProtectedFileError, OSError) as exc:
+        _say(host, "Could not unprotect it: %s" % exc, type="negative",
+             timeout=0, close_button=True)
+        return
+    finally:
+        _execute_lock.release()
+    with host:
+        ui.notify("%s is no longer protected. You may need a new scan to see "
+                  "it in the lists." % row["title"], type="positive")
+        after()
 
 
 def _build_review_table(container, kind, safe_items, blocked_items,
@@ -398,6 +513,8 @@ def _build_review_table(container, kind, safe_items, blocked_items,
     # Per-build state: the checkbox below is the only thing that reads or
     # writes it, and every rebuild starts it unchecked.
     show_all_state = [False]
+    # Own copies: protecting a title drops it from these without a rebuild.
+    safe_items, blocked_items = list(safe_items), list(blocked_items)
     with container:
         ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
             "text-xl font-bold")
@@ -425,8 +542,21 @@ def _build_review_table(container, kind, safe_items, blocked_items,
 
         def open_popup(item_):
             _item_popup(popup_body, popup, kind, item_, quiet_days,
-                        item_["id"] in _removed_for(kind), do_remove)
+                        item_["id"] in _removed_for(kind), do_remove, keep)
             popup.open()
+
+        def keep(kind_, item_):
+            # Resolved before the redraw deletes the clicked button.
+            refresh = tab_state_for(_current_client_id()).get("refresh_nav")
+
+            def kept(gone):
+                for pool in (safe_items, blocked_items):
+                    pool[:] = [i for i in pool if i["id"] != gone["id"]]
+                render_rows()
+                if refresh is not None:
+                    refresh()
+
+            _ask_keep(container, kind_, item_, kept)
 
         async def do_remove(kind_, item_):
             try:
@@ -496,7 +626,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 with ui.element("div").classes("bm-posters"):
                     for item in items:
                         _poster_tile(kind, item, item["id"] in removed,
-                                     open_popup)
+                                     open_popup, keep)
 
         show_all.on_value_change(lambda _: render_rows())
         search.on_value_change(lambda _: render_rows())
@@ -531,9 +661,9 @@ def _build_movies(container):
 def _build_blocked(container):
     with container:
         ui.label(TAB_LABELS["blocked"]).classes("text-lg font-bold")
-        ui.label("Everything a count-based rule would get wrong. Read-only "
-                "- there is no override control here, deliberately.").style(
-            "color:var(--text-secondary);")
+        ui.label("Everything a count-based rule would get wrong. Nothing here "
+                "can be removed, deliberately. Protect keeps a title for "
+                "good.").style("color:var(--text-secondary);")
         scan = STORE.load_cached_scan() or {}
         tv_blocked = (scan.get("tv") or {}).get("blocked", [])
         movie_blocked = ((scan.get("movies") or {}).get("blocked", [])
@@ -543,31 +673,91 @@ def _build_blocked(container):
             ui.label("Nothing is blocked - or nothing has been scanned yet.")
             return
         # Same popup as the TV and Movies grids, with no removal: blocked
-        # items never get a tickbox or a Remove button.
+        # items never get a Remove button.
         popup, popup_body = _make_popup()
         quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
+        client_id = _current_client_id()
+
+        def keep(kind, item):
+            _ask_keep(container, kind, item,
+                      lambda _: build_active_tab(client_id))
 
         def open_blocked(item):
             _item_popup(popup_body, popup, item["kind"], item, quiet_days,
-                        False, None)
+                        False, None, keep)
             popup.open()
 
+        admin = auth.is_admin()
         for item in all_blocked:
-            row = ui.column().style(view._card_style()).classes("w-full").props(
-                "data-testid=%s role=button tabindex=0" % item["testid"])
-            row.on("click", lambda _, i=item: open_blocked(i))
-            row.on("keydown.enter", lambda _, i=item: open_blocked(i))
-            row.on("keydown.space", lambda _, i=item: open_blocked(i))
-            with row:
-                with ui.row().classes("items-baseline gap-2"):
-                    ui.label(item["title"]).classes("font-bold")
-                    ui.label(item["kind_label"]).style(
-                        "color:var(--text-secondary);font-size:12px;")
-                with ui.element("ul").style(
-                        "margin:0;padding-left:1.2em;list-style:disc;"):
-                    for reason in item["reasons"]:
-                        with ui.element("li"):
-                            ui.label(reason)
+            with ui.column().style(view._card_style("gap:6px;")).classes(
+                    "w-full"):
+                row = ui.column().classes("w-full bm-link").props(
+                    "data-testid=%s role=button tabindex=0" % item["testid"])
+                row.on("click", lambda _, i=item: open_blocked(i))
+                row.on("keydown.enter", lambda _, i=item: open_blocked(i))
+                row.on("keydown.space", lambda _, i=item: open_blocked(i))
+                with row:
+                    with ui.row().classes("items-baseline gap-2"):
+                        ui.label(item["title"]).classes("font-bold")
+                        ui.label(item["kind_label"]).style(
+                            "color:var(--text-secondary);font-size:12px;")
+                    with ui.element("ul").style(
+                            "margin:0;padding-left:1.2em;list-style:disc;"):
+                        for reason in item["reasons"]:
+                            with ui.element("li"):
+                                ui.label(reason)
+                if view.can_protect(admin, False):
+                    ui.button("Protect", icon="favorite_border",
+                              on_click=lambda _, i=item: keep(i["kind"], i)
+                              ).props("outline dense no-caps "
+                                      "data-testid=card-protect-%s-%s"
+                                      % (item["kind"], item["id"]))
+
+
+def _build_protected(container):
+    with container:
+        ui.label(TAB_LABELS["protected"]).classes("text-lg font-bold")
+        ui.label("Titles you keep for good. They stay on disk and are left "
+                 "out of the other lists.").style(
+            "color:var(--text-secondary);")
+        entries, error = STORE.protected()
+        if error:
+            ui.label(error).props(
+                "data-testid=protected-error role=alert").style(
+                "color:%s;" % RED_COLOR)
+            return
+        if not entries:
+            ui.label("Nothing is protected yet. Press Protect on any title to "
+                     "keep it.").props("data-testid=empty-protected")
+            return
+        client_id = _current_client_id()
+        admin = auth.is_admin()
+
+        def ask_unprotect(row):
+            _ask(container, "Stop protecting %s?" % row["title"],
+                 "It goes back to the normal checks.", "Unprotect",
+                 lambda: do_unprotect(row, container,
+                                      lambda: build_active_tab(client_id)))
+
+        with ui.element("div").classes("bm-keep").props("role=table"):
+            with ui.element("div").classes("bm-keep-row bm-keep-head").props(
+                    "role=row"):
+                for heading in ("Title", "Type", "Added", ""):
+                    ui.label(heading).props("role=columnheader")
+            for row in view.protected_rows(entries):
+                with ui.element("div").classes("bm-keep-row").props(
+                        "role=row data-testid=%s" % row["testid"]):
+                    ui.label(row["title"]).classes("bm-keep-title").props(
+                        "role=cell")
+                    ui.label(row["kind_label"]).props("role=cell")
+                    ui.label(row["added"]).props("role=cell")
+                    if admin:
+                        ui.button(
+                            "Unprotect",
+                            on_click=lambda _, r=row: ask_unprotect(r)
+                        ).props("outline dense no-caps "
+                                "data-testid=unprotect-%s-%s"
+                                % (row["kind"], row["id"]))
 
 
 def _build_history(container):
@@ -627,6 +817,7 @@ BUILDERS = {
     "tv": _build_tv,
     "movies": _build_movies,
     "blocked": _build_blocked,
+    "protected": _build_protected,
     "history": _build_history,
     "howto": _build_howto,
 }

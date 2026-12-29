@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 
 ROW_KINDS = {"tv": ("tv",), "movies": ("movie",), "blocked": ("blocked",),
-             "history": ("history",)}
+             "protected": ("protected",), "history": ("history",)}
 
 
 def _get(url):
@@ -46,8 +46,8 @@ def _expected_ids(tab, state):
         kind = ROW_KINDS[tab][0]
         return {"row-%s-%s" % (kind, r["id"]) for r in rows
                 if r["verdict"] == "safe"}
-    if tab == "blocked":
-        return {"row-blocked-%s-%s" % (r["kind"], r["id"]) for r in rows}
+    if tab in ("blocked", "protected"):
+        return {"row-%s-%s-%s" % (tab, r["kind"], r["id"]) for r in rows}
     return {"row-history-%s" % r["item_id"] for r in rows}
 
 
