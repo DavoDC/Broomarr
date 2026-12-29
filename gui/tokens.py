@@ -14,6 +14,8 @@ PALETTE = {
     "bg-error": "#3a1a1a",
     "border-card": "#3a3a3a",
     "accent": "#35c5f4",
+    # Translucent backing for the round Handle button on a poster
+    "scrim": "rgba(0,0,0,0.65)",
     # The app icon only: one fixed colour, unlike the other apps' icons
     "brand": "#8b5cf6",
     "on-brand": "#fff",
