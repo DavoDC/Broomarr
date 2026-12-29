@@ -41,6 +41,7 @@ import urllib.parse
 import urllib.request
 
 import buildinfo
+import protect
 
 CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "config", "config.json")
@@ -383,13 +384,22 @@ class _ServiceClient:
 
     def protected_reason(self, obj):
         """None if `obj` is not on the protected-media exclusion list,
-        otherwise the reason it must block. Config `protected_titles`
+        otherwise the reason it must block. Titles protected by hand
+        (data/protected.json, protect.py), read fresh on every call, plus
+        config `protected_titles`
         (exact title, case-insensitive) and `protected_categories`
         (matched against the item's Sonarr/Radarr `genres`). Fails closed:
         a malformed list blocks everything, and an item with no readable
         `genres` blocks while categories are configured, since it cannot
         be ruled out.
         """
+        try:
+            entries = protect.load(protect.path_for(self.cfg))
+        except protect.ProtectedFileError as exc:
+            return "protected list: %s - blocking everything" % exc
+        if protect.find(entries, self.KIND, obj.get("id"),
+                        obj.get("tvdbId"), obj.get("tmdbId")):
+            return "protected by you (kept forever) - excluded, not evaluated"
         titles, bad_titles = self._protected_list("protected_titles")
         cats, bad_cats = self._protected_list("protected_categories")
         if bad_titles or bad_cats:
@@ -446,6 +456,8 @@ class _ServiceClient:
 
 class Library(_ServiceClient):
     """Everything Broomarr knows about TV, from Sonarr and Tautulli."""
+
+    KIND = "tv"
 
     def sonarr(self, path):
         try:
@@ -736,6 +748,8 @@ class MovieLibrary(_ServiceClient):
     tracks "started but never finished" as its own distinct state rather
     than collapsing it into "no history".
     """
+
+    KIND = "movie"
 
     def __init__(self, config, fetch=http_get, now=None):
         super().__init__(config, fetch=fetch, now=now)
