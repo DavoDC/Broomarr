@@ -71,7 +71,6 @@ Grouping a flat tab list into labelled sections that separate write-capable tabs
 |    History             |
 |                        |
 |  watcher: <name>       |
-|  quiet: 14d  hold: 7d  |
 +------------------------+
 ```
 
@@ -146,7 +145,7 @@ Two view modes, toggled, preference remembered in local state:
 +----------------------------------------------------------------+
 ```
 
-Poster tiles carry a checkbox in the corner, the title, year, size, and a one-line verdict summary. A close call (inside `MARGIN_DAYS_RISKY` of clearing the quiet period, the same threshold `dry_run_report.py` already uses to sort) gets an amber band rather than being silently mixed in with the comfortable ones. Clicking the poster body, rather than the checkbox, opens the evidence drawer.
+Poster tiles carry a checkbox in the corner, the title, year, size, and a one-line verdict summary. A close call (last watched within `RECENT_WATCH_DAYS` days, the same threshold `dry_run_report.py` already uses to sort) gets an amber band rather than being silently mixed in with the comfortable ones. Clicking the poster body, rather than the checkbox, opens the evidence drawer.
 
 **Table** (default for TV Shows, where the evidence is per-episode and needs columns):
 
@@ -181,7 +180,7 @@ Every column sortable. The `On disk` column shows enumerated episodes with files
 |   on disk, never watched by <watcher>:   none                              |
 |                                                                            |
 | VERDICT  safe to remove                                                    |
-|   all six conditions hold. 170 days past the 14-day quiet period.          |
+|   all six conditions hold. Last episode watched 24 weeks ago.              |
 |                                                                            |
 |                                              [ Flag for removal ]          |
 +---------------------------------------------------------------------------+

@@ -306,7 +306,7 @@ def _make_popup():
     return dialog, body
 
 
-def _item_popup(body, dialog, kind, item, quiet_days, removed, on_remove,
+def _item_popup(body, dialog, kind, item, removed, on_remove,
                 on_protect):
     """The popup for one item in three columns: poster, scanned facts, one
     line per condition (view.condition_lines). No fact appears twice. The
@@ -344,7 +344,7 @@ def _item_popup(body, dialog, kind, item, quiet_days, removed, on_remove,
             with ui.column().style("min-width:0;gap:6px;"):
                 ui.label("Conditions").classes("text-sm font-bold").style(
                     "color:var(--text-secondary);")
-                for met, text in view.condition_lines(kind, item, quiet_days):
+                for met, text in view.condition_lines(kind, item):
                     with ui.row().classes("w-full items-start no-wrap").style(
                             "gap:8px;"):
                         ui.icon("check_circle" if met else "cancel").props(
@@ -538,10 +538,9 @@ def _build_review_table(container, kind, safe_items, blocked_items,
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
         popup, popup_body = _make_popup()
-        quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
 
         def open_popup(item_):
-            _item_popup(popup_body, popup, kind, item_, quiet_days,
+            _item_popup(popup_body, popup, kind, item_,
                         item_["id"] in _removed_for(kind), do_remove, keep)
             popup.open()
 
@@ -675,7 +674,6 @@ def _build_blocked(container):
         # Same popup as the TV and Movies grids, with no removal: blocked
         # items never get a Remove button.
         popup, popup_body = _make_popup()
-        quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
         client_id = _current_client_id()
 
         def keep(kind, item):
@@ -683,7 +681,7 @@ def _build_blocked(container):
                       lambda _: build_active_tab(client_id))
 
         def open_blocked(item):
-            _item_popup(popup_body, popup, item["kind"], item, quiet_days,
+            _item_popup(popup_body, popup, item["kind"], item,
                         False, None, keep)
             popup.open()
 

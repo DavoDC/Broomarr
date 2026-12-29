@@ -138,18 +138,27 @@ def test_a_different_user_watching_it_is_not_enough():
     assert any("no watch history for this movie" in r for r in reasons)
 
 
-def test_recent_view_blocks_rather_than_qualifies():
+def test_fully_watched_movie_is_removable_at_once():
+    """Owner decision: no quiet period. A film finished yesterday is safe."""
     lib = movie_library([movie()], [movie_history_row(stopped=YESTERDAY)])
     safe, reasons = verdict_of(lib, movie())
+    assert safe, reasons
+
+
+def test_half_watched_film_blocks():
+    """Owner decision: only a fully watched film (watched_status 1) counts.
+    Exactly half-way is still partly watched and must block."""
+    lib = movie_library([movie()], [movie_history_row(watched=0.5)])
+    safe, reasons = verdict_of(lib, movie())
     assert not safe
-    assert any("quiet period" in r for r in reasons)
+    assert any("never finished" in r for r in reasons)
 
 
 def test_missing_last_view_timestamp_blocks():
     lib = movie_library([movie()], [movie_history_row(stopped=0)])
     safe, reasons = verdict_of(lib, movie())
     assert not safe
-    assert any("quiet period" in r for r in reasons)
+    assert any("last-view timestamp" in r for r in reasons)
 
 
 def test_title_matches_but_year_does_not_is_not_a_match():

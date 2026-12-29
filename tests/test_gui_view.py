@@ -38,14 +38,14 @@ def test_nav_style_marks_only_the_active_tab():
 
 
 def test_status_lines_are_plain_sentences():
+    """Owner decision: no quiet period, so the sidebar shows the watcher only,
+    and an old quiet_days value in the config is ignored."""
     cfg = {"watcher": "alice", "quiet_days": 21, "hold_days": 5}
-    assert view.status_lines(cfg) == [
-        "Watched by alice", "Kept 21 days after watching"]
+    assert view.status_lines(cfg) == ["Watched by alice"]
 
 
 def test_status_lines_say_unknown_rather_than_guess():
-    assert view.status_lines({}) == [
-        "No watcher set", "Quiet period not set"]
+    assert view.status_lines({}) == ["No watcher set"]
 
 
 def test_empty_state_never_scanned():
@@ -127,7 +127,7 @@ def test_default_keeps_scan_order_and_unknown_sort_falls_back():
 
 def test_tv_evidence_facts_show_the_real_numbers():
     item = {"status": "ended", "ended": True, "watcher_matched": "alice",
-            "last_watched": "2026-01-10", "quiet_margin_days": 12,
+            "last_watched": "2026-01-10", "days_since_watched": 12,
             "episodes_on_disk": 8, "episodes_watched": 6,
             "unwatched_on_disk": ["S01E07", "S01E08"],
             "missing_episodes": [], "upcoming_episodes": ["S02E01"],

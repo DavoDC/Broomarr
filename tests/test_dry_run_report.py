@@ -20,7 +20,7 @@ import dry_run_report as report
 
 NOW = datetime.datetime(2026, 7, 26, tzinfo=datetime.timezone.utc)
 LONG_AGO = (NOW - datetime.timedelta(days=200)).timestamp()
-JUST_CLEARED = (NOW - datetime.timedelta(days=15)).timestamp()  # 1 day past a 14-day quiet period
+RECENTLY_WATCHED = (NOW - datetime.timedelta(days=3)).timestamp()
 
 CONFIG = {
     "sonarr_url": "http://sonarr",
@@ -28,7 +28,6 @@ CONFIG = {
     "tautulli_url": "http://tautulli",
     "tautulli_api_key": "x",
     "watcher": "Watcher",
-    "quiet_days": 14,
 }
 
 
@@ -117,8 +116,7 @@ def test_evaluate_reuses_verdict_never_recomputes_it():
 
 
 def test_blocked_show_carries_its_reasons_verbatim():
-    """A show that survives the cheap prefilter (ended, watched, quiet
-    period clear) but has an aired episode never downloaded - only the
+    """A show that survives the cheap prefilter (ended, fully watched) but has an aired episode never downloaded - only the
     deep, per-episode pass can catch this, which is the whole reason the
     tool exists. It must show up here as blocked, with the real reason.
     """
@@ -152,23 +150,25 @@ def test_report_never_marks_a_blocked_show_safe():
     assert not blocked_items[0]["safe"]
 
 
-def test_marginal_quiet_period_sorts_before_a_larger_safe_show():
-    """Least-certain-first: a show that only just cleared the quiet period
-    is a closer call than a show watched long ago, and must be reviewed
-    first even though the other show is bigger.
+def test_most_recently_watched_sorts_before_a_larger_safe_show():
+    """Least-certain-first, by days since last watched: a show watched
+    three days ago is a closer call than one watched long ago, and must be
+    reviewed first even though the other show is bigger.
     """
     lib = full_library(
-        [series(1, "Big And Comfortably Safe", size_gb=50.0),
-         series(2, "Small But Just Cleared Quiet Period", size_gb=1.0)],
+        [series(1, "Big And Long Ago", size_gb=50.0),
+         series(2, "Small And Watched Recently", size_gb=1.0)],
         {1: six_episodes(), 2: six_episodes()},
-        watched_rows("Big And Comfortably Safe", 6, stopped=LONG_AGO)
-        + watched_rows("Small But Just Cleared Quiet Period", 6, stopped=JUST_CLEARED))
+        watched_rows("Big And Long Ago", 6, stopped=LONG_AGO)
+        + watched_rows("Small And Watched Recently", 6, stopped=RECENTLY_WATCHED))
 
     safe_items, blocked_items, _, _ = report.evaluate(lib)
 
     assert blocked_items == []
     assert [i["title"] for i in safe_items] == [
-        "Small But Just Cleared Quiet Period", "Big And Comfortably Safe"]
+        "Small And Watched Recently", "Big And Long Ago"]
+    assert safe_items[0]["days_since_watched"] == 3
+    assert "quiet_margin_days" not in safe_items[0]
 
 
 def test_safe_items_otherwise_sort_biggest_reclaim_first():
@@ -185,8 +185,7 @@ def test_safe_items_otherwise_sort_biggest_reclaim_first():
 def test_blocked_items_sort_fewest_reasons_first():
     """A show blocked on one reason is a closer call than one blocked on
     several, so it belongs above it - worth a second look first. Both
-    shows here clear the cheap prefilter (ended, watched, quiet period
-    clear) so the difference is purely what the deep episode check finds.
+    shows here clear the cheap prefilter (ended, fully watched) so the difference is purely what the deep episode check finds.
     """
     one_reason = six_episodes() + [episode(1, 7, has_file=False)]
     two_reasons = (six_episodes() + [episode(1, 7, has_file=False)]
@@ -217,7 +216,8 @@ def test_render_report_includes_evidence_not_just_a_title():
 
     assert "Finished Show" in text
     assert "Watcher" in text  # who watched it
-    assert "quiet period" in text.lower() or "days" in text.lower()
+    assert "last view" in text and "day(s) ago" in text
+    assert "quiet" not in text.lower()
     assert "Delete through Sonarr" in text  # never suggests Broomarr deletes
 
 

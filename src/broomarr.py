@@ -93,7 +93,6 @@ def load_config(path=CONFIG):
         raise SystemExit(
             "config.json has radarr_url without radarr_api_key (or the "
             "other way round) - set both to enable movies, or neither.")
-    cfg.setdefault("quiet_days", 14)
     return cfg
 
 
@@ -250,7 +249,6 @@ class _ServiceClient:
         self._tag_scope = None
         self._now = now
         self.watcher = config["watcher"]
-        self.quiet_days = config["quiet_days"]
 
     def now(self):
         return self._now or datetime.datetime.now(datetime.timezone.utc)
@@ -488,8 +486,9 @@ class Library(_ServiceClient):
             show = (row.get("grandparent_title") or "").strip()
             if not show or (titles is not None and show.lower() not in titles):
                 continue
-            # Tautulli records a partial view as history; require a real watch.
-            if (row.get("watched_status") or 0) < 0.5:
+            # Tautulli records a partial view as history; only a fully
+            # watched episode (watched_status 1) is a watch.
+            if (row.get("watched_status") or 0) < 1:
                 continue
             # A row whose season/episode cannot be identified must not
             # silently count as a watched episode - unknown blocks.
@@ -678,15 +677,12 @@ class Library(_ServiceClient):
             return False, ["%s has no watch history for this show"
                            % who]
 
-        last = users[watcher]["last"]
-        if not last:
+        # No quiet period (owner decision): a fully watched show is removable
+        # at once. A missing last-watched date still blocks, because the
+        # date is what says when the watch happened.
+        if not users[watcher]["last"]:
             reasons.append("no last-view timestamp - "
-                           "cannot apply the quiet period")
-        else:
-            days = int((self.now().timestamp() - last) // SECONDS_PER_DAY)
-            if days < self.quiet_days:
-                reasons.append("watched %d days ago - inside the %d-day "
-                               "quiet period" % (days, self.quiet_days))
+                           "cannot tell when it was watched")
 
         if not series.get("ended"):
             reasons.append("still airing (%s) - more episodes are coming"
@@ -799,7 +795,7 @@ class MovieLibrary(_ServiceClient):
         """Distinct watch state per film per user, from Tautulli history.
 
         Returns {(title_lower, year): {user: {"watched": bool, "last": epoch}}}.
-        "watched" only becomes True on a row with watched_status >= 0.5 -
+        "watched" only becomes True on a row with watched_status >= 1 -
         Tautulli records a partial view as history too, and for a film
         that partial view is the only signal there is, so it must stay
         visible as "started but never finished" rather than vanish into
@@ -815,7 +811,7 @@ class MovieLibrary(_ServiceClient):
                 continue
             user = index.setdefault(key, {}).setdefault(
                 row["friendly_name"], {"watched": False, "last": 0})
-            if (row.get("watched_status") or 0) >= 0.5:
+            if (row.get("watched_status") or 0) >= 1:
                 user["watched"] = True
                 user["last"] = max(user["last"], row.get("stopped") or 0)
         return index
@@ -912,17 +908,11 @@ class MovieLibrary(_ServiceClient):
                 reasons.append("%s started but never finished this movie"
                                % who)
             else:
-                last = users[watcher]["last"]
-                if not last:
+                # No quiet period (owner decision); a missing last-watched
+                # date still blocks.
+                if not users[watcher]["last"]:
                     reasons.append("no last-view timestamp - "
-                                   "cannot apply the quiet period")
-                else:
-                    days = int((self.now().timestamp() - last)
-                              // SECONDS_PER_DAY)
-                    if days < self.quiet_days:
-                        reasons.append(
-                            "watched %d days ago - inside the %d-day "
-                            "quiet period" % (days, self.quiet_days))
+                                   "cannot tell when it was watched")
 
         return (not reasons), reasons
 

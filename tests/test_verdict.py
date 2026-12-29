@@ -22,7 +22,6 @@ CONFIG = {
     "tautulli_url": "http://tautulli",
     "tautulli_api_key": "x",
     "watcher": "Watcher",
-    "quiet_days": 14,
 }
 
 
@@ -158,16 +157,30 @@ def test_still_airing_blocks():
     assert any("still airing" in r for r in reasons)
 
 
-def test_recent_view_blocks_rather_than_qualifies():
-    """Recency is a reason to keep, never a reason to delete.
-
-    An OR between "watched everything" and "watched recently" made active
-    viewing a deletion trigger. It is an AND, and recency blocks.
-    """
+def test_fully_watched_show_is_removable_at_once():
+    """Owner decision: there is no quiet period. A show fully watched
+    yesterday is as removable as one watched long ago."""
     lib = library([episode(1, n) for n in range(1, 7)])
     safe, reasons = lib.verdict(series(), watchers(6, last=YESTERDAY, season=1))
+    assert safe, reasons
+
+
+def test_partly_watched_episodes_are_not_a_watch():
+    """Owner decision: only a fully watched episode (watched_status 1) counts.
+    Five episodes fully watched and one at 0.5 leaves S01E06 unwatched, so
+    the show blocks and names that episode."""
+    lib = library([episode(1, n) for n in range(1, 7)])
+    rows = ([history_row(ep=n, season=1, watched=1.0) for n in range(1, 6)]
+            + [history_row(ep=6, season=1, watched=0.5)])
+    users = tautulli_library(rows).watch_index()["a show"]
+    safe, reasons = lib.verdict(series(), users)
     assert not safe
-    assert any("quiet period" in r for r in reasons)
+    assert any("S01E06" in r for r in reasons)
+
+
+def test_a_show_only_partly_watched_is_not_in_the_watch_index():
+    rows = [history_row(ep=n, season=1, watched=0.5) for n in range(1, 7)]
+    assert "a show" not in tautulli_library(rows).watch_index()
 
 
 def test_partial_watch_blocks():
@@ -201,7 +214,20 @@ def test_missing_last_view_timestamp_blocks():
     lib = library([episode(1, n) for n in range(1, 7)])
     safe, reasons = lib.verdict(series(), watchers(6, last=0, season=1))
     assert not safe
-    assert any("quiet period" in r for r in reasons)
+    assert any("last-view timestamp" in r for r in reasons)
+
+
+def test_old_config_with_quiet_days_loads_and_the_key_is_ignored(tmp_path):
+    """Owner decision: quiet_days is removed. An old config.json that still
+    carries it must load, and the value must not drive any decision."""
+    path = tmp_path / "config.json"
+    path.write_text(
+        '{"sonarr_url": "http://sonarr", "sonarr_api_key": "x", '
+        '"tautulli_url": "http://tautulli", "tautulli_api_key": "x", '
+        '"watcher": "Watcher", "quiet_days": 999}', encoding="utf-8")
+    cfg = broomarr.load_config(str(path))
+    lib = broomarr.Library(cfg, fetch=lambda url, headers=None: [], now=NOW)
+    assert not hasattr(lib, "quiet_days")
 
 
 def test_unreachable_sonarr_blocks_rather_than_skips():

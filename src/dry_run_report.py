@@ -16,10 +16,10 @@ the call themselves. This module exists to close that gap before the very
 first run against a real library.
 
 Sort order:
-  SAFE TO DELETE   - a show whose last view only just cleared the quiet
-                      period (< MARGIN_DAYS_RISKY days to spare) sorts
-                      first, regardless of size: that is the closest call
-                      verdict() made. Everything else sorts by reclaimed
+  SAFE TO DELETE   - the show watched fewest days ago sorts first,
+                      regardless of size: the most recent view is the least
+                      certain call (< RECENT_WATCH_DAYS days is flagged a
+                      CLOSE CALL). Ties and older shows sort by reclaimed
                       size, largest first, since that is what makes a wrong
                       call expensive.
   BLOCKED           - fewest blocking reasons first: a show one condition
@@ -37,29 +37,26 @@ import broomarr
 REPORT_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "captures")
 
-# A "safe" show watched fewer than this many days past the quiet-period
-# threshold is flagged as a close call and sorted to the top of SAFE TO
-# DELETE, ahead of shows with more room to spare.
-MARGIN_DAYS_RISKY = 7
+# A "safe" show whose watcher last finished it fewer than this many days ago
+# is flagged as a close call and sorted to the top of SAFE TO DELETE.
+RECENT_WATCH_DAYS = 7
 
 
 def _gb(series):
     return series["statistics"]["sizeOnDisk"] / 1e9
 
 
-def _quiet_margin_days(lib, users, watcher):
-    """How many days past the quiet-period threshold the watcher's last
-    view sits. None if it cannot be computed - which only happens on a
-    show verdict() already blocked, so this is only meaningful for the
-    safe_items evaluate() collects.
+def _days_since_watched(lib, users, watcher):
+    """Whole days since the watcher's last view. None if it is unknown -
+    which only happens on a show verdict() already blocked, so this is only
+    meaningful for the safe_items evaluate() collects.
     """
     if watcher is None:
         return None
     last = users[watcher]["last"]
     if not last:
         return None
-    days = int((lib.now().timestamp() - last) // broomarr.SECONDS_PER_DAY)
-    return days - lib.quiet_days
+    return int((lib.now().timestamp() - last) // broomarr.SECONDS_PER_DAY)
 
 
 def evaluate(lib):
@@ -115,7 +112,7 @@ def evaluate(lib):
             "last_watched": (
                 datetime.datetime.fromtimestamp(last_ts).strftime("%Y-%m-%d")
                 if last_ts else None),
-            "quiet_margin_days": _quiet_margin_days(lib, users, watcher),
+            "days_since_watched": _days_since_watched(lib, users, watcher),
             "episodes_on_disk": len(on_disk_eps) if on_disk_eps is not None else None,
             "episodes_watched": len(watched_eps),
             "missing_episodes": missing,
@@ -127,9 +124,9 @@ def evaluate(lib):
         (safe_items if ok else blocked_items).append(item)
 
     def safe_sort_key(item):
-        margin = item["quiet_margin_days"]
-        risky = margin is not None and margin < MARGIN_DAYS_RISKY
-        return (0 if risky else 1, -item["size_gb"])
+        # Least certain first: fewest days since the last view, then biggest.
+        days = item["days_since_watched"]
+        return (-1 if days is None else days, -item["size_gb"])
 
     def blocked_sort_key(item):
         return (len(item["reasons"]), -item["size_gb"])
@@ -144,11 +141,10 @@ def _render_safe(lib, item):
     lines = []
     lines.append("- %s  (%.1f GB, tvdb %s)"
                  % (item["title"], item["size_gb"], item["tvdb_id"]))
-    margin = item["quiet_margin_days"]
-    if margin is not None and margin < MARGIN_DAYS_RISKY:
-        lines.append("    ** CLOSE CALL: only %d day(s) past the %d-day "
-                     "quiet period - look at this one first **"
-                     % (margin, lib.quiet_days))
+    days = item["days_since_watched"]
+    if days is not None and days < RECENT_WATCH_DAYS:
+        lines.append("    ** CLOSE CALL: last watched only %d day(s) ago - "
+                     "look at this one first **" % days)
     lines.append("    proposed action : candidate for deletion (this report "
                 "does not delete - remove it in Sonarr, or flag it in the GUI)")
     lines.append("    watcher         : %s (matched %r)"
@@ -161,11 +157,10 @@ def _render_safe(lib, item):
     lines.append("    series status   : %s (ended: %s)"
                 % (item["status"], item["ended"]))
     lines.append("    evidence        : series ended, every aired episode is "
-                "on disk, every episode on disk was watched by %s, "
-                "nothing upcoming, last view %s the %d-day quiet period"
+                "on disk, every episode on disk was fully watched by %s, "
+                "nothing upcoming, last view %s"
                 % (item["watcher_matched"],
-                   "clears" if (margin or 0) >= 0 else "does NOT clear",
-                   lib.quiet_days))
+                   "unknown" if days is None else "%d day(s) ago" % days))
     return "\n".join(lines)
 
 
@@ -185,7 +180,7 @@ def render(lib, safe_items, blocked_items, total_series, candidate_count):
     lines.append("Broomarr dry-run report")
     lines.append("generated %s"
                  % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-    lines.append("watcher=%r  quiet_days=%d" % (lib.watcher, lib.quiet_days))
+    lines.append("watcher=%r" % lib.watcher)
     lines.append("")
     lines.append("This report never deletes anything. Everything below is "
                  "a proposal for you to review; nothing has been changed "

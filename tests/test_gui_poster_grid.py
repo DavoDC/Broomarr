@@ -136,17 +136,15 @@ def test_tv_ticks_say_specials_are_excluded():
     assert text.count("specials excluded") >= 2
 
 
-def test_watched_ticks_say_partly_watched_counts_too():
-    # Review fix: the scan counts a partial view (watched_status 0.5) as
-    # watched, so no tick may say "finished" or imply a full view.
+def test_watched_ticks_say_fully_watched():
+    # Owner decision: only a fully watched view (watched_status 1) counts,
+    # so no tick may say "partly" or "finished" for a partial view.
     for kind in ("tv", "movie"):
         texts = [t for _, t in view.condition_lines(
-            kind, {"safe": True, "reasons": []})]
+            kind, {"safe": True, "reasons": [], "days_since_watched": 3})]
         assert not [t for t in texts if "finished" in t.lower()]
-        watched = [t for t in texts if "watched" in t.lower()
-                   and "quiet" not in t.lower()]
-        assert watched
-        assert all("watched or partly watched" in t for t in watched)
+        assert not [t for t in texts if "partly" in t.lower()]
+        assert any("fully watched" in t for t in texts)
 
 
 def test_blocked_item_shows_each_recorded_reason_as_a_cross_and_no_tick():

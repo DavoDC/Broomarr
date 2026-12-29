@@ -26,12 +26,15 @@ def can_protect(admin, removed):
 # What the scan checks for a safe item, named for the popup. A safe verdict
 # means every one held, so these are ticked; a blocked item ticks nothing
 # because the scan records only the conditions that failed.
+# Placeholder for the line that says when the watcher last watched it; it is
+# worded per kind and filled in by _watch_date_text().
+_WATCH_DATE = "watch date"
 TV_CONDITIONS = (
     "Watch history found for the watcher",
-    "Quiet period has passed",
+    _WATCH_DATE,
     "Series has ended",
     "Every aired episode is on disk (specials excluded)",
-    "Every episode on disk watched or partly watched (specials excluded)",
+    "Every episode on disk fully watched (specials excluded)",
     "Nothing is still to air",
 )
 MOVIE_CONDITIONS = (
@@ -39,9 +42,30 @@ MOVIE_CONDITIONS = (
     "Only one movie with this title and year",
     "File is on disk",
     "Released",
-    "Watcher watched or partly watched this movie",
-    "Quiet period has passed",
+    "Watcher fully watched this movie",
+    _WATCH_DATE,
 )
+
+
+def how_long_ago(days):
+    """Plain words for a count of whole days: "today", "1 day ago",
+    "9 days ago", then weeks from two weeks on ("3 weeks ago")."""
+    if days <= 0:
+        return "today"
+    if days == 1:
+        return "1 day ago"
+    if days < 14:
+        return "%d days ago" % days
+    return "%d weeks ago" % (days // 7)
+
+
+def _watch_date_text(kind, days):
+    if days is None:
+        return ("Last episode watched (date not recorded)" if kind == "tv"
+                else "Watched (date not recorded)")
+    if kind == "tv":
+        return "Last episode watched %s" % how_long_ago(days)
+    return "Watched %s" % how_long_ago(days)
 
 
 def episode_ranges(labels):
@@ -76,19 +100,16 @@ def _full_reason(reason, item):
     return reason
 
 
-def condition_lines(kind, item, quiet_days=None):
+def condition_lines(kind, item):
     """(met, text) per condition for the popup. Safe: every condition for the
     kind, met. Blocked: one unmet line per reason the scan recorded, naming
     every episode. An item with no recorded reason and no safe verdict is
     never ticked."""
     if item.get("safe"):
         names = TV_CONDITIONS if kind == "tv" else MOVIE_CONDITIONS
-        margin = item.get("quiet_margin_days")
-        if margin is None or quiet_days is None:
-            return [(True, name) for name in names]
-        return [(True, "%s (%d days past the %d)" % (name, margin, quiet_days)
-                 if name.startswith("Quiet period") else name)
-                for name in names]
+        days = item.get("days_since_watched")
+        return [(True, _watch_date_text(kind, days) if name == _WATCH_DATE
+                 else name) for name in names]
     reasons = list(item.get("reasons") or [])
     if not reasons:
         return [(False, "The scan did not mark this safe")]
@@ -136,17 +157,13 @@ def nav_button_style(active):
 
 
 def status_lines(cfg):
-    """The sidebar footer: the two settings that still matter, as sentences."""
+    """The sidebar footer: the setting that still matters, as a sentence."""
     def shown(key, default=None):
         value = cfg.get(key, default)
         return None if value in (None, "") else value
 
-    watcher, quiet = shown("watcher"), shown("quiet_days")
-    return [
-        "Watched by %s" % watcher if watcher else "No watcher set",
-        "Kept %s after watching" % plural(int(quiet), "day")
-        if quiet is not None else "Quiet period not set",
-    ]
+    watcher = shown("watcher")
+    return ["Watched by %s" % watcher if watcher else "No watcher set"]
 
 
 def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):

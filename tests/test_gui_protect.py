@@ -276,16 +276,32 @@ def test_remove_button_names_what_it_does():
 
 # -- no fact twice ------------------------------------------------------------
 
-def test_quiet_day_count_is_part_of_the_condition_line():
-    lines = view.condition_lines("tv", {"safe": True,
-                                        "quiet_margin_days": 12}, 14)
-    quiet = [t for _, t in lines if "Quiet period" in t]
-    assert quiet == ["Quiet period has passed (12 days past the 14)"]
+def test_last_watched_line_says_how_long_ago_in_plain_words():
+    tv = view.condition_lines("tv", {"safe": True, "days_since_watched": 21})
+    assert "Last episode watched 3 weeks ago" in [t for _, t in tv]
+    movie = view.condition_lines("movie", {"safe": True,
+                                           "days_since_watched": 14})
+    assert "Watched 2 weeks ago" in [t for _, t in movie]
 
 
-def test_a_missing_margin_is_not_invented():
-    lines = view.condition_lines("tv", {"safe": True}, 14)
-    assert "Quiet period has passed" in [t for _, t in lines]
+def test_last_watched_line_uses_days_under_two_weeks():
+    for days, words in ((0, "today"), (1, "1 day ago"), (13, "13 days ago")):
+        lines = view.condition_lines("tv", {"safe": True,
+                                            "days_since_watched": days})
+        assert "Last episode watched %s" % words in [t for _, t in lines]
+
+
+def test_no_quiet_period_condition_is_left():
+    for kind in ("tv", "movie"):
+        texts = [t for _, t in view.condition_lines(
+            kind, {"safe": True, "days_since_watched": 3})]
+        assert not [t for t in texts if "quiet" in t.lower()]
+
+
+def test_a_missing_watch_date_is_not_invented():
+    lines = view.condition_lines("tv", {"safe": True})
+    assert "Last episode watched (date not recorded)" in [
+        t for _, t in lines]
 
 
 def test_failing_lines_name_every_episode_compactly():
@@ -296,7 +312,7 @@ def test_failing_lines_name_every_episode_compactly():
                 "sam never watched 10 episode(s) on disk: S01E01 ...",
                 "1 aired episode(s) never downloaded: S01E11",
                 "1 episode(s) not yet aired"]}
-    texts = [t for _, t in view.condition_lines("tv", item, 14)]
+    texts = [t for _, t in view.condition_lines("tv", item)]
     assert texts == [
         "sam never watched 10 episode(s) on disk: S01E01-E09, S02E03",
         "1 aired episode(s) never downloaded: S01E11",
@@ -310,7 +326,7 @@ def test_episode_ranges_passes_odd_labels_through():
 
 def test_detail_rows_never_repeat_a_condition():
     item = {"status": "ended", "watcher_matched": "sam",
-            "last_watched": "2026-01-10", "quiet_margin_days": 12,
+            "last_watched": "2026-01-10", "days_since_watched": 12,
             "episodes_on_disk": 8, "episodes_watched": 8, "size_gb": 3.0,
             "unwatched_on_disk": [], "missing_episodes": [],
             "upcoming_episodes": [], "safe": True}

@@ -35,7 +35,6 @@ DEMO_CFG = {
     "tautulli_url": "http://demo-tautulli.invalid",
     "tautulli_api_key": "demo",
     "watcher": WATCHER,
-    "quiet_days": 14,
     "hold_days": 7,
 }
 
