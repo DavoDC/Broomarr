@@ -348,17 +348,18 @@ def _item_popup(body, dialog, kind, item, quiet_days, removed, on_remove):
                 "data-testid=removed-%s-%s" % (kind, item["id"])).style(
                 "color:var(--text-secondary);font-size:12px;")
         elif show_remove:
-            tick = ui.checkbox("Delete this from disk").props(
-                "data-testid=remove-tick-%s-%s" % (kind, item["id"]))
+            with ui.column().classes("bm-popup-foot w-full"):
+                tick = ui.checkbox("Delete this from disk").props(
+                    "data-testid=remove-tick-%s-%s" % (kind, item["id"]))
 
-            async def press():
-                dialog.close()
-                await on_remove(kind, item)
+                async def press():
+                    dialog.close()
+                    await on_remove(kind, item)
 
-            ui.button(view.remove_label(item["size_gb"]), on_click=press).props(
-                "color=negative unelevated no-caps "
-                "data-testid=remove-%s-%s" % (kind, item["id"])
-            ).bind_enabled_from(tick, "value")
+                ui.button(view.remove_label(item["size_gb"]), on_click=press).props(
+                    "color=negative unelevated no-caps "
+                    "data-testid=remove-%s-%s" % (kind, item["id"])
+                ).bind_enabled_from(tick, "value")
 
 
 def _poster_tile(kind, item, is_removed, open_popup):

@@ -71,6 +71,8 @@ def base_css():
         "gap:12px;width:100%;}"
         ".bm-poster{position:relative;cursor:pointer;min-width:0;overflow:hidden;"
         "background:var(--bg-card);border:1px solid var(--border-card);border-radius:3px;}"
+        ".bm-popup-foot{position:sticky;bottom:-16px;background:var(--q-dark);"
+        "padding:8px 0 16px;margin-bottom:-16px;gap:4px;z-index:1;}"
         ".bm-poster-trash{position:absolute;top:6px;right:6px;padding:4px;border-radius:50%;"
         "background:var(--bg-page);color:var(--text-soft);line-height:0;}"
         ".bm-popup.bm-popup{max-width:640px !important;width:100%;}"

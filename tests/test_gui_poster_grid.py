@@ -5,6 +5,7 @@ the source text (the same style as tests/test_gui_role_enforcement.py) and
 the pure rules behind them (what the popup ticks, when Remove is offered,
 the button label) are checked directly on gui/view.py.
 """
+from pathlib import Path
 import os
 
 import pytest
@@ -182,3 +183,12 @@ def test_howto_no_longer_names_the_evidence_button_or_the_confirm_box():
     assert "Evidence" not in text
     assert "confirm box" not in text
     assert "tick" in view.HOWTO_PROMISE
+
+
+def test_popup_confirm_footer_stays_on_screen():
+    """The tickbox and Remove button are pinned to the popup bottom."""
+    root = Path(__file__).resolve().parent.parent / "gui"
+    main = (root / "main.py").read_text(encoding="utf-8")
+    css = (root / "chrome.py").read_text(encoding="utf-8")
+    assert "bm-popup-foot" in main
+    assert ".bm-popup-foot{position:sticky;bottom:" in css
