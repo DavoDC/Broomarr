@@ -1,0 +1,125 @@
+"""Cover art for the poster grid: GET /poster/<kind>/<id> (gui/main.py).
+
+The bytes come from Sonarr (kind "tv") or Radarr (kind "movie") at
+/api/v3/MediaCover/<id>/poster-250.jpg, fetched with a GET and the API key in
+the X-Api-Key header, so the key never reaches the browser. Demo mode and any
+failure return an original SVG placeholder instead. No NiceGUI import, no
+safety logic, no non-GET request.
+"""
+import hashlib
+import html
+import re
+import urllib.request
+
+import broomarr
+from gui import tokens
+
+KINDS = {"tv": "sonarr", "movie": "radarr"}
+MAX_BYTES = 2000000
+TIMEOUT = 30
+
+# Set by gui/main.py run_demo, the same way chrome.set_demo is. Demo never
+# touches the network.
+DEMO = False
+
+# Placeholder tiles: flat colour from a hash of the id, with the ink that
+# reads on it. Colours come from the one palette in gui/tokens.py.
+_TILES = (
+    (tokens.PALETTE["accent"], tokens.PALETTE["on-accent"]),
+    (tokens.PALETTE["safe"], tokens.PALETTE["on-accent"]),
+    (tokens.PALETTE["amber"], tokens.PALETTE["on-accent"]),
+    (tokens.PALETTE["slate"], tokens.PALETTE["on-accent"]),
+    (tokens.PALETTE["brand"], tokens.PALETTE["on-brand"]),
+)
+_TITLE_MAX = 40
+_ID_RE = re.compile(r"[1-9][0-9]{0,17}")
+
+
+def set_demo(value):
+    global DEMO
+    DEMO = bool(value)
+
+
+def parse_id(text):
+    """The item id as an int when it is a positive integer, else None."""
+    if not _ID_RE.fullmatch(str(text)):
+        return None
+    return int(text)
+
+
+def _check(kind, item_id):
+    if kind not in KINDS:
+        raise ValueError("unknown kind")
+    if not isinstance(item_id, int) or item_id < 1:
+        raise ValueError("item id must be a positive integer")
+
+
+def _get_bytes(url, headers):
+    """One GET; returns (body, content type). Raises on any failure."""
+    req = urllib.request.Request(broomarr.direct_url(url), headers=headers,
+                                 method="GET")
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        body = resp.read(MAX_BYTES + 1)
+        ctype = resp.headers.get_content_type()
+    if len(body) > MAX_BYTES:
+        raise ValueError("cover larger than the limit")
+    return body, ctype
+
+
+def _title(store, kind, item_id):
+    """The title from the cached scan (no service call), or None."""
+    try:
+        scan = store.load_cached_scan() or {}
+    except Exception:  # display only: an unreadable cache means no title
+        return None
+    section = scan.get("tv" if kind == "tv" else "movies") or {}
+    for bucket in ("safe", "blocked"):
+        for item in section.get(bucket) or []:
+            if item.get("id") == item_id:
+                return item.get("title")
+    return None
+
+
+def placeholder(kind, item_id, title):
+    """An original SVG tile: flat colour from the id, the title as text."""
+    digest = hashlib.sha256(str(item_id).encode("utf-8")).digest()
+    fill, ink = _TILES[digest[0] % len(_TILES)]
+    label = (title or "%s %d" % ("TV show" if kind == "tv" else "Movie",
+                                 item_id))
+    if len(label) > _TITLE_MAX:
+        label = label[:_TITLE_MAX - 1] + "..."
+    label = html.escape(label, quote=True)
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300" '
+           'viewBox="0 0 200 300">'
+           '<rect width="200" height="300" fill="%s"/>'
+           '<text x="100" y="150" text-anchor="middle" dominant-baseline="middle" '
+           'font-family="sans-serif" font-size="18" fill="%s">%s</text>'
+           '</svg>') % (fill, ink, label)
+    return svg.encode("utf-8"), "image/svg+xml"
+
+
+def fetch(store, kind, item_id, get=None):
+    """(bytes, content_type) for one item's cover, or the placeholder.
+
+    Raises ValueError for a bad kind or id (the route answers 404 first).
+    `get(url, headers)` is injectable for tests; the default is one GET.
+    Any failure in real mode, including missing config, gives the placeholder
+    so the grid never shows a broken image, and the error text is dropped so
+    it cannot carry the key into a response.
+    """
+    _check(kind, item_id)
+    title = _title(store, kind, item_id)
+    if DEMO:
+        return placeholder(kind, item_id, title)
+    try:
+        cfg = store.ensure_libraries()
+        service = KINDS[kind]
+        url = "%s/api/v3/MediaCover/%d/poster-250.jpg" % (
+            cfg[service + "_url"].rstrip("/"), item_id)
+        headers = {"X-Api-Key": cfg[service + "_api_key"]}
+        body, ctype = (get or _get_bytes)(url, headers)
+        if not body or not ctype.startswith("image/"):
+            raise ValueError("not an image")
+        return body, ctype
+    except Exception:  # display only: every failure shows the placeholder
+        return placeholder(kind, item_id, title)

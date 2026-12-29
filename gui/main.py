@@ -31,7 +31,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, manifest, status, tokens, view
+from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, manifest, posters, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -710,6 +710,23 @@ def favicon_svg():
 
 app.add_api_route("/favicon.svg", favicon_svg, methods=["GET"])
 
+
+def poster(kind: str, item_id: str):
+    """GET /poster/<kind>/<id> - one item's cover art (gui/posters.py).
+    Bad kind or id is 404; a missing or failed cover is the placeholder."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    number = posters.parse_id(item_id)
+    if kind not in posters.KINDS or number is None:
+        return Response("not found", status_code=404, media_type="text/plain")
+    body, content_type = posters.fetch(STORE, kind, number)
+    return Response(body, media_type=content_type,
+                    headers={"Cache-Control": "private, max-age=300"})
+
+
+app.add_api_route("/poster/{kind}/{item_id}", poster, methods=["GET"])
+
 CLIENT_LOG = clientlog.ClientLog()
 
 
@@ -956,6 +973,7 @@ def run_demo(port=None, scenario=None):
     DEMO = True
     CLIENT_LOG.directory = os.path.join(config.STATE_DIR, "logs")
     chrome.set_demo(True)
+    posters.set_demo(True)
     # Auth stays off in demo whatever the live config says.
     auth.set_cfg_override(dict(demo_mod.DEMO_CFG))
     app.add_middleware(guard.GuardMiddleware)
