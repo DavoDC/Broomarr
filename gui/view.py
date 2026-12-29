@@ -193,10 +193,12 @@ def evidence_facts(kind, item, quiet_days):
 
 
 def page_title(tab_label, pending):
-    """Browser-tab title for one GUI tab (GUI-27): the tab's name, plus the
+    """Browser-tab title (GUI-27): the home tab is the bare app name, others
+    add their name; plus the
     pending hold-queue count when there is one, so a background tab that
     changes its own title is a passive notification."""
-    base = "Broomarr - %s" % tab_label
+    base = ("Broomarr" if tab_label.lower() == "dashboard"
+            else "Broomarr - %s" % tab_label)
     return "%s (%d)" % (base, pending) if pending else base
 
 
