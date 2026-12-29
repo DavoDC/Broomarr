@@ -1,4 +1,4 @@
-"""State favicon (WS-124): a broom on a tile coloured by the one health verdict.
+"""Favicon: a white broom on a violet tile. The icon carries no health state.
 Colours come from the token palette; no NiceGUI import, no safety logic."""
 from gui import tokens
 
@@ -13,14 +13,13 @@ BROOM = (
 )
 
 
-def svg(state):
-    colour = tokens.PALETTE[STATE_TOKEN.get(state, "red")]
+def svg():
     shapes = "".join(
         '<polygon points="%s" fill="%s"/>' % (
             " ".join("%g,%g" % point for point in shape),
-            tokens.PALETTE["on-accent"])
+            tokens.PALETTE["on-brand"])
         for shape in BROOM)
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" '
             '>'
             '<rect width="16" height="16" rx="2" fill="%s"/>%s</svg>'
-            % (colour, shapes))
+            % (tokens.PALETTE["brand"], shapes))

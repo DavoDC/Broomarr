@@ -109,17 +109,17 @@ def _load_backend():
 
 
 def render_icon(backend, state, size=64):
-    """The favicon's broom on a state-coloured tile (palette tokens)."""
+    """The favicon's broom and violet tile. `state` only drives the tooltip."""
     _, Image, ImageDraw = backend
     unit = 16
     img = Image.new("RGBA", (16 * unit, 16 * unit), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle((0, 0, 16 * unit - 1, 16 * unit - 1),
                            radius=2 * unit,
-                           fill=tokens.PALETTE[STATE_TOKEN[state]])
+                           fill=tokens.PALETTE["brand"])
     for shape in BROOM:
         draw.polygon([(x * unit, y * unit) for x, y in shape],
-                     fill=tokens.PALETTE["on-accent"])
+                     fill=tokens.PALETTE["on-brand"])
     return img.resize((size, size), Image.LANCZOS)
 
 

@@ -700,11 +700,11 @@ app.add_api_route("/api/manifest.json", api_manifest, methods=["GET"])
 
 
 def favicon_svg():
-    """GET /favicon.svg - a disc coloured by the one health verdict."""
+    """GET /favicon.svg - the violet broom icon."""
     refused = _login_refusal()
     if refused is not None:
         return refused
-    return Response(favicon.svg(status.health(STORE)["state"]),
+    return Response(favicon.svg(),
                     media_type="image/svg+xml")
 
 
@@ -754,8 +754,8 @@ def index(tab: str = "dashboard"):
     ui.add_head_html("<style>%s</style>" % chrome.base_css())
     ui.add_head_html(chrome.error_handler_html())
     ui.add_head_html('<link rel="icon" type="image/svg+xml" '
-                     'href="/favicon.svg?s=%s">'
-                     % status.health(STORE)["state"])
+                     # the query stops a browser reusing an older icon
+                     'href="/favicon.svg?v=violet">')
 
     # window.__debug (GUI-3): the same snapshot /status.json serves, plus
     # the active tab, so a browser agent can read state without scraping.

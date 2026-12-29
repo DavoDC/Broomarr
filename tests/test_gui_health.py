@@ -61,18 +61,17 @@ def test_build_status_carries_the_health(tmp_path):
     assert status.build_status(store, main.TAB_LABELS)["health"]["state"] == "attention"
 
 
-def test_favicon_colour_follows_state_and_uses_tokens():
-    for state, token in (("ok", "safe"), ("attention", "amber"),
-                         ("problem", "red")):
-        svg = favicon.svg(state)
-        assert svg.startswith("<svg") and tokens.PALETTE[token] in svg
-    assert favicon.svg("anything else") == favicon.svg("problem")
+def test_favicon_is_one_fixed_violet_and_carries_no_health():
+    svg = favicon.svg()
+    assert svg.startswith("<svg") and tokens.PALETTE["brand"] in svg
+    for token in ("safe", "amber", "red"):
+        assert tokens.PALETTE[token] not in svg
 
 
-def test_server_serves_the_state_favicon_and_links_it(tmp_path):
+def test_server_serves_the_favicon_and_links_it(tmp_path):
     with demo_server(str(tmp_path / "log"), ["--demo-scenario", "service-down"]) as port:
         code, body = get(port, "/favicon.svg")
-        assert code == 200 and tokens.PALETTE["red"] in body
+        assert code == 200 and tokens.PALETTE["brand"] in body
         html = get(port, "/?tab=dashboard")[1].replace('\\"', '"')
         assert re.search(r'rel="icon"[^>]*href="/favicon.svg', html) or \
             'href="/favicon.svg' in html
