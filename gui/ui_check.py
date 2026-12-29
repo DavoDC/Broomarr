@@ -39,13 +39,19 @@ def rendered_ids(tab, html):
     return set(re.findall(pattern, html))
 
 
+def _safe_rows(state):
+    return [r for r in state.get("rows", []) if r["verdict"] == "safe"]
+
+
 def _expected_ids(tab, state):
     rows = state.get("rows", [])
     if tab in ("tv", "movies"):
-        # Default view: safe rows only (blocked ones need the checkbox).
+        # Default view: safe rows only (blocked ones need the checkbox), and
+        # only the first batch; 'Show more' paints the rest (see compare_rows).
+        from gui import view
         kind = ROW_KINDS[tab][0]
-        return {"row-%s-%s" % (kind, r["id"]) for r in rows
-                if r["verdict"] == "safe"}
+        return {"row-%s-%s" % (kind, r["id"])
+                for r in view.page(_safe_rows(state), view.BATCH)[0]}
     if tab == "protected":
         return {"row-%s-%s-%s" % (tab, r["kind"], r["id"]) for r in rows}
     return {"row-history-%s" % r["item_id"] for r in rows}
@@ -62,6 +68,12 @@ def compare_rows(tab, state, html):
     for extra in sorted(got - want):
         problems.append("%s: page paints %s but state does not list it"
                         % (tab, extra))
+    if tab in ("tv", "movies"):
+        from gui import view
+        if len(_safe_rows(state)) > view.BATCH and \
+                "show-more-%s" % ROW_KINDS[tab][0] not in html:
+            problems.append("%s: more than one batch of rows but no show-more "
+                            "button is painted" % tab)
     return problems
 
 

@@ -417,14 +417,13 @@ def _poster_tile(kind, item, is_removed, open_popup):
         # the poster's own handlers do not fire a second time.
         with tile:
             with ui.button().props(
-                    'flat dense round aria-label="Handle" '
+                    'flat dense round aria-label="Handle" title="Handle" '
                     "data-testid=handle-%s-%s" % (kind, item["id"])).classes(
                     "bm-handle").on("click.stop",
                                     lambda _: open_popup(item)).on(
                     "keydown.stop", lambda _: None):
                 ui.element("img").props('src=/favicon.svg alt=""').style(
                     "width:18px;height:18px;")
-                ui.tooltip("Handle")
     tile.on("click", lambda _: open_popup(item))
     tile.on("keydown.enter", lambda _: open_popup(item))
     tile.on("keydown.space", lambda _: open_popup(item))
@@ -521,6 +520,8 @@ def _build_review_table(container, kind, safe_items, blocked_items,
     # Per-build state: the checkbox below is the only thing that reads or
     # writes it, and every rebuild starts it unchecked.
     show_all_state = [False]
+    # How many posters are painted; 'Show more' raises it by one batch.
+    shown_limit = [view.BATCH]
     # Own copies: protecting a title drops it from these without a rebuild.
     safe_items, blocked_items = list(safe_items), list(blocked_items)
     with container:
@@ -636,15 +637,29 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                     _render_empty_state(kind, safe_items, blocked_items,
                                         scanned, show_all.value, query)
                     return
-                with perflog.timed("render-rows", items=len(items)):
+                shown, left = view.page(items, shown_limit[0])
+                with perflog.timed("render-rows", items=len(shown)):
                     with ui.element("div").classes("bm-posters"):
-                        for item in items:
+                        for item in shown:
                             _poster_tile(kind, item, item["id"] in removed,
                                          open_popup)
+                if left:
+                    def more():
+                        shown_limit[0] += view.BATCH
+                        render_rows()
 
-        show_all.on_value_change(lambda _: render_rows())
-        search.on_value_change(lambda _: render_rows())
-        sort.on_value_change(lambda _: render_rows())
+                    ui.button("Show %d more" % min(view.BATCH, left),
+                              on_click=more).props(
+                        "outline no-caps data-testid=show-more-%s" % kind)
+
+        def fresh_list():
+            # A new search, sort or close-calls tick starts from the first batch.
+            shown_limit[0] = view.BATCH
+            render_rows()
+
+        show_all.on_value_change(lambda _: fresh_list())
+        search.on_value_change(lambda _: fresh_list())
+        sort.on_value_change(lambda _: fresh_list())
         render_rows()
 
 

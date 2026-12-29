@@ -206,6 +206,33 @@ SORT_OPTIONS = {
 }
 
 
+def _clock(when):
+    hour = when.hour % 12 or 12
+    return "%d:%02d %s" % (hour, when.minute, "am" if when.hour < 12 else "pm")
+
+
+def scan_label(when, now):
+    """'Last scan 6:30 pm' today, 'Last scan yesterday 6:30 pm', otherwise
+    'Last scan 27/12 6:30 pm'. `when` is the scan's local datetime or None."""
+    if when is None:
+        return "Not scanned yet"
+    if when.date() == now.date():
+        return "Last scan " + _clock(when)
+    if when.date() == now.date() - datetime.timedelta(days=1):
+        return "Last scan yesterday " + _clock(when)
+    return "Last scan %s %s" % (when.strftime("%d/%m"), _clock(when))
+
+
+# Posters painted per batch; 'Show more' adds the next batch. Search and sort
+# run over the whole list first, so every title stays reachable.
+BATCH = 60
+
+
+def page(items, limit):
+    """The first `limit` items and how many come after them."""
+    return items[:limit], max(0, len(items) - limit)
+
+
 def filter_sort(items, query, sort):
     """Search (case-insensitive substring of the title) then sort. Display
     only: it never adds an item, so nothing can become offerable here. An

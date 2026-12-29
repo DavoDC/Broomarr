@@ -24,7 +24,9 @@ import capture  # noqa: E402  (same browser and demo server as scripts/capture.p
 
 SCENARIO = "perf-450"
 ROWS = 'document.querySelectorAll(\'[data-testid^="row-movie-"]\')'
-FIRST_ROW = 'document.querySelector(\'[data-testid^="row-movie-"]\')'
+NOTE_VISIBLE = ("(function(){var n=document.querySelector('[data-testid=\"close-calls-note\"]');"
+                "return !!n&&n.offsetParent!==null;})()")
+FIRST_ROW ='document.querySelector(\'[data-testid^="row-movie-"]\')'
 SET_VALUE = ("var box=document.querySelector('[data-testid=\"search-movie\"]');"
              "var el=box&&box.matches('input')?box:box.querySelector('input');"
              "var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
@@ -40,14 +42,14 @@ STEPS = (
     ("tick Show close calls", None,
      "window.__pc=" + ROWS + ".length;"
      "document.querySelector('[data-testid=\"show-close-calls-movie\"]').click();",
-     ROWS + ".length>window.__pc"),
+     NOTE_VISIBLE),
     ("type in search", None,
      "window.__pc=" + ROWS + ".length;" + (SET_VALUE % "'Fixture Film 04'"),
      ROWS + ".length!==window.__pc"),
     ("change sort", "(function(){" + (SET_VALUE % "''") + "})();",
      "window.__first=(" + FIRST_ROW + "||{innerText:''}).innerText;"
      "var opt=[].find.call(document.querySelectorAll('.q-menu .q-item'),"
-     "function(e){return e.textContent.indexOf('Size, largest first')>=0;});"
+     "function(e){return e.textContent.indexOf('Title A-Z')>=0;});"
      "if(opt)opt.click();",
      "(" + FIRST_ROW + "||{innerText:''}).innerText!==window.__first"),
     ("open popup", None,
@@ -55,12 +57,12 @@ STEPS = (
      "!!document.querySelector('[data-testid=\"popup-close\"]')"),
 )
 
-PREP_SORT_MENU = ("(async function(){"
-                  "document.querySelector('[data-testid=\"sort-movie\"] .q-field__control').click();"
-                  "var end=performance.now()+4000;"
+PREP_SORT_MENU = ("(async function(){var end=performance.now()+6000;"
                   "while(!document.querySelector('.q-menu .q-item')&&performance.now()<end)"
-                  "{await new Promise(function(r){setTimeout(r,20);});}"
-                  "return true;})()")
+                  "{var c=document.querySelector('[data-testid=\"sort-movie\"] .q-field__control');"
+                  "if(c)c.click();"
+                  "await new Promise(function(r){setTimeout(r,300);});}"
+                  "return !!document.querySelector('.q-menu .q-item');})()")
 
 TIMED_TEMPLATE = ("(async function(){var t=performance.now();try{%(body)s}"
                   "catch(e){return 'error: '+e.message;}"
