@@ -98,11 +98,6 @@ def test_old_drawer_is_gone():
     assert "drawer" not in source
 
 
-def test_blocked_tab_opens_the_same_popup():
-    body = _function_body(_read("main.py"), "def _build_blocked(")
-    assert "_item_popup(" in body
-
-
 # -- Pure rules (gui/view.py) -----------------------------------------------
 
 def test_remove_summary_is_gone_with_the_confirm_box():
@@ -156,13 +151,6 @@ def test_blocked_item_shows_each_recorded_reason_as_a_cross_and_no_tick():
 def test_item_with_no_recorded_verdict_is_never_ticked():
     lines = view.condition_lines("movie", {"safe": False, "reasons": []})
     assert lines and not any(met for met, _ in lines)
-
-
-def test_blocked_rows_say_which_kind_they_are():
-    rows = view.blocked_rows(
-        [{"id": 1, "title": "A", "reasons": ["x"], "size_gb": 1.0}],
-        [{"id": 2, "title": "B", "reasons": ["y"], "size_gb": 2.0}])
-    assert sorted(r["kind"] for r in rows) == ["movie", "tv"]
 
 
 def test_howto_no_longer_names_the_evidence_button_or_the_confirm_box():

@@ -30,7 +30,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
-TABS = ("dashboard", "tv", "movies", "blocked", "protected", "history", "howto")
+TABS = ("dashboard", "tv", "movies", "protected", "history", "howto")
 # missing-config is left out on purpose: that page is a single config error screen with no tabs.
 SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down",
              "long-text", "huge-list", "in-flight")
@@ -40,7 +40,7 @@ PHONE_MAX = 500  # at or below this width a horizontal scrollbar is a failure
 CHROME_CANDIDATES = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                      r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
 
-BUILD_RE = re.compile(r'<[^>]*data-testid="build-footer"[^>]*>\s*Broomarr\s+[0-9a-f]{7,40}\b')
+BUILD_RE = re.compile(r'<[^>]*data-testid="build-footer"[^>]*>\s*(?:[0-9a-f]{7,40}\s+(?:\d{2}/\d{2}/\d{4}\s+)?\d{1,2}:\d{2}(?:am|pm)|build unknown)')
 
 
 def find_chrome():

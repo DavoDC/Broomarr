@@ -86,8 +86,7 @@ def test_root_renders_with_markers(server):
         assert marker in body, marker
 
 
-@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
-                                 "history"])
+@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "history"])
 def test_every_tab_deep_link_renders(server, tab):
     code, body = _get(server, "/?tab=%s" % tab)
     assert code == 200
@@ -104,7 +103,7 @@ def test_status_json(server):
     assert code == 200
     data = json.loads(body)
     assert data["demo"] is True
-    assert data["tabs"] == ["dashboard", "tv", "movies", "blocked",
+    assert data["tabs"] == ["dashboard", "tv", "movies",
                             "protected", "history", "howto"]
     assert "hold" not in data["counts"]
     assert data["last_scan"]
@@ -122,11 +121,10 @@ def test_tab_content_carries_drive_handles(server):
         assert marker in tv, marker
 
 
-@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
-                                 "history"])
+@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "history"])
 def test_every_page_has_the_build_footer(server, tab):
     import buildinfo
-    line = buildinfo.format_line(buildinfo.describe(), demo=True)
+    line = buildinfo.footer_stamp(buildinfo.describe(), demo=True)
     _, body = _get(server, "/?tab=%s" % tab)
     assert "build-footer" in body
     assert line in body

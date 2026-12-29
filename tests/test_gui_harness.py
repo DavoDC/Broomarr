@@ -71,7 +71,7 @@ def test_api_build_returns_line_and_boot_id(tmp_path):
     assert code == 200
     data = json.loads(body)
     assert set(data) == {"line", "boot_id"}
-    assert data["line"].startswith("Broomarr ")
+    assert "Broomarr" not in data["line"]
     assert data["boot_id"] == json.loads(st)["build_id"]
 
 

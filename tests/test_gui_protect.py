@@ -12,7 +12,7 @@ from gui import config, demo, status, view
 
 GUI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "gui")
-LABELS = {t: t for t in ("dashboard", "tv", "movies", "blocked", "protected",
+LABELS = {t: t for t in ("dashboard", "tv", "movies", "protected",
                          "history", "howto")}
 
 
@@ -99,12 +99,12 @@ def test_counts_lists_and_reclaimable_drop_without_a_rescan(seeded):
     assert now["stats"]["tv"][3] != stats["stats"]["tv"][3]
 
 
-def test_a_protected_blocked_title_leaves_the_blocked_list(seeded):
+def test_a_protected_blocked_title_leaves_the_review_rows(seeded):
     store, _, _ = seeded
     item = _first(store, "tv", "blocked")
     store.protect_item("tv", item)
-    rows = status.tab_state(store, "blocked", LABELS)["rows"]
-    assert ("tv", item["id"]) not in [(r["kind"], r["id"]) for r in rows]
+    rows = status.tab_state(store, "tv", LABELS)["rows"]
+    assert item["id"] not in [r["id"] for r in rows if r["verdict"] == "blocked"]
 
 
 def test_a_new_scan_keeps_a_protected_title_hidden(seeded):
@@ -216,21 +216,12 @@ def test_can_protect(admin, removed, expected):
 
 # -- cards and popups ---------------------------------------------------------
 
-def test_cards_carry_labelled_remove_and_protect_buttons():
+def test_cards_carry_one_handle_button_and_no_remove_or_protect():
     body = _body(_read("main.py"), "def _poster_tile(")
-    assert 'ui.button("Remove", icon="delete_outline"' in body
-    assert 'ui.button("Protect", icon="favorite_border"' in body
-    assert "view.can_remove(" in body and "view.can_protect(" in body
-    assert "auth.is_admin()" in body
-    # Remove on the card only opens the details popup.
+    assert 'aria-label="Handle"' in body
+    assert "open_popup(item)" in body
     assert "do_remove" not in body and "on_remove" not in body
     assert "bm-poster-trash" not in _read("main.py") + _read("chrome.py")
-
-
-def test_blocked_tab_rows_offer_protect_only():
-    body = _body(_read("main.py"), "def _build_blocked(")
-    assert 'ui.button("Protect", icon="favorite_border"' in body
-    assert 'ui.button("Remove"' not in body
 
 
 def test_protect_asks_first_with_yes_and_cancel():

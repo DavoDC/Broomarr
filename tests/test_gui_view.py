@@ -58,9 +58,10 @@ def test_empty_state_scanned_but_no_candidates_at_all():
     assert key == "no-candidates"
 
 
-def test_empty_state_nothing_safe_points_at_the_blocked_items():
+def test_empty_state_nothing_safe_points_at_the_close_calls():
     key, message = view.empty_state(True, 0, 4, False, "", 0)
-    assert key == "nothing-safe" and "4 blocked" in message
+    assert key == "nothing-safe" and "4 close call" in message
+    assert "blocked" not in message
 
 
 def test_empty_state_everything_filtered_by_search():
@@ -158,21 +159,6 @@ def test_plural_reads_as_english_not_parenthesised():
     assert view.plural(0, "day") == "0 days"
     assert view.plural(3, "movie") == "3 movies"
     assert view.plural(2, "friendly name") == "2 friendly names"
-
-
-def test_blocked_rows_say_tv_or_movie_and_keep_the_sort():
-    tv = [{"id": 1, "title": "T", "reasons": ["a", "b"], "size_gb": 1.0}]
-    mv = [{"id": 2, "title": "M", "reasons": ["a"], "size_gb": 5.0}]
-    rows = view.blocked_rows(tv, mv)
-    assert [(r["title"], r["kind_label"]) for r in rows] == [
-        ("M", "Movie"), ("T", "TV show")]
-
-
-def test_blocked_rows_testids_unique_when_ids_collide():
-    tv = [{"id": 7, "title": "T", "reasons": ["a"], "size_gb": 1.0}]
-    mv = [{"id": 7, "title": "M", "reasons": ["a"], "size_gb": 2.0}]
-    ids = [r["testid"] for r in view.blocked_rows(tv, mv)]
-    assert sorted(ids) == ["row-blocked-movie-7", "row-blocked-tv-7"]
 
 
 def test_card_style_lives_in_view_not_main():

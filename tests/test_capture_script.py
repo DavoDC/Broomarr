@@ -12,7 +12,7 @@ GOOD = ('<html data-hscroll="no" data-content-len="24" data-debug="ok" data-debu
         '<div id="error-banner" hidden></div>'
         '<button data-testid="tab-tv" aria-selected="true" role="tab">tv</button>'
         '<div data-testid="tab-content">Some real content here</div>'
-        '<span data-testid="build-footer">Broomarr a24c457 2026-10-11 (DEMO)</span>'
+        '<span data-testid="build-footer">a24c457 7:54pm DEMO</span>'
         '</body></html>')
 
 
@@ -36,7 +36,7 @@ def test_app_error_in_console_fails():
 
 
 def test_missing_build_line_fails():
-    dom = GOOD.replace("Broomarr a24c457 2026-10-11 (DEMO)", "")
+    dom = GOOD.replace("a24c457 7:54pm DEMO", "")
     assert any("build" in p for p in capture.verify_dom("tv", dom, ""))
 
 

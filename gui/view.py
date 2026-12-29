@@ -186,10 +186,10 @@ def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
         return ("filtered",
                 "Nothing matches \"%s\". Clear the search%s to see the "
                 "rest." % (query, "" if show_blocked
-                           else " or tick Show blocked items too"))
+                           else " or tick Show close calls too"))
     return ("nothing-safe",
             "The last scan found nothing safe to remove. "
-            "%d blocked item(s) are hidden - tick Show blocked items too "
+            "%d close call(s) are hidden - tick Show close calls too "
             "to see why each one is held back." % n_blocked)
 
 
@@ -339,15 +339,10 @@ def _items(n):
     return plural(n, "item")
 
 
-def blocked_rows(tv_blocked, movie_blocked):
-    """Both sides' blocked items, fewest reasons then largest first, each
-    tagged so a TV show and a movie of similar title are told apart."""
-    rows = ([dict(i, kind="tv", kind_label="TV show",
-                  testid="row-blocked-tv-%s" % i["id"]) for i in tv_blocked]
-            + [dict(i, kind="movie", kind_label="Movie",
-                    testid="row-blocked-movie-%s" % i["id"])
-               for i in movie_blocked])
-    return sorted(rows, key=lambda i: (len(i["reasons"]), -i["size_gb"]))
+# Shown under the toolbar when "Show close calls" is ticked: the held-back
+# items are listed, but they are not safe to remove, so say so once.
+CLOSE_CALLS_NOTE = ("Close calls are not safe to remove yet. "
+                    "Open one to see why.")
 
 
 def headline(scanned, safe, problem=None, in_flight=False):

@@ -3,7 +3,7 @@
 Run:  python -m gui.main   (or scripts/run-gui.bat on Windows)
 
 Six tabs behind a left nav, grouped by mutate-vs-observe, per
-docs/design/gui-design.md: REVIEW (Dashboard, TV Shows, Movies, Blocked) is
+docs/design/gui-design.md: REVIEW (Dashboard, TV Shows, Movies) is
 read-only. TV Shows and Movies show a poster grid; a click opens one popup
 with the conditions and, for an admin on a safe item, a tickbox and the
 Remove button. That button is the only write path: it calls reclaim.py,
@@ -51,7 +51,7 @@ DEMO = False
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
-    ("REVIEW", ["dashboard", "tv", "movies", "blocked", "protected"]),
+    ("REVIEW", ["dashboard", "tv", "movies", "protected"]),
     ("RECLAIM", ["history"]),
     ("HELP", ["howto"]),
 ]
@@ -60,7 +60,6 @@ TAB_LABELS = {
     "dashboard": "Dashboard",
     "tv": "TV shows",
     "movies": "Movies",
-    "blocked": "Blocked",
     "protected": "Protected",
     "history": "History",
     "howto": "How it works",
@@ -312,7 +311,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     line per condition (view.condition_lines). No fact appears twice. The
     buttons sit along the bottom: Remove (only for a safe item, an admin, not
     yet removed; this popup is the confirm step), Protect and Close.
-    `on_remove` is None on the Blocked tab."""
+    `on_remove` is None for a close call (blocked item)."""
     body.clear()
     admin = auth.is_admin()
     show_remove = on_remove is not None and view.can_remove(
@@ -376,11 +375,10 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 "flat no-caps data-testid=popup-close")
 
 
-def _poster_tile(kind, item, is_removed, open_popup, on_protect):
+def _poster_tile(kind, item, is_removed, open_popup):
     """One grid cell: the poster (lazy, 2:3), a safe or blocked badge with the
-    size, the title on one line, then the card buttons. The tile opens the
-    popup by click, Enter or Space; so does Remove, which deletes nothing
-    itself."""
+    size, the title on one line, then one Handle button. The tile and Handle
+    open the same popup; Remove and Protect live there, not on the card."""
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with ui.element("div").classes("bm-card"):
         with ui.element("div").classes("bm-poster").props(
@@ -402,21 +400,15 @@ def _poster_tile(kind, item, is_removed, open_popup, on_protect):
                 ui.label(title).style(
                     "max-width:100%;white-space:nowrap;overflow:hidden;"
                     "text-overflow:ellipsis;font-size:13px;")
-        admin = auth.is_admin()
-        show_remove = view.can_remove(item["safe"], admin, is_removed)
-        show_protect = view.can_protect(admin, is_removed)
-        if show_remove or show_protect:
-            with ui.element("div").classes("bm-card-actions"):
-                if show_remove:
-                    ui.button("Remove", icon="delete_outline",
-                              on_click=lambda _: open_popup(item)).props(
-                        "flat dense no-caps "
-                        "data-testid=card-remove-%s-%s" % (kind, item["id"]))
-                if show_protect:
-                    ui.button("Protect", icon="favorite_border",
-                              on_click=lambda _: on_protect(kind, item)).props(
-                        "flat dense no-caps "
-                        "data-testid=card-protect-%s-%s" % (kind, item["id"]))
+        # One Handle button, safe or close call: it opens the same popup as
+        # the poster, where Remove and Protect are offered.
+        with ui.element("div").classes("bm-card-actions"):
+            with ui.button(on_click=lambda _: open_popup(item)).props(
+                    'flat dense round aria-label="Handle" '
+                    "data-testid=handle-%s-%s" % (kind, item["id"])):
+                ui.element("img").props('src=/favicon.svg alt=""').style(
+                    "width:18px;height:18px;")
+                ui.tooltip("Handle")
     tile.on("click", lambda _: open_popup(item))
     tile.on("keydown.enter", lambda _: open_popup(item))
     tile.on("keydown.space", lambda _: open_popup(item))
@@ -524,9 +516,6 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             return
 
         with ui.row().classes("w-full items-center"):
-            show_all = ui.checkbox(
-                "Show blocked items too", value=show_all_state[0]).props(
-                "data-testid=show-blocked-%s" % kind)
             search = ui.input(placeholder="Search titles").props(
                 "dense outlined clearable aria-label=\"Search titles\" "
                 "data-testid=search-%s" % kind)
@@ -534,6 +523,14 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                              label="Sort").props(
                 "dense outlined data-testid=sort-%s" % kind).style(
                 "min-width:200px;")
+            show_all = ui.checkbox(
+                "Show close calls", value=show_all_state[0]).props(
+                "data-testid=show-close-calls-%s" % kind)
+        # Under the toolbar, only while "Show close calls" is ticked.
+        close_note = ui.label(view.CLOSE_CALLS_NOTE).props(
+            "data-testid=close-calls-note").style(
+            "color:var(--text-secondary);font-size:13px;")
+        close_note.bind_visibility_from(show_all, "value")
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
@@ -625,7 +622,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 with ui.element("div").classes("bm-posters"):
                     for item in items:
                         _poster_tile(kind, item, item["id"] in removed,
-                                     open_popup, keep)
+                                     open_popup)
 
         show_all.on_value_change(lambda _: render_rows())
         search.on_value_change(lambda _: render_rows())
@@ -655,61 +652,6 @@ def _build_movies(container):
     _build_review_table(container, "movie", (movies or {}).get("safe", []),
                         (movies or {}).get("blocked", []),
                         scanned=scan is not None)
-
-
-def _build_blocked(container):
-    with container:
-        ui.label(TAB_LABELS["blocked"]).classes("text-lg font-bold")
-        ui.label("Everything a count-based rule would get wrong. Nothing here "
-                "can be removed, deliberately. Protect keeps a title for "
-                "good.").style("color:var(--text-secondary);")
-        scan = STORE.load_cached_scan() or {}
-        tv_blocked = (scan.get("tv") or {}).get("blocked", [])
-        movie_blocked = ((scan.get("movies") or {}).get("blocked", [])
-                        if scan.get("movies") else [])
-        all_blocked = view.blocked_rows(tv_blocked, movie_blocked)
-        if not all_blocked:
-            ui.label("Nothing is blocked - or nothing has been scanned yet.")
-            return
-        # Same popup as the TV and Movies grids, with no removal: blocked
-        # items never get a Remove button.
-        popup, popup_body = _make_popup()
-        client_id = _current_client_id()
-
-        def keep(kind, item):
-            _ask_keep(container, kind, item,
-                      lambda _: build_active_tab(client_id))
-
-        def open_blocked(item):
-            _item_popup(popup_body, popup, item["kind"], item,
-                        False, None, keep)
-            popup.open()
-
-        admin = auth.is_admin()
-        for item in all_blocked:
-            with ui.column().style(view._card_style("gap:6px;")).classes(
-                    "w-full"):
-                row = ui.column().classes("w-full bm-link").props(
-                    "data-testid=%s role=button tabindex=0" % item["testid"])
-                row.on("click", lambda _, i=item: open_blocked(i))
-                row.on("keydown.enter", lambda _, i=item: open_blocked(i))
-                row.on("keydown.space", lambda _, i=item: open_blocked(i))
-                with row:
-                    with ui.row().classes("items-baseline gap-2"):
-                        ui.label(item["title"]).classes("font-bold")
-                        ui.label(item["kind_label"]).style(
-                            "color:var(--text-secondary);font-size:12px;")
-                    with ui.element("ul").style(
-                            "margin:0;padding-left:1.2em;list-style:disc;"):
-                        for reason in item["reasons"]:
-                            with ui.element("li"):
-                                ui.label(reason)
-                if view.can_protect(admin, False):
-                    ui.button("Protect", icon="favorite_border",
-                              on_click=lambda _, i=item: keep(i["kind"], i)
-                              ).props("outline dense no-caps "
-                                      "data-testid=card-protect-%s-%s"
-                                      % (item["kind"], item["id"]))
 
 
 def _build_protected(container):
@@ -814,7 +756,6 @@ BUILDERS = {
     "dashboard": _build_dashboard,
     "tv": _build_tv,
     "movies": _build_movies,
-    "blocked": _build_blocked,
     "protected": _build_protected,
     "history": _build_history,
     "howto": _build_howto,
@@ -1031,8 +972,13 @@ def index(tab: str = "dashboard"):
                 "role=tablist aria-orientation=vertical").style(
                 "width:220px;background:var(--bg-sidebar);padding:16px 0;"
                 "min-height:100vh;gap:4px;"):
-            ui.label("Broomarr").classes("text-lg font-bold").style(
-                "padding:0 16px;")
+            with ui.row().classes("items-center no-wrap").style(
+                    "padding:0 16px;gap:10px;"):
+                ui.element("img").props(
+                    'src=/favicon.svg alt="" width=36 height=36').style(
+                    "width:36px;height:36px;flex:0 0 auto;")
+                ui.label("Broomarr").classes("font-bold").style(
+                    "font-size:30px;line-height:1.1;")
             if DEMO:
                 ui.label("DEMO DATA").props("data-testid=demo-badge").style(
                     "margin:0 16px;background:%s;color:var(--on-accent);padding:1px 8px;"
@@ -1046,10 +992,10 @@ def index(tab: str = "dashboard"):
                     "font-weight:700;width:fit-content;"
                     % (AMBER_COLOR, AMBER_COLOR))
             scan_button = ui.button("Scan").props(
-                "size=lg unelevated no-caps icon=refresh "
+                "unelevated no-caps icon=refresh "
                 "data-testid=rescan-button").style(
-                "margin:8px 16px 0;width:calc(100% - 32px);height:56px;"
-                "font-size:18px;font-weight:700;").classes("bm-scan")
+                "margin:8px 16px 0;width:calc(100% - 32px);"
+                "font-size:14px;font-weight:600;").classes("bm-scan")
             # Beside the button, so it never covers the menu under it.
             with scan_button:
                 ui.tooltip(

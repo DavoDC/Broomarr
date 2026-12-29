@@ -51,7 +51,7 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | `rows` | What the tab paints as rows (empty on dashboard and howto). |
 | `counts` | Tab specific counts, below. |
 
-Row shapes. Review tabs (tv, movies, blocked): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and blocked rows once "show blocked" is ticked. Protected: `{kind, id, title, kind_label, added, added_at, testid}`. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`. There is no queue tab payload: a PENDING item appears only as a Remove button on its review row.
+Row shapes. Review tabs (tv, movies): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and close calls (blocked rows) once "Show close calls" is ticked. There is no Blocked tab. Protected: `{kind, id, title, kind_label, added, added_at, testid}`. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`. There is no queue tab payload: a PENDING item appears only as a Remove button on its review row.
 
 Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; protected `{protected}`; history `{removed}`; dashboard `{safe, safe_tv, safe_movies, blocked, history}`.
 

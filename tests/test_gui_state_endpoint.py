@@ -37,8 +37,6 @@ def test_counts_agree_with_status_counts(seeded):
     assert len(tv["rows"]) == counts["tv"]
     hist = status.tab_state(seeded, "history", main.TAB_LABELS)
     assert len(hist["rows"]) == counts["history"]
-    blocked = status.tab_state(seeded, "blocked", main.TAB_LABELS)
-    assert len(blocked["rows"]) == counts["blocked"]
     dash = status.tab_state(seeded, "dashboard", main.TAB_LABELS)
     assert dash["counts"]["safe"] == counts["dashboard"]
 

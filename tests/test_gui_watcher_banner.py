@@ -7,7 +7,7 @@ pytest.importorskip("nicegui")
 from gui import config, data, demo  # noqa: E402
 from gui_server import demo_server, get  # noqa: E402
 
-REVIEW_TABS = ["dashboard", "tv", "movies", "blocked"]
+REVIEW_TABS = ["dashboard", "tv", "movies"]
 
 
 @pytest.fixture

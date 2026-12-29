@@ -11,15 +11,17 @@ def set_demo(value):
 
 
 def footer_text():
-    return buildinfo.format_line(buildinfo.describe(), demo=DEMO)
+    return buildinfo.footer_stamp(buildinfo.describe(), demo=DEMO)
 
 
 def render_footer():
-    """Fixed bottom strip: repo, short sha, commit date, DEMO when relevant."""
+    """Fixed strip at the foot of the sidebar, bottom left: short sha and commit
+    time (the day too when not today), DEMO when relevant. No app name."""
     ui.label(footer_text()).classes("bm-footer").props(
         "data-testid=build-footer").style(
-        "position:fixed;bottom:0;right:0;padding:2px 10px;font-size:11px;"
-        "color:var(--text-tertiary);background:var(--bg-sidebar);border-top-left-radius:6px;"
+        "position:fixed;bottom:0;left:0;width:220px;box-sizing:border-box;"
+        "padding:2px 10px;font-size:11px;"
+        "color:var(--text-tertiary);background:var(--bg-sidebar);border-top-right-radius:6px;"
         "z-index:1000;")
 
 
@@ -125,7 +127,7 @@ def base_css():
         ".bm-hold-row .bm-track{flex:1 1 100% !important;order:3;}"
         ".bm-hold-row{gap:6px 12px !important;}"
         ".bm-footer{position:static !important;display:block;"
-        "text-align:right;border-radius:0 !important;}}"
+        "text-align:left;border-radius:0 !important;}}"
         "@media (prefers-reduced-motion: reduce){"
         "*,*::before,*::after{transition:none !important;"
         "animation:none !important;scroll-behavior:auto !important;}}"

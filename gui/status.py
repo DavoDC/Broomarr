@@ -138,7 +138,7 @@ def dashboard_problem(store, scan):
 
 def tab_state(store, tab, tab_labels):
     """What one tab shows, as data: the rows its page paints (a review tab
-    paints safe rows by default and blocked rows once 'show blocked' is
+    paints safe rows by default and close calls once 'Show close calls' is
     ticked; this lists both, tagged by verdict) and the counts around them.
     Read-only: the cached scan, the queue and the history. None for an
     unknown tab.
@@ -155,13 +155,6 @@ def tab_state(store, tab, tab_labels):
         payload["rows"] = rows
         payload["counts"] = {"safe": _count(rows, "safe"),
                              "blocked": _count(rows, "blocked")}
-    elif tab == "blocked":
-        rows = [r for r in (_review_rows(scan, "tv", "tv")
-                            + _review_rows(scan, "movies", "movie"))
-                if r["verdict"] == "blocked"]
-        rows.sort(key=lambda r: (len(r["reasons"]), -(r["size_gb"] or 0)))
-        payload["rows"] = rows
-        payload["counts"] = {"blocked": len(rows)}
     elif tab == "dashboard":
         tv = _review_rows(scan, "tv", "tv")
         movies = _review_rows(scan, "movies", "movie")

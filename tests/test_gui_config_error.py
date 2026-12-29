@@ -71,8 +71,7 @@ def server(tmp_path_factory):
         yield port
 
 
-@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
-                                 "history"])
+@pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "history"])
 def test_every_tab_shows_the_friendly_screen(server, tab):
     code, body = get(server, "/?tab=%s" % tab)
     assert code == 200

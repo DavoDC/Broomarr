@@ -5,7 +5,7 @@ This is the entry point for the look and behavior of the web interface only. The
 ## Principles
 
 - **Believed about deletions.** The interface exists so a person can trust what it says before anything is removed. Copy is derived from state, never written beside it, and a test checks the headline and sidebar against the counts for every demo scenario.
-- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies, Blocked) only read. The one write-capable control is the Remove button on a safe row, and its Delete button on the confirm dialog is the only red on the screen.
+- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies) only read. The one write-capable control is the Remove button on a safe row, and its Delete button on the confirm dialog is the only red on the screen.
 - **Empty states say which kind of empty.** Never scanned, nothing is safe, the watcher matches nobody and a service being down are four different screens.
 - **Local only.** Loopback bind, Host allowlist, same-origin writes and a per-launch token (see the Request guard section of `CLAUDE.md`). No external fonts, scripts, styles or images: the page loads nothing from the internet, and a test enforces it.
 
