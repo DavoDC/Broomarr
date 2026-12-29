@@ -59,6 +59,23 @@ def how_long_ago(days):
     return "%d weeks ago" % (days // 7)
 
 
+def _days_since(value, today=None):
+    """Whole days from an ISO date (the scan's last_watched) to today, or None."""
+    try:
+        when = datetime.date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+    return ((today or datetime.date.today()) - when).days
+
+
+def _day_text(value):
+    """'2026-11-19' as '19/11/2026'; anything that is not a date is shown as it is."""
+    try:
+        return datetime.date.fromisoformat(str(value)[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return str(value)
+
+
 def _watch_date_text(kind, days):
     if days is None:
         return ("Last episode watched (date not recorded)" if kind == "tv"
@@ -108,6 +125,8 @@ def condition_lines(kind, item):
     if item.get("safe"):
         names = TV_CONDITIONS if kind == "tv" else MOVIE_CONDITIONS
         days = item.get("days_since_watched")
+        if days is None:
+            days = _days_since(item.get("last_watched"))
         return [(True, _watch_date_text(kind, days) if name == _WATCH_DATE
                  else name) for name in names]
     reasons = list(item.get("reasons") or [])
@@ -263,7 +282,7 @@ def evidence_facts(kind, item):
     if item.get("watcher_matched"):
         facts.append(("Watcher", item["watcher_matched"]))
     if item.get("last_watched"):
-        facts.append(("Last watched", item["last_watched"]))
+        facts.append(("Last watched", _day_text(item["last_watched"])))
     if kind == "tv" and item.get("episodes_on_disk") is not None:
         facts.append(("Episodes", "%d on disk, %d watched" % (
             item["episodes_on_disk"], item.get("episodes_watched", 0))))
