@@ -76,3 +76,12 @@ def test_server_serves_the_state_favicon_and_links_it(tmp_path):
         html = get(port, "/?tab=dashboard")[1].replace('\\"', '"')
         assert re.search(r'rel="icon"[^>]*href="/favicon.svg', html) or \
             'href="/favicon.svg' in html
+
+
+def test_service_check_uses_plain_words(tmp_path):
+    store = demo.build(str(tmp_path))[0]
+    text = " ".join("%s %s" % (name, msg)
+                    for name, _, msg in store.check_health())
+    assert "in watch history" in text
+    for raw in ("friendly name", "matches", "watcher '"):
+        assert raw not in text

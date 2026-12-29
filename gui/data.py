@@ -284,13 +284,13 @@ class Data:
             friendly_names = broomarr._friendly_names(index)
             results.append(("Tautulli", True,
                            plural(len(friendly_names),
-                                  "distinct friendly name")))
+                                  "viewer") + " in watch history"))
         except broomarr.SERVICE_ERRORS as exc:
             results.append(("Tautulli", False, str(exc)))
         watcher_ok = any(self.lib.matches_watcher(n) for n in friendly_names)
-        results.append(("watcher %r" % self.lib.watcher, watcher_ok,
-                        "matches a Tautulli friendly name" if watcher_ok
-                        else "matches nobody seen in history"))
+        results.append(("Watched by %s" % self.lib.watcher, watcher_ok,
+                        "found in watch history" if watcher_ok
+                        else "not found in watch history"))
         return results
 
     def queue(self):
