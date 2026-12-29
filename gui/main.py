@@ -178,7 +178,7 @@ def _build_dashboard(container):
             ui.label("Services").classes("bm-section")
             dots_row = ui.row().classes("items-center").style("gap:20px;")
             recheck_button = ui.button("Recheck").props(
-                "outline dense data-testid=health-button")
+                "outline dense no-caps data-testid=health-button")
             recheck_button.tooltip(
                 "Tests that Sonarr, Radarr and Tautulli answer. Does not scan.")
 
@@ -908,7 +908,7 @@ def index(tab: str = "dashboard"):
                             ui.navigate.to("/login")
 
                         ui.button("Log out", on_click=do_logout).props(
-                            "flat dense size=sm")
+                            "flat dense no-caps size=sm")
 
             def switch(key, initial=False):
                 tab_state_for(client_id)["key"] = key
@@ -942,7 +942,7 @@ def index(tab: str = "dashboard"):
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
-                    ).props("flat align=left icon=%s data-testid=tab-%s "
+                    ).props("flat no-caps align=left icon=%s data-testid=tab-%s "
                             "role=tab aria-selected=false"
                             % (view.TAB_ICONS[key], key)).style(
                         view.nav_button_style(False))
