@@ -23,20 +23,15 @@ def test_headline_claims_match_the_counts(scene):
     scenario, store, state = scene
     text, tone = state["headline"]["text"], state["headline"]["tone"]
     counts = state["counts"]
-    pending = state["hold_preview"]["total"]
     if "safe to remove, " in text:
         assert counts["safe"] > 0 and tone == "safe"
-    if "waiting for your decision" in text:
-        assert pending > 0 and tone == "hold"
-    if "in hold" in text:
-        assert pending > 0
     if text.startswith("Not scanned yet"):
         assert not state["scanned"] and tone == "idle"
     if not state["scanned"]:
         assert not text.startswith(("Nothing needs you", "1 item", "0 item"))
         assert "safe to remove, " not in text
     if text.startswith("Nothing needs you"):
-        assert state["scanned"] and counts["safe"] == 0 and pending == 0
+        assert state["scanned"] and counts["safe"] == 0
     if tone == "problem":
         assert "safe to remove" not in text and "nothing needs you" not in text.lower()
 
@@ -53,16 +48,13 @@ def test_trouble_states_never_read_as_all_good(scene):
         assert tone == "idle" and state["stats"] == {"tv": [], "movies": []}
 
 
-def test_sidebar_age_and_hold_badge_follow_the_state(scene):
+def test_sidebar_age_follows_the_state(scene):
     scenario, store, state = scene
     age = data.format_age(store.scan_age_days())
     if scenario == "never-scanned":
         assert age == "not scanned yet"
     else:
         assert age.startswith("scanned")
-    pending = state["hold_preview"]["total"]
-    label = view.hold_label(main.TAB_LABELS["hold"], pending)
-    assert (("(%d)" % pending) in label) == (pending > 0)
 
 
 def test_service_dots_never_claim_up_for_an_unchecked_service():

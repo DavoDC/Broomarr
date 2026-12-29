@@ -1137,9 +1137,8 @@ Broomarr - which TV shows and movies are actually safe to delete?
 
 This command-line scan never deletes anything - it only ever prints a list;
 you delete through Sonarr or Radarr yourself. Removing something for real
-happens through the GUI (python -m gui.main), which holds a flagged
-candidate and asks you to confirm twice, days apart, before anything is
-deleted.
+happens through the GUI (python -m gui.main): you press Remove on a safe
+row and confirm one dialog, and only then is anything deleted.
 """
 
 

@@ -5,40 +5,29 @@ destructive action is still gated in reclaim.py.
 """
 
 
-def pending_count(queue_items):
-    """Number of PENDING records in a queue's items mapping."""
-    return sum(1 for r in queue_items.values() if r["state"] == "PENDING")
-
-
-def hold_label(base, pending):
-    """Sidebar label for the Hold Queue: the count appears only when > 0."""
-    return "%s (%d)" % (base, pending) if pending else base
-
-
-def confirm_matches(typed):
-    """True only when the typed text is exactly REMOVE (case-sensitive;
-    surrounding whitespace is ignored, as the on-screen hint says)."""
-    return (typed or "").strip() == "REMOVE"
-
-
-def remove_button_props(enabled):
-    """Quasar props for the Hold Queue Remove button. Red appears only once
-    removal is actually possible; until then it is grey and disabled so it
-    cannot read as a live destructive control."""
-    if enabled:
-        return "color=red data-testid=remove-button"
-    return "color=grey disable data-testid=remove-button"
+def remove_summary(items):
+    """The one confirm box's text: a heading that names what will go and how
+    much space it frees, and one line per item. `items` are dicts with
+    "title" and "size_gb". Display only; reclaim.execute() decides.
+    """
+    total = sum(i["size_gb"] for i in items)
+    if len(items) == 1:
+        heading = "Delete %.1f GB of %s?" % (total, items[0]["title"])
+    else:
+        heading = "Delete %d items, %.1f GB in total?" % (len(items), total)
+    lines = ["%s, %.1f GB" % (i["title"], i["size_gb"]) for i in items]
+    return {"heading": heading, "lines": lines, "total_gb": total}
 
 
 def removed_ids(kind, scanned_at, queue_items, history):
     """Service ids of `kind` already removed since the cached scan was taken.
 
     The cached scan lists an item as safe until the next re-scan, even
-    after a person removed it from the Hold Queue; the queue's REMOVED
-    records and the history say otherwise. A removal that predates the scan
-    is ignored, because that scan saw the item afresh (re-added in the
-    service) and its verdict is current. Display only: nothing here can
-    make an item safe or flaggable, it can only withdraw the Flag control.
+    after a person removed it; the queue's REMOVED records and the history
+    say otherwise. A removal that predates the scan is ignored, because that
+    scan saw the item afresh (re-added in the service) and its verdict is
+    current. Display only: nothing here can make an item safe, it can only
+    withdraw the Remove control.
     """
     def newer(record):
         return scanned_at is None or (record.get("removed_at") or 0) >= scanned_at
@@ -70,20 +59,17 @@ def nav_button_style(active):
     return ACTIVE_NAV_STYLE if active else INACTIVE_NAV_STYLE
 
 
-def status_lines(cfg, default_hold=None):
-    """The sidebar footer: the three settings as plain sentences."""
+def status_lines(cfg):
+    """The sidebar footer: the two settings that still matter, as sentences."""
     def shown(key, default=None):
         value = cfg.get(key, default)
         return None if value in (None, "") else value
 
     watcher, quiet = shown("watcher"), shown("quiet_days")
-    hold = shown("hold_days", default_hold)
     return [
         "Watched by %s" % watcher if watcher else "No watcher set",
         "Kept %s after watching" % plural(int(quiet), "day")
         if quiet is not None else "Quiet period not set",
-        "%d-day wait before removal" % int(hold)
-        if hold is not None else "Wait before removal not set",
     ]
 
 
@@ -192,10 +178,9 @@ def evidence_facts(kind, item, quiet_days):
     return facts
 
 
-def page_title(pending):
-    """Browser-tab title: the app name on every view (it never changes as you
-    move about), plus the pending hold-queue count when there is one."""
-    return "Broomarr (%d)" % pending if pending else "Broomarr"
+def page_title():
+    """Browser-tab title: the app name on every view. It never changes."""
+    return "Broomarr"
 
 
 def evidence_verdict(evidence):
@@ -211,21 +196,6 @@ def evidence_verdict(evidence):
     return ["- %s" % reason for reason in evidence["reasons"]]
 
 
-def hold_section_style(section):
-    """Header and row styles for the Hold Queue's two physically separate
-    lists, so ON HOLD (slate, waiting) and READY TO REMOVE (amber, a person
-    can act) cannot read as one list with two captions."""
-    if section == "ready":
-        return {"header": "margin-top:16px;color:var(--amber);"
-                          "border-left:3px solid var(--amber);"
-                          "padding-left:8px;",
-                "row": "border-left:3px solid var(--amber);"
-                       "background:var(--bg-warn);"}
-    return {"header": "margin-top:12px;color:var(--text-secondary);"
-                      "border-left:3px solid var(--slate);padding-left:8px;",
-            "row": "border-left:3px solid var(--slate);"}
-
-
 def header_text(group, tab_label):
     """Header-bar breadcrumb: which group, and so which kind of page."""
     return "%s / %s" % (group.capitalize(), tab_label)
@@ -238,7 +208,6 @@ TAB_ICONS = {
     "tv": "tv",
     "movies": "movie",
     "blocked": "block",
-    "hold": "pause_circle",
     "history": "history",
     "howto": "help_outline",
 }
@@ -248,27 +217,25 @@ TAB_ICONS = {
 # (heading, tone, text); HOWTO_NOTES sit under it. Tones match the lists.
 HOWTO_STEPS = [
     ("Scan", "accent", "Broomarr finds what has been watched."),
-    ("Flag", "slate", "You pick what can go."),
-    ("Hold", "amber", "It waits out the hold period, a week by default."),
-    ("Remove", "safe", "You type REMOVE. Then it is deleted."),
+    ("Remove", "slate", "Press Remove on any item marked safe."),
+    ("Confirm", "safe", "A box shows what goes and how much space it frees. "
+                        "Press Delete there, or Cancel."),
 ]
 HOWTO_NOTES = [
-    ("Cancel any time", "amber",
-     "Press Cancel on a held item. Nothing is lost."),
     ("Safe or blocked", "slate",
      "Not sure means blocked. Press Evidence to see why."),
     ("Something wrong?", "accent",
-     "Cancel it, then tell whoever runs Broomarr for you."),
+     "Tell whoever runs Broomarr for you."),
 ]
-HOWTO_PROMISE = ("Nothing is deleted unless you type REMOVE after the hold "
-                 "period.")
+HOWTO_PROMISE = ("Nothing is deleted until you press Delete on the confirm "
+                 "box.")
 HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS + HOWTO_NOTES] + [
     ("The promise", [HOWTO_PROMISE])]
 
 
 # -- Dashboard (UI overhaul) -------------------------------------------------
-# Pure data: the headline, the hold preview and the service dots. The page
-# paints exactly these and /state/dashboard.json serves exactly these.
+# Pure data: the headline and the service dots. The page paints exactly
+# these and /state/dashboard.json serves exactly these.
 
 SERVICE_NAMES = ("Sonarr", "Radarr", "Tautulli")
 ASSURANCE = "nothing is deleted without you"
@@ -282,17 +249,6 @@ def _items(n):
     return plural(n, "item")
 
 
-def days_left(hold_days, elapsed_days):
-    """Whole days left on a hold, rounded up, 0 once elapsed. Display only:
-    queue.is_due() still decides what is offerable."""
-    import math
-    return max(0, int(math.ceil(hold_days - elapsed_days)))
-
-
-def days_left_text(n):
-    return "%s left" % plural(n, "day")
-
-
 def blocked_rows(tv_blocked, movie_blocked):
     """Both sides' blocked items, fewest reasons then largest first, each
     tagged so a TV show and a movie of similar title are told apart."""
@@ -302,23 +258,10 @@ def blocked_rows(tv_blocked, movie_blocked):
     return sorted(rows, key=lambda i: (len(i["reasons"]), -i["size_gb"]))
 
 
-def hold_row_parts(record):
-    """(title, size) shown as two labels so the size does not read as part
-    of the title."""
-    return record["title"], "%.1f GB" % (record["size_bytes"] / 1e9)
-
-
-def flagged_button_props(kind, item_id):
-    """An already-flagged row links to the hold queue instead of showing a
-    disabled button that goes nowhere."""
-    return ("In hold queue",
-            "outline data-testid=flagged-%s-%s" % (kind, item_id))
-
-
-def headline(scanned, safe, ready, on_hold, problem=None, in_flight=False):
-    """(text, tone) for the one line that answers: is anything waiting on
-    me, is anything unsafe. A problem comes first; every scanned state
-    restates that nothing is deleted without the person."""
+def headline(scanned, safe, problem=None, in_flight=False):
+    """(text, tone) for the one line that answers: is anything safe to
+    remove. A problem comes first; every scanned state restates that nothing
+    is deleted without the person."""
     if problem:
         return (problem, "problem")
     if in_flight:
@@ -327,35 +270,11 @@ def headline(scanned, safe, ready, on_hold, problem=None, in_flight=False):
     if not scanned:
         return ("Not scanned yet. Run a scan to see what is safe to remove.",
                 "idle")
-    if ready:
-        return ("%s waiting for your decision, %s." % (_items(ready),
-                                                       ASSURANCE), "hold")
-    if on_hold:
-        return ("%s in hold, none ready yet, %s." % (_items(on_hold),
-                                                     ASSURANCE), "hold")
     if safe:
         verb = "looks" if safe == 1 else "look"
         return ("%s %s safe to remove, %s." % (_items(safe), verb,
                                                ASSURANCE), "safe")
     return ("Nothing needs you right now, %s." % ASSURANCE, "idle")
-
-
-def hold_preview(queue_items, hold_days, now, limit=3):
-    """The oldest PENDING hold items first, each with whole days left (0 and
-    due once the hold has elapsed), plus the total pending count. Display
-    only: it never marks anything offerable, is_due() still decides that."""
-    pending = [(iid, r) for iid, r in queue_items.items()
-               if r.get("state") == "PENDING"]
-    pending.sort(key=lambda pair: pair[1]["flagged_at"])
-    out = []
-    for iid, record in pending[:limit]:
-        elapsed = (now - record["flagged_at"]) / 86400.0
-        left = hold_days - elapsed
-        out.append({"item_id": iid, "title": record["title"],
-                    "kind": record["kind"],
-                    "days_left": days_left(hold_days, elapsed),
-                    "due": left <= 0})
-    return {"total": len(pending), "items": out}
 
 
 def service_dots(results):

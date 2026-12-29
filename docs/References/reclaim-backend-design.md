@@ -1,6 +1,6 @@
 # Backend design: movies, the reclaim path, and the empty-versus-unreadable fix
 
-Status: built. The hold queue and the gated delete path are in `src/reclaim.py` (`Queue`, `execute`), and the empty-versus-unreadable fix is in `src/broomarr.py` (`UnreadableFacts`). Where this text and the code disagree, the code is the truth. Companion to `docs/design/gui-design.md` (the interface) and `docs/References/build-brief.md` (the ordered build steps).
+Status: built, and revised: the hold wait and the typed word were removed. A person presses Remove on a row and confirms one dialog; that runs `flag()` then `execute()` in one go. Sections 3.2 and 3.3 below describe the current path. The gated delete path is in `src/reclaim.py` (`Queue`, `execute`), and the empty-versus-unreadable fix is in `src/broomarr.py` (`UnreadableFacts`). Where this text and the code disagree, the code is the truth. Companion to `docs/design/gui-design.md` (the interface) and `docs/References/build-brief.md` (the ordered build steps).
 
 **Why this file is here and not appended to `docs/References/DevContext.md`.** DevContext is the account of the architecture that exists and the arguments that produced it, and one of those arguments is "Why it cannot delete," which this design contradicts. Writing a proposal into that file would leave DevContext simultaneously asserting and denying the same property, which is worse than either. So the proposal lives here while it is a proposal. Section 5 (since applied and removed) drafted the replacement text for the affected invariant sections of `CLAUDE.md`, `README.md` and DevContext itself, to be applied by the builder **in the same commit as the code that makes it true**, never before and never after.
 
@@ -30,38 +30,34 @@ This is not cosmetic. It means the decision engine and the write engine are sepa
 
 ### 3.2 The state machine
 
-Four states, persisted in one JSON file at `state/reclaim-queue.json` (gitignored, alongside a `state/` entry added to `.gitignore`):
+Three states, persisted in one JSON file at `state/reclaim-queue.json` (gitignored, alongside a `state/` entry added to `.gitignore`):
 
 ```
-        [ human flags it ]
+        [ human presses Remove and confirms the dialog ]
                 |
                 v
           PENDING  ------ [ human cancels ] ------> CANCELLED
                 |
-        [ hold elapses ]
-                |
-                v
-            DUE  --------- [ human cancels ] ------> CANCELLED
-                |          [ re-verify fails ] ----> PENDING, hold restarts
-        [ human confirms, typed, re-verified ]
+        [ execute: live re-verify, all interlocks ]
                 |
                 v
           REMOVED (terminal, appended to history)
+        [ re-verify fails ] ----> PENDING, nothing deleted
 ```
 
-**Nothing moves out of PENDING or DUE without a human.** The hold elapsing is the only automatic transition in the machine, and it moves an item from "cannot be executed" to "can be offered for a second confirmation." There is no scheduler, no cron entry, no background thread and no timer that can reach a delete call. The GUI computes DUE-ness at render time from the stored flag timestamp; nothing is running when nobody has the tab open.
+**Nothing moves to REMOVED without a human.** There is no hold wait and no DUE state. A Remove press followed by a confirm on the dialog is the only path to a delete call. There is no scheduler, no cron entry, no background thread and no timer that can reach a delete call. Nothing runs when nobody has the GUI open.
 
 Each queue record holds: kind (`tv` or `movie`), the service id, the title, the size at flag time, the flag timestamp, the full evidence snapshot from `dry_run_report.evaluate()`'s item dict as it stood at flag time, and the state. Writes are atomic (write to a sibling temp file, `os.replace`), because a half-written queue file at the wrong moment is a state nobody has designed for.
 
-`hold_days` is a new optional config key, default 7.
+A `hold_days` key left in an existing config is ignored.
 
 ### 3.3 The execute path, interlock by interlock
 
 `reclaim.execute(lib, movie_lib, queue, item_ids, now)` runs the following in order and aborts the whole run on any failure. Each interlock is listed with what it is protecting against, because an interlock whose purpose nobody can state is one somebody will later remove as redundant.
 
 1. **Scan freshness.** Refuse if the cached scan backing the evidence is older than `max_scan_age_days` (new optional config key, default 3). Protects against acting on a verdict computed before the watcher started a rewatch.
-2. **Hold elapsed.** Refuse any item whose flag timestamp plus `hold_days` is in the future. Protects against the cooling-off period being bypassed by a direct call.
-3. **Re-verify against live services.** For each item, re-fetch and re-run `verdict()` or `MovieLibrary.verdict()` now. Any item that does not come back safe is returned to PENDING with the new reason, its hold restarted, and excluded from the run. Protects against everything that changed during the hold, which is the whole reason the hold exists.
+2. **State.** Refuse any item that is not PENDING (cancelled or already removed). Protects against re-running a record that was already handled. This replaced the old hold-elapsed check.
+3. **Re-verify against live services.** For each item, re-fetch and re-run `verdict()` or `MovieLibrary.verdict()` now. Any item that does not come back safe is returned to PENDING with the new reason and excluded from the run. Protects against everything that changed during the hold, which is the whole reason the hold exists.
 4. **Cap.** Refuse the entire run if it exceeds `max_items` (default 10) or `max_bytes` (default 250 GB). **Abort, never truncate.** Truncating lets sort order pick the victims, which is reaper's point and it is a good one.
 5. **Canary.** Execute the smallest item alone. Verify it: re-fetch the series or movie by id and confirm the service reports it gone. Only then proceed to the rest. Protects against a systematically broken delete call costing fifty items instead of one.
 6. **Per-item re-read before each call.** Immediately before each delete, re-fetch that item's record and confirm it still exists and still has a file. Protects against acting on a record that changed since step 3.
@@ -116,7 +112,7 @@ The argument is correct and this design does not dispute it. **It disputes that 
 The argument's premise is the phrase "every time it runs, including runs nobody watched." It is an argument about *unattended* execution: a tool that acts on its own schedule accumulates runs nobody read, and its correctness bar is therefore the union of every state the system could be in across all of them. That is the bar this design does not have to clear, because **there is no run nobody watched.** Concretely:
 
 - **Nothing in this system executes without a person present.** There is no scheduler, no daemon, no cron entry, no background thread, and no timer that can reach a delete call. The only automatic transition in the state machine moves an item from "cannot be executed" to "may be offered," and the offer is made to a human who is looking at the screen. If nobody opens the application, nothing happens, forever. The property DevContext identifies as making an unrun script safe ("an unrun script deletes nothing") is preserved exactly.
-- **The decision to delete is never made by the algorithm.** `verdict()` produces candidates, as it always has. A human selects from them, twice, days apart, with the evidence rendered in front of them both times. The algorithm's output is a proposal; the human's confirmation is the decision. The interface is built so that rejecting a proposal is cheaper than accepting one at every step.
+- **The decision to delete is never made by the algorithm.** `verdict()` produces candidates, as it always has. A human presses Remove on a candidate and confirms one dialog that names what goes and how much space it frees. The algorithm's output is a proposal; the human's confirmation is the decision. The interface is built so that rejecting a proposal is cheaper than accepting one at every step.
 - **The service-outage case is handled by the same rule that already handles it.** An unreachable Sonarr blocks, today, in `verdict()`. After this change an unreachable Sonarr additionally aborts the execute path at interlock 3. A failure to establish a fact cannot become a deletion in this design any more than it can become a "safe" in the current one, and the empty-versus-unreadable fix in section 2 closes the one place where it could have.
 - **The six-week-old config case is handled by freshness and re-verification.** Interlock 1 refuses to act on a scan older than a few days, and interlock 3 recomputes the verdict from live data at the moment of execution. A stale configuration cannot carry a stale decision through to a file.
 - **The asymmetry argument is answered by the hold, not waved away.** DevContext is right that "deleted and should not have been" and "kept and should not have been" are not symmetric outcomes. The response is a reversal window measured in days during which cancelling costs one click, plus a cap that aborts rather than truncates, plus a canary that makes a systematic fault cost one item. The asymmetry is real; the design's answer is to buy back time and bound the blast radius, which is what you do with an asymmetric risk you have decided to take on for a reason.

@@ -35,8 +35,6 @@ def test_counts_agree_with_status_counts(seeded):
     tv = status.tab_state(seeded, "tv", main.TAB_LABELS)
     assert tv["counts"]["safe"] + tv["counts"]["blocked"] == counts["tv"]
     assert len(tv["rows"]) == counts["tv"]
-    hold = status.tab_state(seeded, "hold", main.TAB_LABELS)
-    assert len(hold["rows"]) == counts["hold"]
     hist = status.tab_state(seeded, "history", main.TAB_LABELS)
     assert len(hist["rows"]) == counts["history"]
     blocked = status.tab_state(seeded, "blocked", main.TAB_LABELS)
@@ -54,10 +52,8 @@ def test_rows_carry_verdict_and_reasons(seeded):
             assert row["reasons"]
 
 
-def test_hold_rows_say_on_hold_or_ready(seeded):
-    rows = status.tab_state(seeded, "hold", main.TAB_LABELS)["rows"]
-    assert {r["section"] for r in rows} <= {"on-hold", "ready"}
-    assert all("item_id" in r for r in rows)
+def test_hold_tab_is_gone_from_state(seeded):
+    assert status.tab_state(seeded, "hold", main.TAB_LABELS) is None
 
 
 def test_never_scanned_state_is_explicit(tmp_path):
@@ -72,8 +68,8 @@ def test_never_scanned_state_is_explicit(tmp_path):
 
 def test_routes_serve_state(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
-        code, body = get(port, "/state/hold.json")
-        assert code == 200 and json.loads(body)["tab"] == "hold"
+        code, body = get(port, "/state/tv.json")
+        assert code == 200 and json.loads(body)["tab"] == "tv"
         code, body = get(port, "/state.json")
         assert code == 200
         assert set(json.loads(body)["tabs"]) == set(main.TAB_LABELS)

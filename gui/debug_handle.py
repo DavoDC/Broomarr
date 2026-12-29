@@ -39,7 +39,7 @@ h.active_tab = %(tab)s;
 h.state = function(){
   var r=rows(), b=q('#error-banner');
   return {version:h.version, active_tab:active(), header:txt('[data-testid=header-text]'),
-    row_count:r.length, rows:r, hold_badge:(txt('[data-testid=tab-hold]')||'').split('\\n').pop(),
+    row_count:r.length, rows:r,
     scan_banner:txt('[data-testid=scan-banner]'),
     error_banner_visible:!!(b&&!b.hidden), last_error:h.last_error||null,
     last_poll:h.last_poll||null, forced:forced,

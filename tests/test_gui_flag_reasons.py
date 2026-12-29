@@ -25,12 +25,9 @@ def test_a_missing_snapshot_is_never_read_as_safe(evidence):
     assert lines == ["No evidence snapshot was recorded for this item."]
 
 
-def test_hold_queue_and_history_rows_carry_the_expansion(tmp_path):
+def test_history_rows_carry_the_expansion(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
-        _, hold = get(port, "/?tab=hold")
         _, history = get(port, "/?tab=history")
-    assert hold.count("why was this safe?") == 2
-    assert "All conditions hold." in hold
     assert history.count("why was this safe?") == 2
     assert "No evidence snapshot was recorded" in history
     assert "All conditions hold." in history

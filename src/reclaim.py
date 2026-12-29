@@ -1,4 +1,4 @@
-"""Broomarr's reclaim path - the staged hold queue and the delete calls.
+"""Broomarr's reclaim path - the record of a removal and the delete calls.
 
 This is the only module in Broomarr that can write to Sonarr or Radarr.
 `broomarr.py` stays read-only forever; this module imports it and calls
@@ -8,11 +8,10 @@ this file implements, including why each of the seven interlocks in
 execute() exists.
 
 The state machine has three stored states - PENDING, CANCELLED, REMOVED.
-"DUE" is never stored: it is computed at query time from flagged_at plus
-hold_days, so nothing is running when nobody is looking at the queue.
-Nothing here is reachable without a human calling flag() and then, later
-and separately, execute() - there is no scheduler, no cron entry and no
-background thread anywhere in this file.
+A person presses Remove in the GUI, confirms one dialog, and that press runs
+flag() then execute() in one go. Nothing here is reachable without that
+human press - there is no scheduler, no cron entry and no background thread
+anywhere in this file.
 """
 
 import json
@@ -24,7 +23,7 @@ import broomarr
 
 SECONDS_PER_DAY = broomarr.SECONDS_PER_DAY
 
-DEFAULT_HOLD_DAYS = 7
+# A hold_days key left in an existing config is ignored: there is no wait.
 DEFAULT_MAX_SCAN_AGE_DAYS = 3
 DEFAULT_MAX_ITEMS = 10
 DEFAULT_MAX_BYTES = 250_000_000_000  # 250 GB
@@ -65,7 +64,7 @@ def http_request(url, method, headers=None, payload=None):
 
 
 class Queue:
-    """The hold queue, backed by state/reclaim-queue.json, plus the
+    """The removal queue, backed by state/reclaim-queue.json, plus the
     append-only removal history at state/reclaim-history.json. Both files
     are written atomically - see _atomic_write_json().
     """
@@ -179,34 +178,21 @@ class Queue:
         self._save()
         return item_id
 
-    def is_due(self, item_id, hold_days):
-        """True once the hold has elapsed for a still-PENDING item. Never
-        true for a cancelled or already-removed item - those are not
-        offerable at all, due or not.
-        """
-        record = self.items[item_id]
-        if record["state"] != "PENDING":
-            return False
-        elapsed = self.now().timestamp() - record["flagged_at"]
-        return elapsed >= hold_days * SECONDS_PER_DAY
-
     def cancel(self, item_id):
-        """Cancel works the same way from PENDING or DUE - DUE is not a
-        stored state, so there is nothing extra to check here at all.
-        Always one click, never a confirmation.
+        """Mark a PENDING item CANCELLED without deleting anything. Always
+        one click, never a confirmation.
         """
         self.items[item_id]["state"] = "CANCELLED"
         self._dirty_ids.add(item_id)
         self._save()
 
     def return_to_pending(self, item_id, reason):
-        """An item that failed live re-verification goes back to PENDING
-        with the new reason and a restarted hold - see execute() interlock 3.
+        """An item that failed live re-verification stays PENDING with the
+        new reason, and is not deleted - see execute() interlock 3.
         """
         record = self.items[item_id]
         record["state"] = "PENDING"
         record["reason"] = reason
-        record["flagged_at"] = self.now().timestamp()
         self._dirty_ids.add(item_id)
         self._save()
 
@@ -329,8 +315,8 @@ def refuse_if_keep(lib, movie_lib, kind, service_id, title):
 
 def _reverify(lib, movie_lib, record):
     """Re-run verdict() against live Sonarr/Radarr and Tautulli data right
-    now, from scratch - the whole reason the hold exists is that this can
-    disagree with the evidence captured at flag time. See interlock 3.
+    now, from scratch - this can disagree with the evidence captured at
+    press time, so it is re-checked here. See interlock 3.
 
     Raises ReclaimError (rather than returning False, [reason]) on an
     identity mismatch - this is not "the show became unsafe," which the
@@ -387,13 +373,14 @@ def _delete_url_and_headers(cfg, record):
 def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
     """Run every interlock, in order, then delete. Aborts the whole run
     - raises ReclaimError, deletes nothing - on any interlock failure
-    except live re-verification, which instead drops just the items that
-    failed it back to PENDING and continues with whatever remains safe.
+    except live re-verification, which instead leaves just the items that
+    failed it PENDING (not deleted) and continues with whatever remains safe.
+    Called only from a human's Remove press and confirm; cfg hold_days, if
+    present, is ignored.
 
     Returns {"removed": [item_id, ...]} - the ids actually deleted, in
     the order they were deleted (canary first).
     """
-    hold_days = cfg.get("hold_days", DEFAULT_HOLD_DAYS)
     max_scan_age_days = cfg.get("max_scan_age_days", DEFAULT_MAX_SCAN_AGE_DAYS)
     max_items = cfg.get("max_items", DEFAULT_MAX_ITEMS)
     max_bytes = cfg.get("max_bytes", DEFAULT_MAX_BYTES)
@@ -410,23 +397,18 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
                 "refusing %r: scan backing this item is stale or missing"
                 % record["title"])
 
-    # Interlock 2: hold elapsed. The cooling-off period cannot be
-    # bypassed by calling execute() directly.
+    # Interlock 2: state. Only a PENDING item can be executed - a cancelled
+    # or already-removed item is refused outright, never re-run.
     for item_id in item_ids:
         if queue.items[item_id]["state"] != "PENDING":
             raise ReclaimError(
                 "refusing %r: item is %s, not PENDING"
                 % (queue.items[item_id]["title"],
                    queue.items[item_id]["state"]))
-        if not queue.is_due(item_id, hold_days):
-            raise ReclaimError(
-                "refusing %r: hold period has not elapsed"
-                % queue.items[item_id]["title"])
 
     # Interlock 3: re-verify against live services. Anything that no
-    # longer comes back safe is returned to PENDING, with a restarted
-    # hold, and excluded from the rest of this run - this is the whole
-    # reason the hold exists.
+    # longer comes back safe stays PENDING with its reason, is not
+    # deleted, and is excluded from the rest of this run.
     verified_ids = []
     for item_id in item_ids:
         record = queue.items[item_id]

@@ -14,13 +14,6 @@ MAIN = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "gui", "main.py")
 
 
-def test_hold_lists_use_distinct_styles():
-    on_hold = view.hold_section_style("on-hold")
-    ready = view.hold_section_style("ready")
-    assert on_hold["header"] != ready["header"]
-    assert on_hold["row"] != ready["row"]
-
-
 def test_dark_mode_is_set_once_by_ui_run_not_also_in_index():
     with open(MAIN, encoding="utf-8") as fh:
         src = fh.read()
@@ -28,12 +21,10 @@ def test_dark_mode_is_set_once_by_ui_run_not_also_in_index():
     assert src.count("dark=True") == 2  # run() and run_demo()
 
 
-def test_header_bar_and_hold_sections_are_served(tmp_path):
+def test_header_bar_is_served(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
-        _, hold = get(port, "/?tab=hold")
         _, tv = get(port, "/?tab=tv")
-    assert "\"data-testid\":\"header-bar\"" in hold
-    assert "Reclaim / Hold queue" in hold
+        _, history = get(port, "/?tab=history")
+    assert "\"data-testid\":\"header-bar\"" in tv
     assert "Review / TV shows" in tv
-    assert "\"data-testid\":\"section-on-hold\"" in hold
-    assert "\"data-testid\":\"section-ready\"" in hold
+    assert "Reclaim / History" in history

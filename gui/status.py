@@ -36,19 +36,16 @@ def envelope(store, now=None):
 def build_status(store, tabs, demo=False, sha=None, build_id=None):
     """Counts per tab: dashboard = safe candidates (tv + movies), tv and
     movies = items listed on the tab (safe + blocked), blocked = blocked
-    items across both, hold = PENDING queue items, history = removals.
+    items across both, history = removals.
     """
     scan = store.load_cached_scan() or {}
     tv = scan.get("tv") or {}
     movies = scan.get("movies") or {}
-    pending = sum(1 for r in store.queue().items.values()
-                  if r["state"] == "PENDING")
     counts = {
         "dashboard": len(tv.get("safe", [])) + len(movies.get("safe", [])),
         "tv": len(tv.get("safe", [])) + len(tv.get("blocked", [])),
         "movies": len(movies.get("safe", [])) + len(movies.get("blocked", [])),
         "blocked": len(tv.get("blocked", [])) + len(movies.get("blocked", [])),
-        "hold": pending,
         "history": len(store.history()),
     }
     return {
@@ -85,17 +82,6 @@ def _review_rows(scan, key, kind_):
 
 def _count(rows, verdict):
     return sum(1 for r in rows if r["verdict"] == verdict)
-
-
-def _hold_days(store, hold_days=None):
-    if hold_days is not None:
-        return hold_days
-    import reclaim
-    try:
-        return store.ensure_libraries().get("hold_days",
-                                            reclaim.DEFAULT_HOLD_DAYS)
-    except Exception:
-        return reclaim.DEFAULT_HOLD_DAYS
 
 
 def _gb(items):
@@ -137,7 +123,7 @@ def dashboard_problem(store, scan):
     return None
 
 
-def tab_state(store, tab, tab_labels, hold_days=None):
+def tab_state(store, tab, tab_labels):
     """What one tab shows, as data: the rows its page paints (a review tab
     paints safe rows by default and blocked rows once 'show blocked' is
     ticked; this lists both, tagged by verdict) and the counts around them.
@@ -171,46 +157,14 @@ def tab_state(store, tab, tab_labels, hold_days=None):
             "safe_tv": _count(tv, "safe"),
             "safe_movies": _count(movies, "safe"),
             "blocked": _count(tv, "blocked") + _count(movies, "blocked"),
-            "pending": sum(1 for r in store.queue().items.values()
-                           if r["state"] == "PENDING"),
             "history": len(store.history())}
         payload["scan_age_days"] = store.scan_age_days()
-        queue = store.queue()
-        days = _hold_days(store, hold_days)
-        preview = view.hold_preview(queue.items, days,
-                                    queue.now().timestamp())
-        ready = sum(1 for i in preview["items"] if i["due"])
-        if preview["total"] > len(preview["items"]):
-            ready = sum(1 for iid, r in queue.items.items()
-                        if r["state"] == "PENDING"
-                        and queue.is_due(iid, days))
-        payload["hold_preview"] = preview
-        payload["hold_days"] = days
         payload["stats"] = dashboard_stats(scan)
         text, tone = view.headline(
-            scan is not None, payload["counts"]["safe"], ready,
-            preview["total"] - ready, dashboard_problem(store, scan),
+            scan is not None, payload["counts"]["safe"],
+            dashboard_problem(store, scan),
             in_flight=payload["scan_in_flight"])
         payload["headline"] = {"text": text, "tone": tone}
-    elif tab == "hold":
-        queue = store.queue()
-        hold_days = _hold_days(store, hold_days)
-        for item_id, record in queue.items.items():
-            if record["state"] != "PENDING":
-                continue
-            payload["rows"].append({
-                "item_id": item_id, "kind": record["kind"],
-                "title": record["title"],
-                "size_gb": round(record["size_bytes"] / 1e9, 2),
-                "section": ("ready" if queue.is_due(item_id, hold_days)
-                            else "on-hold"),
-                "flagged_at": record["flagged_at"]})
-        payload["hold_days"] = hold_days
-        payload["counts"] = {
-            "on_hold": sum(1 for r in payload["rows"]
-                           if r["section"] == "on-hold"),
-            "ready": sum(1 for r in payload["rows"]
-                         if r["section"] == "ready")}
     elif tab == "history":
         for record in sorted(store.history(),
                              key=lambda r: -r.get("removed_at", 0)):

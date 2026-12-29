@@ -61,7 +61,7 @@ def test_banner_on_every_review_tab(mismatch_server, tab):
     assert "untrustworthy" in body
 
 
-@pytest.mark.parametrize("tab", ["hold", "history"])
+@pytest.mark.parametrize("tab", ["history"])
 def test_no_banner_on_reclaim_tabs(mismatch_server, tab):
     _, body = get(mismatch_server, "/?tab=%s" % tab)
     assert "watcher-banner" not in body

@@ -25,13 +25,10 @@ def test_scan_has_candidates_and_blocked_items_with_reasons(seeded):
     assert scan["movies"]["safe"] and scan["movies"]["blocked"]
 
 
-def test_hold_has_one_pending_and_one_offerable(seeded):
+def test_demo_has_a_pending_item_to_remove(seeded):
     store, _ = seeded
     queue = store.queue()
-    hold_days = store.ensure_libraries()["hold_days"]
-    states = {queue.is_due(i, hold_days)
-              for i, r in queue.items.items() if r["state"] == "PENDING"}
-    assert states == {True, False}
+    assert any(r["state"] == "PENDING" for r in queue.items.values())
 
 
 def test_history_has_entries(seeded):
@@ -72,23 +69,22 @@ def test_no_non_get_leaves_the_process(seeded, monkeypatch):
     cfg = store.ensure_libraries()
     queue = store.queue()
     due = [i for i, r in queue.items.items()
-           if r["state"] == "PENDING"
-           and queue.is_due(i, cfg["hold_days"])]
+           if r["state"] == "PENDING"]
     assert due
     assert store.request is not reclaim.http_request
     result = reclaim.execute(store.lib, store.movie_lib, queue, due, cfg,
                              request=store.request)
-    assert result["removed"] == due
+    assert set(result["removed"]) == set(due)
     assert services.recorded, "the delete must be recorded"
     assert all(r["method"] == "DELETE" for r in services.recorded)
     assert services.get_count > 0
 
 
-def test_main_hold_tab_routes_execute_through_store_request():
+def test_main_remove_routes_execute_through_store_request():
     pytest.importorskip("nicegui")
     import inspect
     from gui import main
-    assert "request=STORE.request" in inspect.getsource(main._build_hold)
+    assert "STORE.remove" in inspect.getsource(main)
 
 
 def test_default_store_uses_the_real_request():

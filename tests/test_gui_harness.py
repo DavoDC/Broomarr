@@ -21,7 +21,7 @@ def _page(tmp_path, path):
 
 
 def test_nav_is_a_tablist_with_selected_state(tmp_path):
-    page = _page(tmp_path, "/?tab=hold")
+    page = _page(tmp_path, "/?tab=tv")
     assert '"role":"tablist"' in page
     assert page.count('"role":"tab"') == len(main.TAB_LABELS)
     states = {}
@@ -31,7 +31,7 @@ def test_nav_is_a_tablist_with_selected_state(tmp_path):
         sel = re.search(r'"aria-selected":"(\w+)"', m.group(0))
         assert sel, key
         states[key] = sel.group(1)
-    assert states == {k: ("true" if k == "hold" else "false")
+    assert states == {k: ("true" if k == "tv" else "false")
                       for k in main.TAB_LABELS}
 
 

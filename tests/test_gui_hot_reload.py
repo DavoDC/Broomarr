@@ -141,7 +141,7 @@ def test_status_payload_carries_the_build_id():
 
         def scan_age_days(self):
             return None
-    payload = status.build_status(Store(), ["hold"], build_id="id-1")
+    payload = status.build_status(Store(), ["history"], build_id="id-1")
     assert payload["build_id"] == "id-1"
 
 

@@ -1,4 +1,4 @@
-"""The staged hold queue and the delete path - src/reclaim.py.
+"""The removal queue and the delete path - src/reclaim.py.
 
 Every test here uses an injectable fetch (for reads, via Library and
 MovieLibrary exactly as test_verdict.py and test_movie_verdict.py do) and
@@ -6,9 +6,9 @@ an injectable request (for writes, reclaim.py's own concern) and an
 injectable now, plus tmp_path for the queue and history files. Nothing
 here ever touches a live service or the real filesystem outside tmp_path.
 
-test_hold_elapsing_does_not_delete_anything_on_its_own is the test that
+test_no_time_passing_deletes_anything_on_its_own is the test that
 encodes the central claim of the whole design: there is no code path,
-anywhere, that reaches a delete call without a human calling execute().
+anywhere, that reaches a delete call without a human pressing Remove.
 """
 
 import datetime
@@ -33,7 +33,7 @@ CONFIG = {
     "radarr_api_key": "x",
     "watcher": "Watcher",
     "quiet_days": 14,
-    "hold_days": 7,
+    "hold_days": 7,  # ignored now: a leftover key must not block anything
     "max_scan_age_days": 3,
     "max_items": 10,
     "max_bytes": 250_000_000_000,
@@ -194,21 +194,7 @@ def test_flag_allows_a_fresh_item_once_the_old_one_is_no_longer_pending(
     assert len(queue.items) == 2
 
 
-def test_item_inside_hold_cannot_be_executed(tmp_path):
-    lib, movie_lib = make_libs(NOW)
-    queue = make_queue(tmp_path, NOW)
-    item_id = queue.flag("tv", 1, "A Show", 1000, make_evidence())
-
-    def request(*a, **k):
-        raise AssertionError("nothing inside its hold may be executed")
-
-    with pytest.raises(reclaim.ReclaimError):
-        reclaim.execute(lib, movie_lib, queue, [item_id], CONFIG,
-                        request=request)
-    assert queue.items[item_id]["state"] == "PENDING"
-
-
-def test_hold_elapsing_does_not_delete_anything_on_its_own(tmp_path):
+def test_no_time_passing_deletes_anything_on_its_own(tmp_path):
     """The central claim: nothing automatic ever reaches a delete call.
     Time passing alone - no execute() call at all - must not change
     anything, and re-opening the queue much later must not either.
@@ -226,9 +212,33 @@ def test_hold_elapsing_does_not_delete_anything_on_its_own(tmp_path):
 
     much_later = NOW + datetime.timedelta(days=365)
     reopened = reclaim.Queue(q_path, h_path, now=much_later)
-    assert reopened.is_due(item_id, CONFIG["hold_days"]) is True
     assert reopened.items[item_id]["state"] == "PENDING"
     assert request_calls == []
+
+
+def test_a_fresh_press_executes_at_once_with_no_wait(tmp_path):
+    """Remove is one press and one confirm: flag and execute in the same
+    instant. No hold period exists, and a leftover hold_days key in the
+    config must not block it.
+    """
+    series_list = [series_row(id=1, title="A Show", size_bytes=100)]
+    episodes = {1: [episode(1, 1)]}
+    history = [history_row(season=1, ep=1)]
+    removed_ids = set()
+    lib, movie_lib = make_libs(NOW, series_list=series_list,
+                               episodes_by_id=episodes, history_rows=history,
+                               removed_ids=removed_ids)
+    queue = make_queue(tmp_path, NOW)
+    item_id = queue.flag("tv", 1, "A Show", 100,
+                         make_evidence(scanned_at=NOW.timestamp()))
+    request = make_request(removed_ids=removed_ids)
+
+    result = reclaim.execute(lib, movie_lib, queue, [item_id], CONFIG,
+                             request=request)
+
+    assert result["removed"] == [item_id]
+    assert queue.items[item_id]["state"] == "REMOVED"
+    assert len(request.calls) == 1
 
 
 def test_execute_refuses_a_stale_scan(tmp_path):
@@ -239,7 +249,7 @@ def test_execute_refuses_a_stale_scan(tmp_path):
     item_id = flagging_queue.flag(
         "tv", 1, "A Show", 1000, make_evidence(scanned_at=stale_scanned_at))
 
-    later = NOW + datetime.timedelta(days=8)  # past the 7-day hold
+    later = NOW + datetime.timedelta(days=8)  # stale scan, 8 days on
     queue = reclaim.Queue(q_path, h_path, now=later)
     lib, movie_lib = make_libs(later)
 
@@ -278,8 +288,6 @@ def test_execute_reverifies_and_drops_an_item_that_became_unsafe(tmp_path):
     assert result["removed"] == []
     assert queue.items[item_id]["state"] == "PENDING"
     assert "never watched" in queue.items[item_id]["reason"]
-    # The hold restarted rather than the item staying due immediately.
-    assert queue.items[item_id]["flagged_at"] == later.timestamp()
 
 
 def test_cap_exceeded_aborts_the_whole_run_rather_than_truncating(tmp_path):
@@ -680,64 +688,49 @@ def test_save_does_not_discard_a_concurrent_write_to_a_different_item(tmp_path):
 
 def test_a_stale_queue_object_disagrees_with_a_fresh_reread_after_a_cancel(
         tmp_path):
-    """Models the failure mode in gui/main.py's _build_hold(): NiceGUI
-    hands each open browser tab its own Queue bound at render time.
-    Tab A renders while an item is still on hold; tab B cancels that same
-    item through its own Queue. Tab A's original Queue object, if trusted
-    as-is, still reports PENDING - the exact bug the execute-path fix
-    (re-reading a fresh Queue from disk immediately before calling
-    reclaim.execute()) exists to close. This pins down that a fresh
-    Queue() opened right before execute time does see the cancel, so the
-    fix in gui/main.py's do_execute() has something real to rely on.
+    """Models two open browser tabs, each holding its own Queue. Tab A
+    renders while an item is PENDING; tab B cancels that same item through
+    its own Queue. Tab A's original Queue object, if trusted as-is, still
+    reports PENDING - the exact bug the execute-path fix (re-reading a
+    fresh Queue from disk immediately before calling reclaim.execute())
+    exists to close. This pins down that a fresh Queue() opened right
+    before execute time does see the cancel, so the fix in gui/main.py's
+    do_execute() has something real to rely on.
     """
     q_path = str(tmp_path / "reclaim-queue.json")
     h_path = str(tmp_path / "reclaim-history.json")
     flagging_queue = reclaim.Queue(q_path, h_path, now=NOW)
     item_id = flagging_queue.flag("tv", 1, "A Show", 100, make_evidence())
-    flagging_queue.items[item_id]["flagged_at"] = (
-        NOW - datetime.timedelta(days=30)).timestamp()
-    flagging_queue._save()
 
     later = NOW + datetime.timedelta(days=1)
     tab_a_queue = reclaim.Queue(q_path, h_path, now=later)
-    assert tab_a_queue.is_due(item_id, CONFIG["hold_days"]) is True
+    assert tab_a_queue.items[item_id]["state"] == "PENDING"
 
     tab_b_queue = reclaim.Queue(q_path, h_path, now=later)
     tab_b_queue.cancel(item_id)
 
     # Tab A's own in-memory object is now stale and must not be trusted.
     assert tab_a_queue.items[item_id]["state"] == "PENDING"
-    assert tab_a_queue.is_due(item_id, CONFIG["hold_days"]) is True
 
     # The fix: re-read a fresh Queue from disk immediately before
     # executing, rather than trusting the object the tab was built from.
     fresh_queue = reclaim.Queue(q_path, h_path, now=later)
     assert fresh_queue.items[item_id]["state"] == "CANCELLED"
-    assert fresh_queue.is_due(item_id, CONFIG["hold_days"]) is False
 
 
-def test_cancel_works_from_both_pending_and_due(tmp_path):
+def test_cancel_marks_a_pending_item_cancelled(tmp_path):
     q_path = str(tmp_path / "reclaim-queue.json")
     h_path = str(tmp_path / "reclaim-history.json")
     flagging_queue = reclaim.Queue(q_path, h_path, now=NOW)
     pending_id = flagging_queue.flag("tv", 1, "A Show", 100,
                                      make_evidence())
-    due_id = flagging_queue.flag("tv", 2, "Another Show", 100,
-                                 make_evidence())
-    # Backdate the second item's flag so it is already past the hold.
-    flagging_queue.items[due_id]["flagged_at"] = (
-        NOW - datetime.timedelta(days=30)).timestamp()
-    flagging_queue._save()
+    other_id = flagging_queue.flag("tv", 2, "Another Show", 100,
+                                   make_evidence())
 
-    later = NOW + datetime.timedelta(days=1)
-    queue = reclaim.Queue(q_path, h_path, now=later)
-    assert queue.is_due(pending_id, CONFIG["hold_days"]) is False
-    assert queue.is_due(due_id, CONFIG["hold_days"]) is True
-
+    queue = reclaim.Queue(q_path, h_path, now=NOW)
     queue.cancel(pending_id)
-    queue.cancel(due_id)
     assert queue.items[pending_id]["state"] == "CANCELLED"
-    assert queue.items[due_id]["state"] == "CANCELLED"
+    assert queue.items[other_id]["state"] == "PENDING"
 
 
 def test_queue_file_write_is_atomic(tmp_path, monkeypatch):
@@ -798,21 +791,19 @@ def test_broomarr_module_issues_no_non_get_request():
         "belongs in reclaim.py, never here")
 
 
-def _due_item_then(tmp_path, then):
-    """Flag an item, age it well past the hold, apply `then(queue, id)`."""
+def _pending_item_then(tmp_path, then):
+    """Flag an item, apply `then(queue, id)`."""
     lib, movie_lib = make_libs(NOW)
     queue = make_queue(tmp_path, NOW)
     item_id = queue.flag("tv", 1, "A Show", 1000, make_evidence())
-    queue.items[item_id]["flagged_at"] = (
-        NOW - datetime.timedelta(days=30)).timestamp()
     then(queue, item_id)
     return lib, movie_lib, queue, item_id
 
 
-def test_executing_a_cancelled_item_says_cancelled_not_hold_period(tmp_path):
-    """TEST-2: a CANCELLED item (even one far past the hold) is refused
-    with a message naming the real reason, and nothing is requested."""
-    lib, movie_lib, queue, item_id = _due_item_then(
+def test_executing_a_cancelled_item_says_cancelled(tmp_path):
+    """TEST-2: a CANCELLED item is refused with a message naming the real
+    reason, and nothing is requested."""
+    lib, movie_lib, queue, item_id = _pending_item_then(
         tmp_path, lambda q, i: q.cancel(i))
 
     def request(*a, **k):
@@ -821,9 +812,7 @@ def test_executing_a_cancelled_item_says_cancelled_not_hold_period(tmp_path):
     with pytest.raises(reclaim.ReclaimError) as excinfo:
         reclaim.execute(lib, movie_lib, queue, [item_id], CONFIG,
                         request=request)
-    message = str(excinfo.value)
-    assert "CANCELLED" in message
-    assert "hold period" not in message
+    assert "CANCELLED" in str(excinfo.value)
     assert queue.items[item_id]["state"] == "CANCELLED"
 
 
@@ -831,7 +820,7 @@ def test_executing_a_removed_item_is_refused_with_its_state(tmp_path):
     def mark(q, i):
         q.items[i]["state"] = "REMOVED"
 
-    lib, movie_lib, queue, item_id = _due_item_then(tmp_path, mark)
+    lib, movie_lib, queue, item_id = _pending_item_then(tmp_path, mark)
     with pytest.raises(reclaim.ReclaimError) as excinfo:
         reclaim.execute(lib, movie_lib, queue, [item_id], CONFIG,
                         request=lambda *a, **k: 1 / 0)

@@ -30,7 +30,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
-TABS = ("dashboard", "tv", "movies", "blocked", "hold", "history", "howto")
+TABS = ("dashboard", "tv", "movies", "blocked", "history", "howto")
 # missing-config is left out on purpose: that page is a single config error screen with no tabs.
 SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down",
              "long-text", "huge-list", "in-flight")

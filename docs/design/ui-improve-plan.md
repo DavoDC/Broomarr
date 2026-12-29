@@ -6,11 +6,11 @@ Source: owner request, 2026-12-29.
 
 ## Each run (one item)
 1. If a previous run's verify or edits are still in flight, do nothing.
-2. Run `python scripts/capture.py`, look at the dashboard, TV and hold captures.
+2. Run `python scripts/capture.py`, look at the dashboard, TV and history captures.
 3. Pick the top unchecked item below (add any new defect seen), test first, fix, run `python scripts/verify.py`, commit path-scoped.
 4. Tick it and add one log line.
 
-Limits: demo data only, never the REMOVE flow, no change to `src/` safety logic, repo text stays free of personal data.
+Limits: demo data only, never the Remove button, no change to `src/` safety logic, repo text stays free of personal data.
 
 ## Items
 - [x] Look at the new broom icon at native 16px (favicon and tray)
@@ -30,7 +30,4 @@ Stop if: two runs in a row fail verify on the same item, or 12 runs have happene
 
 ## Log
 
-Log line: each run adds `date, item, verify result, commit`.
-2026-12-29, 390px check, verify PASS, initial change commit
-2026-12-29, 16px icon, first verify FAIL (plan doc was in docs root), then PASS, 9d71e8b
-2026-12-29, service detail words, verify PASS, af8902c
+Log line: each run adds `date, item, verify result, commit`. 2026-12-29, 390px check, verify PASS, initial change commit 2026-12-29, 16px icon, first verify FAIL (plan doc was in docs root), then PASS, 9d71e8b 2026-12-29, service detail words, verify PASS, af8902c

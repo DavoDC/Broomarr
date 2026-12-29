@@ -72,7 +72,7 @@ def server(tmp_path_factory):
 
 
 @pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
-                                 "hold", "history"])
+                                 "history"])
 def test_every_tab_shows_the_friendly_screen(server, tab):
     code, body = get(server, "/?tab=%s" % tab)
     assert code == 200

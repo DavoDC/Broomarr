@@ -23,7 +23,7 @@ def test_payload_shape(seeded):
     assert payload["demo"] is True
     assert payload["build_sha"] == "abc1234"
     assert set(payload["counts"]) == set(main.TAB_LABELS)
-    assert payload["counts"]["hold"] == 2
+    assert "hold" not in payload["counts"]
     assert payload["counts"]["history"] >= 1
     assert payload["counts"]["tv"] > 0
     assert payload["last_scan"] is not None

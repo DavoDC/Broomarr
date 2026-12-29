@@ -32,8 +32,7 @@ def _notify_type(call):
 
 
 def test_success_toasts_are_positive():
-    wanted = {"Scan complete.": 0, "Cancelled.": 0, "Removed %d item(s).": 0,
-              "Flagged %r for the hold queue (item %s).": 0}
+    wanted = {"Scan complete.": 0, "Removed %d item(s).": 0}
     for node in ast.walk(_tree()):
         if _is_notify(node):
             start = _message_start(node)

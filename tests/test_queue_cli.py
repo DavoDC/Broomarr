@@ -1,7 +1,6 @@
-"""CLI path for the hold queue: flag, list, cancel. Fixtures and temp files
+"""CLI path for the queue: flag, list, cancel. Fixtures and temp files
 only - never the real config or state. The CLI can never execute a removal."""
 import ast
-import datetime
 import json
 import os
 
@@ -37,23 +36,22 @@ def env(tmp_path, series=(), movies=()):
     return lib, movie_lib, queue
 
 
-def test_flag_tv_queues_it_and_reports_due_date(tmp_path):
+def test_flag_tv_queues_it_and_says_to_press_remove(tmp_path):
     s = series_row(1, "Alpha")
     lib, mlib, queue = env(tmp_path, series=[s])
     msg = queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_safe=[s]),
-                                  "tv", "alpha", hold_days=7)
+                                  "tv", "alpha")
     rec = queue.items["1"]
     assert rec["state"] == "PENDING" and rec["kind"] == "tv"
     assert rec["evidence"]["scanned_at"] == NOW.timestamp()
-    due = (NOW + datetime.timedelta(days=7)).strftime("%Y-%m-%d")
-    assert "Alpha" in msg and due in msg
+    assert "Alpha" in msg and "Remove" in msg
 
 
 def test_flag_movie(tmp_path):
     m = movie_row(5, "Film One")
     lib, mlib, queue = env(tmp_path, movies=[m])
     queue_cli.flag_by_title(lib, mlib, queue, scan_with(movies_safe=[m]),
-                            "movie", "Film One", hold_days=7)
+                            "movie", "Film One")
     assert queue.items["1"]["kind"] == "movie"
 
 
@@ -62,7 +60,7 @@ def test_blocked_item_is_refused_with_reasons(tmp_path):
     lib, mlib, queue = env(tmp_path, series=[s])
     with pytest.raises(reclaim.ReclaimError) as exc:
         queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_blocked=[s]),
-                                "tv", "Alpha", hold_days=7)
+                                "tv", "Alpha")
     assert "blocked" in str(exc.value) and "watcher" in str(exc.value)
     assert queue.items == {}
 
@@ -70,11 +68,9 @@ def test_blocked_item_is_refused_with_reasons(tmp_path):
 def test_unknown_title_and_missing_scan_refused(tmp_path):
     lib, mlib, queue = env(tmp_path)
     with pytest.raises(reclaim.ReclaimError):
-        queue_cli.flag_by_title(lib, mlib, queue, scan_with(), "tv", "Nope",
-                                hold_days=7)
+        queue_cli.flag_by_title(lib, mlib, queue, scan_with(), "tv", "Nope")
     with pytest.raises(reclaim.ReclaimError):
-        queue_cli.flag_by_title(lib, mlib, queue, None, "tv", "Nope",
-                                hold_days=7)
+        queue_cli.flag_by_title(lib, mlib, queue, None, "tv", "Nope")
 
 
 def test_ambiguous_title_refused(tmp_path):
@@ -82,7 +78,7 @@ def test_ambiguous_title_refused(tmp_path):
     lib, mlib, queue = env(tmp_path, series=[a, b])
     with pytest.raises(reclaim.ReclaimError) as exc:
         queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_safe=[a, b]),
-                                "tv", "star", hold_days=7)
+                                "tv", "star")
     assert "Star One" in str(exc.value) and queue.items == {}
 
 
@@ -92,7 +88,7 @@ def test_keep_tag_refuses_through_the_same_guard(tmp_path):
     lib.keep_reason = lambda obj: "carries keep tag"
     with pytest.raises(reclaim.ReclaimError):
         queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_safe=[s]),
-                                "tv", "Alpha", hold_days=7)
+                                "tv", "Alpha")
     assert queue.items == {}
 
 
@@ -101,34 +97,34 @@ def test_vanished_record_refused(tmp_path):
     lib, mlib, queue = env(tmp_path, series=[])
     with pytest.raises(reclaim.ReclaimError):
         queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_safe=[s]),
-                                "tv", "Alpha", hold_days=7)
+                                "tv", "Alpha")
 
 
-def test_queue_listing_shows_state_title_times_and_history(tmp_path):
+def test_queue_listing_shows_state_title_and_history(tmp_path):
     s = series_row(1, "Alpha")
     lib, mlib, queue = env(tmp_path, series=[s])
     queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_safe=[s]), "tv",
-                            "Alpha", hold_days=7)
+                            "Alpha")
     (tmp_path / "h.json").write_text(json.dumps([
         {"item_id": "9", "title": "Gone Show", "removed_at": NOW.timestamp(),
          "state": "REMOVED"}]), encoding="utf-8")
-    text = "\n".join(queue_cli.format_queue(queue, 7))
+    text = "\n".join(queue_cli.format_queue(queue))
     assert "PENDING" in text and "Alpha" in text
-    assert "2026-07-26" in text and "2026-08-02" in text
+    assert "due" not in text and "hold" not in text.lower()
     assert "History" in text and "Gone Show" in text
 
 
 def test_empty_queue_listing(tmp_path):
     _, _, queue = env(tmp_path)
-    assert "empty" in "\n".join(queue_cli.format_queue(queue, 7)).lower()
+    assert "empty" in "\n".join(queue_cli.format_queue(queue)).lower()
 
 
 def test_cancel_by_id_and_by_title(tmp_path):
     a, b = series_row(1, "Alpha"), series_row(2, "Beta")
     lib, mlib, queue = env(tmp_path, series=[a, b])
     scan = scan_with(tv_safe=[a, b])
-    queue_cli.flag_by_title(lib, mlib, queue, scan, "tv", "Alpha", 7)
-    queue_cli.flag_by_title(lib, mlib, queue, scan, "tv", "Beta", 7)
+    queue_cli.flag_by_title(lib, mlib, queue, scan, "tv", "Alpha")
+    queue_cli.flag_by_title(lib, mlib, queue, scan, "tv", "Beta")
     queue_cli.cancel_item(queue, "1")
     queue_cli.cancel_item(queue, "beta")
     assert queue.items["1"]["state"] == "CANCELLED"
@@ -139,7 +135,7 @@ def test_cancel_refuses_non_pending_and_unknown(tmp_path):
     a = series_row(1, "Alpha")
     lib, mlib, queue = env(tmp_path, series=[a])
     queue_cli.flag_by_title(lib, mlib, queue, scan_with(tv_safe=[a]), "tv",
-                            "Alpha", 7)
+                            "Alpha")
     queue_cli.cancel_item(queue, "1")
     with pytest.raises(reclaim.ReclaimError):
         queue_cli.cancel_item(queue, "1")

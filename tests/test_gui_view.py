@@ -2,29 +2,18 @@
 from gui import view
 
 
-def test_hold_label_shows_count_only_when_nonzero():
-    assert view.hold_label("Hold Queue", 0) == "Hold Queue"
-    assert view.hold_label("Hold Queue", 3) == "Hold Queue (3)"
+def test_remove_summary_names_one_item_and_its_size():
+    out = view.remove_summary([{"title": "Alpha", "size_gb": 27.0}])
+    assert out["heading"] == "Delete 27.0 GB of Alpha?"
+    assert out["total_gb"] == 27.0
 
 
-def test_pending_count_counts_only_pending():
-    items = {"1": {"state": "PENDING"}, "2": {"state": "CANCELLED"},
-             "3": {"state": "REMOVED"}, "4": {"state": "PENDING"}}
-    assert view.pending_count(items) == 2
-
-
-def test_confirm_matches_only_on_exact_remove():
-    assert view.confirm_matches("REMOVE")
-    assert view.confirm_matches("  REMOVE ")
-    for typed in ("", None, "remove", "Remove", "REMOV", "REMOVED", "RE MOVE"):
-        assert not view.confirm_matches(typed)
-
-
-def test_remove_button_props_are_grey_until_confirmed():
-    off = view.remove_button_props(False)
-    on = view.remove_button_props(True)
-    assert "color=red" not in off and "disable" in off
-    assert "color=red" in on and "disable" not in on.split()
+def test_remove_summary_lists_every_item_and_the_total():
+    out = view.remove_summary([{"title": "A", "size_gb": 1.5},
+                               {"title": "B", "size_gb": 2.5}])
+    assert out["heading"] == "Delete 2 items, 4.0 GB in total?"
+    assert len(out["lines"]) == 2
+    assert out["total_gb"] == 4.0
 
 
 SCAN_AT = 1000.0
@@ -63,13 +52,12 @@ def test_nav_style_marks_only_the_active_tab():
 def test_status_lines_are_plain_sentences():
     cfg = {"watcher": "alice", "quiet_days": 21, "hold_days": 5}
     assert view.status_lines(cfg) == [
-        "Watched by alice", "Kept 21 days after watching",
-        "5-day wait before removal"]
+        "Watched by alice", "Kept 21 days after watching"]
 
 
 def test_status_lines_say_unknown_rather_than_guess():
-    assert view.status_lines({}, default_hold=7) == [
-        "No watcher set", "Quiet period not set", "7-day wait before removal"]
+    assert view.status_lines({}) == [
+        "No watcher set", "Quiet period not set"]
 
 
 def test_empty_state_never_scanned():
@@ -192,35 +180,6 @@ def test_plural_reads_as_english_not_parenthesised():
     assert view.plural(0, "day") == "0 days"
     assert view.plural(3, "movie") == "3 movies"
     assert view.plural(2, "friendly name") == "2 friendly names"
-
-
-def test_days_left_rounds_up_like_the_dashboard_preview():
-    # The hold tab said "~4 day(s)" for an item the dashboard called
-    # "5 day(s) left": one floored, the other ceiled. Both now use this.
-    assert view.days_left(7, 2.5) == 5
-    assert view.days_left(7, 7.0) == 0
-    assert view.days_left(7, 9.0) == 0
-    assert view.days_left_text(5) == "5 days left"
-    assert view.days_left_text(1) == "1 day left"
-
-
-def test_hold_preview_uses_the_shared_days_left():
-    items = {"a": {"state": "PENDING", "title": "A", "kind": "tv",
-                   "flagged_at": 0}}
-    out = view.hold_preview(items, 7, 2.5 * 86400)
-    assert out["items"][0]["days_left"] == view.days_left(7, 2.5)
-
-
-def test_flagged_button_leads_to_the_hold_queue_not_a_dead_end():
-    label, props = view.flagged_button_props("tv", 7)
-    assert label == "In hold queue"
-    assert "disable" not in props
-    assert "data-testid=flagged-tv-7" in props
-
-
-def test_hold_row_parts_split_title_from_size():
-    assert view.hold_row_parts({"title": "A", "size_bytes": 12e9}) == (
-        "A", "12.0 GB")
 
 
 def test_blocked_rows_say_tv_or_movie_and_keep_the_sort():

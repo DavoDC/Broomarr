@@ -81,13 +81,13 @@ def test_binds_loopback_only(server):
 def test_root_renders_with_markers(server):
     code, body = _get(server, "/")
     assert code == 200
-    for marker in ("Broomarr", "DEMO DATA", "demo-badge", "tab-hold",
+    for marker in ("Broomarr", "DEMO DATA", "demo-badge", "tab-history",
                    "tab-dashboard", "window.__debug"):
         assert marker in body, marker
 
 
 @pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
-                                 "hold", "history"])
+                                 "history"])
 def test_every_tab_deep_link_renders(server, tab):
     code, body = _get(server, "/?tab=%s" % tab)
     assert code == 200
@@ -104,9 +104,9 @@ def test_status_json(server):
     assert code == 200
     data = json.loads(body)
     assert data["demo"] is True
-    assert data["tabs"] == ["dashboard", "tv", "movies", "blocked", "hold",
+    assert data["tabs"] == ["dashboard", "tv", "movies", "blocked",
                             "history", "howto"]
-    assert data["counts"]["hold"] == 2
+    assert "hold" not in data["counts"]
     assert data["last_scan"]
 
 
@@ -116,15 +116,12 @@ def test_unknown_route_404(server):
 
 def test_tab_content_carries_drive_handles(server):
     _, tv = _get(server, "/?tab=tv")
-    for marker in ("table-tv", "row-tv-", "flag-tv-"):
+    for marker in ("table-tv", "row-tv-", "remove-tv-"):
         assert marker in tv, marker
-    _, hold = _get(server, "/?tab=hold")
-    for marker in ("row-hold-", "row-ready-", "cancel-", "confirm-input"):
-        assert marker in hold, marker
 
 
 @pytest.mark.parametrize("tab", ["dashboard", "tv", "movies", "blocked",
-                                 "hold", "history"])
+                                 "history"])
 def test_every_page_has_the_build_footer(server, tab):
     import buildinfo
     line = buildinfo.format_line(buildinfo.describe(), demo=True)

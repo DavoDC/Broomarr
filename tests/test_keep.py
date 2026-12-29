@@ -160,21 +160,24 @@ def test_gui_flag_refuses_keep_item_and_writes_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(gui_config, "QUEUE_PATH", str(tmp_path / "q.json"))
     monkeypatch.setattr(gui_config, "HISTORY_PATH", str(tmp_path / "h.json"))
     lib, mlib = libs([tv([1])], [film([1])])
+    import queue_cli
     store = data.Data(cfg=CONFIG, lib=lib, movie_lib=mlib)
+    queue = store.queue()
     with pytest.raises(reclaim.ReclaimError, match="keep"):
-        store.flag("tv", {"id": 1, "title": "A Show", "size_gb": 1.0})
+        queue_cli.flag_item(lib, mlib, queue, None, "tv",
+                            {"id": 1, "title": "A Show", "size_gb": 1.0})
     with pytest.raises(reclaim.ReclaimError, match="keep"):
-        store.flag("movie", {"id": 1, "title": "A Film",
-                             "size_bytes": 1000})
+        queue_cli.flag_item(lib, mlib, queue, None, "movie",
+                            {"id": 1, "title": "A Film", "size_bytes": 1000})
     assert store.queue().items == {}
 
 
-def _due_queue(tmp_path, kind, title, hold_back=False):
+def _due_queue(tmp_path, kind, title):
     q, h = str(tmp_path / "q.json"), str(tmp_path / "h.json")
     flagged = reclaim.Queue(q, h, now=NOW)
     item = flagged.flag(kind, 1, title, 1000,
                         {"scanned_at": LATER.timestamp()})
-    return reclaim.Queue(q, h, now=NOW if hold_back else LATER), item
+    return reclaim.Queue(q, h, now=LATER), item
 
 
 @pytest.mark.parametrize("kind", ["tv", "movie"])
@@ -209,13 +212,6 @@ def test_existing_interlocks_still_hold_with_the_keep_check(tmp_path):
         reclaim.execute(lib, mlib, reclaim.Queue(q, h, now=LATER), [stale],
                         CONFIG, request=make_request())
 
-    # interlock 2: unelapsed hold still aborts
-    (tmp_path / "b").mkdir()
-    queue, young = _due_queue(tmp_path / "b", "tv", "A Show", hold_back=True)
-    with pytest.raises(reclaim.ReclaimError, match="hold"):
-        reclaim.execute(lib, mlib, queue, [young], CONFIG,
-                        request=make_request())
-
     # happy path for an untagged item: one delete, canary verified gone
     (tmp_path / "c").mkdir()
     queue, item = _due_queue(tmp_path / "c", "tv", "A Show")
@@ -238,10 +234,12 @@ def test_gui_flag_stores_exact_bytes_for_tv_like_movies(
     monkeypatch.setattr(gui_config, "QUEUE_PATH", str(tmp_path / "q.json"))
     monkeypatch.setattr(gui_config, "HISTORY_PATH", str(tmp_path / "h.json"))
     lib, mlib = libs([tv([])], [film([])])
+    import queue_cli
     store = data.Data(cfg=CONFIG, lib=lib, movie_lib=mlib)
-    tv_id = store.flag("tv", {"id": 1, "title": "A Show",
-                              "size_gb": 0.5,  # deliberately lossy
-                              "size_bytes": size_bytes})
+    tv_id = queue_cli.flag_item(lib, mlib, store.queue(), None, "tv",
+                                {"id": 1, "title": "A Show",
+                                 "size_gb": 0.5,  # deliberately lossy
+                                 "size_bytes": size_bytes})
     assert store.queue().items[tv_id]["size_bytes"] == size_bytes
 
 
@@ -253,7 +251,9 @@ def test_gui_flag_on_an_old_scan_without_size_bytes_never_undercounts(
     monkeypatch.setattr(gui_config, "QUEUE_PATH", str(tmp_path / "q.json"))
     monkeypatch.setattr(gui_config, "HISTORY_PATH", str(tmp_path / "h.json"))
     lib, mlib = libs([tv([])], [film([])])
+    import queue_cli
     store = data.Data(cfg=CONFIG, lib=lib, movie_lib=mlib)
-    item_id = store.flag("tv", {"id": 1, "title": "A Show",
-                                "size_gb": 1.234567891})
+    item_id = queue_cli.flag_item(lib, mlib, store.queue(), None, "tv",
+                                  {"id": 1, "title": "A Show",
+                                   "size_gb": 1.234567891})
     assert store.queue().items[item_id]["size_bytes"] >= 1_234_567_891

@@ -1,12 +1,11 @@
 """Role enforcement lives inside the mutating handlers themselves, not
 only in which buttons a viewer's page happens to render.
-gui/main.py's on_flag(), both do_cancel() closures in
-_build_hold(), and do_execute() each call auth.require_admin() before
+gui/main.py's on_remove() and do_remove() each call auth.require_admin() before
 doing anything, and gui/data.py's record_removal_actor() only ever
 records an id it was actually given.
 
 The mutating handlers themselves are closures defined inside NiceGUI
-page-building functions (_build_review_table(), _build_hold()) and reach
+page-building functions (_build_review_table()) and reach
 for live ui.* elements and a running event loop, so exercising them
 end-to-end would need a real NiceGUI client connection - out of scope
 for a stdlib/pytest suite with no browser or websocket harness. What is
@@ -47,51 +46,28 @@ def _handler_body(source, def_line, max_chars=1500):
     return source[start:start + max_chars]
 
 
-def test_on_flag_calls_require_admin_first():
+def test_on_remove_calls_require_admin_first():
     source = _read_main()
-    body = _handler_body(source, "def on_flag(kind_, item_):")
+    body = _handler_body(source, "def on_remove(kind_, item_):")
+    assert "auth.require_admin()" in body
+    assert "remove_dialog.open()" in body
+    assert body.index("auth.require_admin()") < body.index(
+        "remove_dialog.open()"), (
+        "on_remove() must check the role before it opens the confirm box")
+
+
+def test_do_remove_calls_require_admin_first():
+    source = _read_main()
+    body = _handler_body(source, "async def do_remove(kind_, item_):")
     idx_call = body.index("auth.require_admin()")
-    idx_mutate = body.index("STORE.flag(")
+    idx_mutate = body.index("STORE.remove")
     assert idx_call < idx_mutate, (
-        "on_flag() must call auth.require_admin() before STORE.flag()")
+        "do_remove() must call auth.require_admin() before STORE.remove()")
 
 
-def test_both_do_cancel_closures_call_require_admin_first():
+def test_do_remove_records_the_acting_username():
     source = _read_main()
-    count = 0
-    search_from = 0
-    while True:
-        idx = source.find("def do_cancel(i=item_id):", search_from)
-        if idx == -1:
-            break
-        count += 1
-        body = source[idx:idx + 500]
-        idx_call = body.index("auth.require_admin()")
-        idx_mutate = body.index("queue.cancel(")
-        assert idx_call < idx_mutate, (
-            "do_cancel() must call auth.require_admin() before "
-            "queue.cancel()")
-        search_from = idx + 1
-    assert count == 2, (
-        "expected two do_cancel() closures in _build_hold() (ON HOLD and "
-        "READY TO REMOVE) - found %d; if this is intentional, update this "
-        "test's expected count" % count)
-
-
-def test_do_execute_calls_require_admin_first():
-    source = _read_main()
-    idx = source.index("async def do_execute():")
-    body = source[idx:idx + 4000]
-    idx_call = body.index("auth.require_admin()")
-    idx_mutate = body.index("reclaim.execute")
-    assert idx_call < idx_mutate, (
-        "do_execute() must call auth.require_admin() before "
-        "reclaim.execute()")
-
-
-def test_do_execute_records_the_acting_username():
-    source = _read_main()
-    idx = source.index("async def do_execute():")
+    idx = source.index("async def do_remove(kind_, item_):")
     body = source[idx:idx + 4000]
     assert "auth.username_for_record()" in body
     assert "record_removal_actor" in body

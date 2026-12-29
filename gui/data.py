@@ -327,15 +327,35 @@ class Data:
         if changed:
             _atomic_write_json(config.HISTORY_PATH, history)
 
-    def flag(self, kind, item):
-        """Flag one item for the hold queue. Writes only to the local
-        queue file - never a request to any service. The evidence snapshot
-        carries scanned_at from the scan this item came from, which is
-        what reclaim.execute()'s scan-freshness interlock checks later.
+    def remove(self, kind, item):
+        """The one press behind Remove, after its confirm box: record the item
+        locally (flag_item, which refuses keep-tagged titles), then run
+        reclaim.execute() on it at once. Every interlock in execute() still
+        applies, including the fresh live re-verify. Returns execute()'s
+        {"removed": [...]}. Only the GUI's do_remove() calls this.
         """
-        self.ensure_libraries()
-        return queue_cli.flag_item(self.lib, self.movie_lib, self.queue(),
-                                   self.load_cached_scan(), kind, item)
+        cfg = self.ensure_libraries()
+        # The page may be older than the latest scan: act on the current
+        # entry, and only if it is still what the confirm box showed.
+        scan = self.load_cached_scan()
+        section = (scan or {}).get("tv" if kind == "tv" else "movies") or {}
+        current = next((i for i in section.get("safe", [])
+                        if i["id"] == item["id"]), None)
+        if current is None or any(current.get(k) != item.get(k)
+                                  for k in ("title", "size_gb")):
+            raise reclaim.ReclaimError(
+                "The list changed since this page loaded. Reload the page "
+                "and try again.")
+        queue = self.queue()
+        # An older record holds old figures and may be too stale to run.
+        for old_id, record in list(queue.items.items()):
+            if (record["state"] == "PENDING" and record["kind"] == kind
+                    and record["service_id"] == current["id"]):
+                queue.cancel(old_id)
+        item_id = queue_cli.flag_item(self.lib, self.movie_lib, queue,
+                                      scan, kind, current)
+        return reclaim.execute(self.lib, self.movie_lib, queue,
+                               [item_id], cfg, request=self.request)
 
 
 def watcher_mismatch(scan):

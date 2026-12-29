@@ -18,7 +18,7 @@ def seeded(tmp_path):
     config.set_state_dir(old)
 
 
-def test_dashboard_state_has_headline_stats_and_hold_preview(seeded):
+def test_dashboard_state_has_headline_and_stats(seeded):
     p = status.tab_state(seeded, "dashboard", main.TAB_LABELS)
     json.dumps(p)
     assert p["headline"]["text"] and p["headline"]["tone"]
@@ -28,14 +28,12 @@ def test_dashboard_state_has_headline_stats_and_hold_preview(seeded):
     tiles = {t["id"]: t for g in p["stats"].values() for t in g}
     assert tiles["tv-safe"]["tone"] == "safe"
     assert tiles["tv-blocked"]["tone"] == "blocked"
-    assert p["hold_preview"]["total"] >= 1
-    first = p["hold_preview"]["items"][0]
-    assert {"item_id", "title", "days_left", "due"} <= set(first)
+    assert "hold_preview" not in p
 
 
 def test_headline_counts_agree_with_the_counts_block(seeded):
     p = status.tab_state(seeded, "dashboard", main.TAB_LABELS)
-    assert p["counts"]["pending"] == p["hold_preview"]["total"]
+    assert "pending" not in p["counts"]
     assert str(p["counts"]["safe_tv"]) == next(
         t["value"] for t in p["stats"]["tv"] if t["id"] == "tv-safe")
 

@@ -1,4 +1,4 @@
-"""Command-line path for the Hold Queue: flag, list, cancel. Nothing else.
+"""Command-line path for the queue: flag, list, cancel. Nothing else.
 
     python src/queue_cli.py --flag "Title"          flag one safe TV show
     python src/queue_cli.py --flag-movie "Title"    flag one safe movie
@@ -7,12 +7,12 @@
 
 This module deliberately has NO way to remove anything: it never calls
 reclaim.execute(), never marks an item removed and never issues a write
-request. Real deletion stays in the GUI behind the typed REMOVE confirmation
-(tests/test_queue_cli.py asserts this). It lives apart from broomarr.py so
+request. Real deletion stays in the GUI behind the Remove button and its
+confirm box (tests/test_queue_cli.py asserts this). It lives apart from broomarr.py so
 that the decision engine keeps its "never imports reclaim" invariant.
 
 flag_item() is the single implementation of "flag one scanned item"; the GUI
-(gui/data.py Data.flag) calls it too, so the two cannot drift. Standard
+(gui/data.py Data.remove) calls it too, so the two cannot drift. Standard
 library only, never imports gui.
 """
 import datetime
@@ -53,10 +53,6 @@ def _fmt(ts):
         ts, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def due_ts(record, hold_days):
-    return record["flagged_at"] + hold_days * reclaim.SECONDS_PER_DAY
-
-
 def _find(scan, kind, title):
     """The one SAFE scanned item matching title (exact, else unique
     substring, case-insensitive). Blocked, unknown and ambiguous all raise.
@@ -91,15 +87,15 @@ def _find(scan, kind, title):
             "TV" if kind == "tv" else "movie", title))
 
 
-def flag_by_title(lib, movie_lib, queue, scan, kind, title, hold_days):
+def flag_by_title(lib, movie_lib, queue, scan, kind, title):
     """Look title up among the scan's SAFE items, flag it through
     flag_item() (same keep-tag refusal as the GUI), return a report line.
     """
     item = _find(scan, kind, title)
     item_id = flag_item(lib, movie_lib, queue, scan, kind, item)
     record = queue.items[item_id]
-    return "Queued %s %r as item %s. Due (offerable in the GUI) at %s." % (
-        kind, record["title"], item_id, _fmt(due_ts(record, hold_days)))
+    return "Queued %s %r as item %s. Press Remove in the GUI to delete it." % (
+        kind, record["title"], item_id)
 
 
 def _read_history(queue):
@@ -112,19 +108,15 @@ def _read_history(queue):
         return []
 
 
-def format_queue(queue, hold_days):
-    lines = ["Hold Queue (hold_days=%s)" % hold_days]
+def format_queue(queue):
+    lines = ["Queue"]
     if not queue.items:
         lines.append("  (empty)")
     for item_id, rec in sorted(queue.items.items(),
                                key=lambda kv: int(kv[0])):
-        state = rec["state"]
-        if state == "PENDING" and queue.is_due(item_id, hold_days):
-            state = "PENDING (due)"
-        lines.append("  [%s] %-13s %-5s %s | flagged %s | due %s | reason: %s"
-                     % (item_id, state, rec["kind"], rec["title"],
+        lines.append("  [%s] %-13s %-5s %s | flagged %s | reason: %s"
+                     % (item_id, rec["state"], rec["kind"], rec["title"],
                         _fmt(rec["flagged_at"]),
-                        _fmt(due_ts(rec, hold_days)),
                         rec.get("reason") or "-"))
     lines.append("")
     lines.append("History")
@@ -163,17 +155,17 @@ def cancel_item(queue, ident):
 
 
 USAGE = """\
-Broomarr hold queue (flag, list, cancel - never removes anything)
+Broomarr queue (flag, list, cancel - never removes anything)
 
   python src/queue_cli.py --flag "Title"          flag one safe TV show
   python src/queue_cli.py --flag-movie "Title"    flag one safe movie
-  python src/queue_cli.py --queue                 list the Hold Queue and History
+  python src/queue_cli.py --queue                 list the queue and History
   python src/queue_cli.py --cancel <id or title>  cancel a PENDING item
   python src/queue_cli.py --help                  show this message
 
 --flag takes a title from the cached scan's SAFE list (state/last-scan.json,
 made by the GUI Re-scan) and applies the same keep-tag refusal as the GUI.
-Real removal is GUI-only, behind the typed REMOVE confirmation.
+Real removal is GUI-only: press Remove on a row, then Delete on the confirm box.
 """
 
 
@@ -204,9 +196,8 @@ def main(argv=None, state_dir=None):
                           os.path.join(state_dir, HISTORY))
     try:
         cfg, lib, movie_lib = build_libs()
-        hold_days = cfg.get("hold_days", reclaim.DEFAULT_HOLD_DAYS)
         if flag == "--queue":
-            print("\n".join(format_queue(queue, hold_days)))
+            print("\n".join(format_queue(queue)))
             return 0
         if flag == "--cancel":
             print(cancel_item(queue, arg))
@@ -220,8 +211,7 @@ def main(argv=None, state_dir=None):
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 scan = json.load(fh)
-        print(flag_by_title(lib, movie_lib, queue, scan, kind, arg,
-                            hold_days))
+        print(flag_by_title(lib, movie_lib, queue, scan, kind, arg))
         return 0
     except reclaim.ReclaimError as exc:
         print("[REFUSED] %s" % exc)

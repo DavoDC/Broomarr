@@ -4,11 +4,13 @@ Run:  python -m gui.main   (or scripts/run-gui.bat on Windows)
 
 Six tabs behind a left nav, grouped by mutate-vs-observe, per
 docs/design/gui-design.md: REVIEW (Dashboard, TV Shows, Movies, Blocked) is
-read-only in the strict sense - nothing there can reach a write call to any
-service, except flagging, which only ever writes the local hold-queue file.
-RECLAIM (Hold Queue, History) is the only group whose code path can issue
-an HTTP method other than GET, and that only happens inside reclaim.py,
-called from the Hold Queue tab, never anywhere else.
+read-only. The Remove button on a row is the only write path: it asks for a
+confirm box, then calls reclaim.py, which is the only module that issues an
+HTTP method other than GET. RECLAIM (History) only reads the record of past
+removals.
+
+The server binds to localhost by default (config.DEFAULT_GUI_HOST), never
+to 0.0.0.0.
 
 No auto-scan on launch: the page reads the cached scan from
 state/last-scan.json and renders instantly with a staleness marker. A scan
@@ -48,7 +50,7 @@ _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
     ("REVIEW", ["dashboard", "tv", "movies", "blocked"]),
-    ("RECLAIM", ["hold", "history"]),
+    ("RECLAIM", ["history"]),
     ("HELP", ["howto"]),
 ]
 
@@ -57,13 +59,12 @@ TAB_LABELS = {
     "tv": "TV shows",
     "movies": "Movies",
     "blocked": "Blocked",
-    "hold": "Hold queue",
     "history": "History",
     "howto": "How it works",
 }
 
 # Colour discipline (docs/design/gui-design.md "Visual system"): red
-# appears in exactly one place, the execute control in the Hold Queue.
+# appears in exactly one place, the Delete button on the confirm box.
 SAFE_COLOR = "var(--safe)"
 AMBER_COLOR = "var(--amber)"
 SLATE_COLOR = "var(--slate)"
@@ -231,47 +232,6 @@ def _build_dashboard(container):
                             "color:%s;" % tokens.tone(tile["tone"]))
                         ui.label(tile["label"]).classes("bm-cap")
 
-        preview = state["hold_preview"]
-
-        def open_hold():
-            tab_state_for(client_id)["switch"]("hold")
-
-        with ui.row().classes("w-full items-center justify-between").style(
-                "margin-top:8px;"):
-            ui.label("Hold queue (%d)" % preview["total"]).classes(
-                "bm-section").style(
-                "border-left:3px solid %s;padding-left:8px;" % AMBER_COLOR)
-            ui.button("Open hold queue", on_click=open_hold).props(
-                "flat dense data-testid=hold-link")
-        if not preview["items"]:
-            ui.label("Nothing is in hold. Flag a safe item from the TV shows "
-                     "or Movies tab to start one.").style(
-                "color:var(--text-secondary);")
-        hold_days = state["hold_days"]
-        for item in preview["items"]:
-            elapsed = hold_days - item["days_left"]
-            pct = 100 if item["due"] else max(
-                4, min(100, int(100.0 * elapsed / max(1, hold_days))))
-            row = ui.row().classes("w-full items-center bm-link bm-hold-row").style(
-                view._card_style("gap:16px;")).props(
-                "data-testid=hold-preview-%s tabindex=0" % item["item_id"])
-            row.on("click", open_hold)
-            row.on("keydown.enter", open_hold)
-            with row:
-                ui.label(item["title"]).style("flex:1;min-width:0;")
-                with ui.element("div").classes("bm-track").style(
-                        "flex:0 0 28%;"):
-                    ui.element("div").classes(
-                        "bm-fill" + (" is-due" if item["due"] else "")).style(
-                        "width:%d%%;" % pct)
-                ui.label("ready for your decision" if item["due"]
-                         else view.days_left_text(item["days_left"])).style(
-                    "flex:0 0 11em;text-align:right;color:%s;" % (
-                        SAFE_COLOR if item["due"] else AMBER_COLOR))
-        if preview["total"] > len(preview["items"]):
-            ui.label("and %d more, oldest shown first." % (
-                preview["total"] - len(preview["items"]))).style(
-                "color:var(--text-secondary);font-size:12px;")
 
 
 def _reason_badge(safe, reasons):
@@ -310,7 +270,7 @@ def _why_expansion(record, testid):
 def _evidence_drawer(kind, item, quiet_days):
     """Right-hand drawer for one item: the scanned facts (view.
     evidence_facts) and the verdict reasons, exactly as scan() recorded
-    them. Read-only; the Flag control stays on the row, not here."""
+    them. Read-only; the Remove control stays on the row, not here."""
     with ui.dialog().props("position=right") as dialog:
         with ui.card().props(
                 "data-testid=drawer-%s-%s" % (kind, item["id"])).style(
@@ -357,22 +317,77 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 "dense outlined data-testid=sort-%s" % kind).style(
                 "min-width:200px;")
 
-        def on_flag(kind_, item_):
+        # One confirm box, shared by every row of this table. Its body is
+        # rebuilt each time it opens, so it always names the item clicked.
+        with ui.dialog() as remove_dialog, ui.card().props(
+                "data-testid=remove-confirm"):
+            remove_body = ui.column()
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancel", on_click=remove_dialog.close).props(
+                    "flat data-testid=remove-cancel")
+                remove_delete = ui.button("Delete").props(
+                    "color=negative data-testid=remove-delete")
+        pending_remove = {}
+
+        async def on_delete():
+            await do_remove(*pending_remove["args"])
+
+        remove_delete.on_click(on_delete)
+
+        def on_remove(kind_, item_):
             try:
                 auth.require_admin()
             except PermissionError as exc:
                 ui.notify(str(exc), type="negative")
                 return
+            summary = view.remove_summary([item_])
+            remove_body.clear()
+            with remove_body:
+                ui.label(summary["heading"]).classes("text-lg font-bold")
+                for line in summary["lines"]:
+                    ui.label(line)
+                ui.label("Nothing is deleted until you press Delete.").style(
+                    "color:var(--text-secondary);font-size:12px;")
+            pending_remove["args"] = (kind_, item_)
+            remove_dialog.open()
+
+        async def do_remove(kind_, item_):
+            remove_dialog.close()
             try:
-                item_id = STORE.flag(kind_, item_)
-            except data.reclaim.ReclaimError as exc:
+                auth.require_admin()
+            except PermissionError as exc:
                 ui.notify(str(exc), type="negative")
                 return
-            # Resolved before render_rows(), which deletes the clicked
+            # Module-level lock (re-entrancy guard): a double-click or a
+            # second tab must not start a second execute() run at once.
+            if not _execute_lock.acquire(blocking=False):
+                ui.notify("A removal is already running - please wait for "
+                          "it to finish.", type="warning")
+                return
+            # Resolved before the await: render_rows() deletes the clicked
             # button and with it the slot context.
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
-            ui.notify("Flagged %r for the hold queue (item %s)."
-                      % (item_["title"], item_id), type="positive")
+            try:
+                # Off the event loop: the delete calls are network I/O.
+                result = await nicegui_run.io_bound(STORE.remove, kind_, item_)
+                STORE.record_removal_actor(result["removed"],
+                                           auth.username_for_record())
+                if result["removed"]:
+                    ui.notify("Removed %d item(s)." % len(result["removed"]),
+                              type="positive")
+                else:
+                    ui.notify("Nothing was removed - the item is no longer "
+                              "safe to delete. Scan again to refresh.",
+                              type="warning")
+            except data.reclaim.ReclaimError as exc:
+                ui.notify("Run aborted: %s" % exc, type="negative")
+            except broomarr.ServiceUnreachable as exc:
+                err = data.ServiceError.from_unreachable(exc)
+                ui.notify("Run stopped: %s. Anything already removed is in "
+                          "History. %s" % (err.title, err.steps[0]),
+                          type="negative", timeout=0, close_button=True)
+            finally:
+                _execute_lock.release()
             render_rows()
             if refresh is not None:
                 refresh()
@@ -383,17 +398,9 @@ def _build_review_table(container, kind, safe_items, blocked_items,
         def render_rows():
             show_all_state[0] = show_all.value
             rows_container.clear()
-            # Re-read the queue fresh so a flag from this tab (or another
-            # tab, or the CLI) already on the books shows up immediately -
-            # otherwise "Flag for removal" stays clickable after a
-            # successful flag and a second click would just be silently
-            # deduped by Queue.flag() with no visible feedback.
+            # Re-read the queue fresh so an item removed from another tab
+            # (or the CLI) shows as REMOVED straight away.
             queue = STORE.queue()
-            flagged_ids = {
-                record["service_id"]
-                for record in queue.items.values()
-                if record["state"] == "PENDING" and record["kind"] == kind
-            }
             scan_at = (STORE.load_cached_scan() or {}).get("scanned_at")
             removed = view.removed_ids(kind, scan_at, queue.items,
                                        STORE.history())
@@ -431,22 +438,16 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                                 "data-testid=removed-%s-%s"
                                 % (kind, item["id"])).style(
                                 "color:var(--text-secondary);font-size:12px;")
-                        elif item["safe"]:
-                            if item["id"] in flagged_ids:
-                                label, props = view.flagged_button_props(
-                                    kind, item["id"])
-                                ui.button(label, on_click=lambda _: tab_state_for(
-                                    _current_client_id())["switch"]("hold")
-                                ).props(props)
-                            elif auth.is_admin():
-                                ui.button(
-                                    "Flag for removal",
-                                    on_click=lambda _, i=item: on_flag(
-                                        kind, i)).props(
-                                    "data-testid=flag-%s-%s"
-                                    % (kind, item["id"]))
+                        elif item["safe"] and auth.is_admin():
+                            ui.button(
+                                "Remove",
+                                on_click=lambda _, i=item: on_remove(
+                                    kind, i)).props(
+                                "color=negative outline dense "
+                                "data-testid=remove-%s-%s"
+                                % (kind, item["id"]))
                             # A viewer sees the same evidence with no
-                            # flag control at all.
+                            # Remove control at all.
 
         quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
         show_all.on_value_change(lambda _: render_rows())
@@ -507,235 +508,6 @@ def _build_blocked(container):
                             ui.label(reason)
 
 
-def _build_hold(container):
-    with container:
-        ui.label(TAB_LABELS["hold"]).classes("text-lg font-bold").style(
-            "border-left:3px solid %s;padding-left:8px;" % AMBER_COLOR)
-        ui.label("These are flagged, not deleted. Nothing here is removed "
-                "by a timer. When the hold elapses you confirm a second "
-                "time, or cancel.").style("color:var(--text-secondary);")
-
-        # Read-only rendering for a viewer role: the same two lists, the
-        # same evidence, no Cancel and no remove/confirm controls at all
-        # - can_mutate is True whenever auth is
-        # off entirely, so a single-user localhost install is unaffected.
-        can_mutate = auth.is_admin()
-        if not can_mutate:
-            ui.label("View-only - this account cannot cancel or remove "
-                    "anything.").style("color:var(--text-secondary);font-style:italic;")
-
-        queue = STORE.queue()
-        cfg = STORE.ensure_libraries()
-        hold_days = cfg.get("hold_days", reclaim.DEFAULT_HOLD_DAYS)
-
-        pending, due = [], []
-        for item_id, record in queue.items.items():
-            if record["state"] != "PENDING":
-                continue
-            (due if queue.is_due(item_id, hold_days) else pending).append(
-                (item_id, record))
-
-        ui.label("On hold").classes("text-sm font-bold").style(
-            view.hold_section_style("on-hold")["header"]).props(
-            "data-testid=section-on-hold")
-        if not pending:
-            ui.label("Nothing on hold.")
-        for item_id, record in pending:
-            elapsed_days = ((queue.now().timestamp() - record["flagged_at"])
-                           / 86400)
-            remaining = view.days_left(hold_days, elapsed_days)
-            with ui.row().classes(
-                    "w-full items-center").style(view._card_style(
-                        view.hold_section_style("on-hold")["row"])).props(
-                        "data-testid=row-hold-%s" % item_id):
-                with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
-                    title, size = view.hold_row_parts(record)
-                    with ui.row().classes("items-baseline gap-2"):
-                        ui.label(title).style("font-weight:600;")
-                        ui.label(size).style(
-                            "color:var(--text-secondary);font-size:12px;")
-                    ui.label("hold ends in %s" % view.plural(
-                        remaining, "day"))
-                    _why_expansion(record, "why-hold-%s" % item_id)
-
-                if can_mutate:
-                    def do_cancel(i=item_id):
-                        try:
-                            auth.require_admin()
-                        except PermissionError as exc:
-                            ui.notify(str(exc), type="negative")
-                            return
-                        queue.cancel(i)
-                        ui.notify("Cancelled.", type="positive")
-                        build_active_tab()
-
-                    ui.button("Cancel", on_click=do_cancel).props(
-                        "outline color=grey data-testid=cancel-%s"
-                        % item_id)
-
-        ui.label("Ready to remove").classes("text-sm font-bold").style(
-            view.hold_section_style("ready")["header"]).props(
-            "data-testid=section-ready")
-        if not due:
-            ui.label("Nothing is ready to remove.")
-        for item_id, record in due:
-            with ui.row().classes(
-                    "w-full items-center").style(view._card_style(
-                        view.hold_section_style("ready")["row"])).props(
-                        "data-testid=row-ready-%s" % item_id):
-                with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
-                    title, size = view.hold_row_parts(record)
-                    with ui.row().classes("items-baseline gap-2"):
-                        ui.label(title).style("font-weight:600;")
-                        ui.label(size).style(
-                            "color:var(--text-secondary);font-size:12px;")
-                    ui.label("hold elapsed").style("color:var(--text-secondary);font-size:12px;")
-                    _why_expansion(record, "why-ready-%s" % item_id)
-
-                if can_mutate:
-                    def do_cancel(i=item_id):
-                        try:
-                            auth.require_admin()
-                        except PermissionError as exc:
-                            ui.notify(str(exc), type="negative")
-                            return
-                        queue.cancel(i)
-                        ui.notify("Cancelled.", type="positive")
-                        build_active_tab()
-
-                    ui.button("Cancel", on_click=do_cancel).props(
-                        "outline color=grey data-testid=cancel-%s"
-                        % item_id)
-
-        if due:
-            scan_age = STORE.scan_age_days()
-            max_scan_age = cfg.get("max_scan_age_days", 3)
-            with ui.row().classes(
-                    "w-full items-center").style(view._card_style()):
-                total_bytes = sum(r["size_bytes"] for _, r in due)
-                ui.label("%s, %.1f GB." % (view.plural(len(due), "item"),
-                                           total_bytes / 1e9))
-                if not can_mutate:
-                    pass  # viewer sees the summary only, per item 4.
-                elif scan_age is not None and scan_age > max_scan_age:
-                    ui.label("Scan is stale - re-scan from the Dashboard "
-                            "before removing anything.").style(
-                        "color:%s;" % AMBER_COLOR)
-                else:
-                    # Accessibility fix (audit finding): a
-                    # persistent visible label rather than a placeholder
-                    # that vanishes on the first keystroke, .strip()-
-                    # tolerant matching so a trailing space does not
-                    # silently no-op, and an explicit message on a
-                    # mismatch instead of a button that just stays
-                    # disabled with no explanation.
-                    ui.label("Type REMOVE (exact, case-sensitive) to "
-                            "enable removal:").style(
-                        "font-size:12px;color:var(--text-soft);")
-                    confirm_input = ui.input().props(
-                        'aria-label="Type REMOVE to enable removal" '
-                        'autofocus data-testid=confirm-input')
-                    mismatch_label = ui.label("").style(
-                        "color:%s;font-size:12px;min-height:16px;"
-                        % AMBER_COLOR)
-                    remove_button = ui.button("Remove %s"
-                                             % view.plural(len(due), "item"))
-                    remove_button.props(view.remove_button_props(False))
-                    remove_button.set_enabled(False)
-
-                    # Deliberately a label, not a toast (GUI-28): a toast
-                    # per keystroke would be a toast storm.
-                    def check_confirm(e):
-                        typed = (confirm_input.value or "").strip()
-                        matched = view.confirm_matches(typed)
-                        remove_button.props(view.remove_button_props(matched))
-                        if matched:
-                            remove_button.set_enabled(True)
-                            mismatch_label.text = ""
-                        else:
-                            remove_button.set_enabled(False)
-                            mismatch_label.text = (
-                                "" if not typed else
-                                "Type REMOVE exactly (case-sensitive - "
-                                "leading/trailing spaces are ignored) to "
-                                "enable the button.")
-
-                    confirm_input.on_value_change(check_confirm)
-
-                    async def do_execute():
-                        try:
-                            auth.require_admin()
-                        except PermissionError as exc:
-                            ui.notify(str(exc), type="negative")
-                            return
-                        # Module-level lock (re-entrancy guard): a
-                        # second invocation - a queued double-click, or a
-                        # second tab - must not be able to start a
-                        # concurrent reclaim.execute() run against items
-                        # the first run may already have deleted.
-                        if not _execute_lock.acquire(blocking=False):
-                            ui.notify(
-                                "A removal is already running - please "
-                                "wait for it to finish.", type="warning")
-                            return
-                        remove_button.set_enabled(False)
-                        remove_label = remove_button.text
-                        remove_button.set_text("Removing...")
-                        try:
-                            # Re-read the queue from disk right now,
-                            # rather than trusting `queue` above (bound
-                            # when this tab was rendered) - another open
-                            # tab may have cancelled one of these items in
-                            # the meantime, and a stale in-memory Queue
-                            # must never be the thing that decides an
-                            # item is still executable.
-                            fresh_queue = STORE.queue()
-                            still_due = [
-                                i for i, _ in due
-                                if fresh_queue.items.get(i, {}).get("state")
-                                == "PENDING"
-                                and fresh_queue.is_due(i, hold_days)]
-                            if not still_due:
-                                ui.notify(
-                                    "Nothing left to remove - it may "
-                                    "have been cancelled elsewhere.",
-                                    type="warning")
-                                return
-                            try:
-                                # Offloaded to a thread so the delete
-                                # calls (network I/O to Sonarr/Radarr)
-                                # never block the event loop for every
-                                # connected client - see item 5.
-                                result = await nicegui_run.io_bound(
-                                    reclaim.execute, STORE.lib,
-                                    STORE.movie_lib, fresh_queue,
-                                    still_due, cfg,
-                                    request=STORE.request)
-                                STORE.record_removal_actor(
-                                    result["removed"],
-                                    auth.username_for_record())
-                                ui.notify("Removed %d item(s)."
-                                         % len(result["removed"]),
-                                         type="positive")
-                            except reclaim.ReclaimError as exc:
-                                ui.notify("Run aborted: %s" % exc,
-                                         type="negative")
-                            except broomarr.ServiceUnreachable as exc:
-                                err = data.ServiceError.from_unreachable(exc)
-                                ui.notify(
-                                    "Run stopped: %s. Anything already "
-                                    "removed is in History; the rest stay "
-                                    "in the Hold Queue. %s"
-                                    % (err.title, err.steps[0]),
-                                    type="negative", timeout=0,
-                                    close_button=True)
-                        finally:
-                            _execute_lock.release()
-                            build_active_tab()
-
-                    remove_button.on_click(do_execute)
-
-
 def _build_history(container):
     with container:
         ui.label(TAB_LABELS["history"]).classes("text-lg font-bold")
@@ -793,7 +565,6 @@ BUILDERS = {
     "tv": _build_tv,
     "movies": _build_movies,
     "blocked": _build_blocked,
-    "hold": _build_hold,
     "history": _build_history,
     "howto": _build_howto,
 }
@@ -1064,8 +835,6 @@ def index(tab: str = "dashboard"):
                                                        TAB_LABELS[key]))
                 header_label.style(replace="color:%s;" % (
                     "var(--amber)" if group == "RECLAIM" else "inherit"))
-                ui.page_title(view.page_title(
-                    view.pending_count(STORE.queue().items)))
                 for nav_key, button in nav_buttons.items():
                     button.style(replace=view.nav_button_style(
                         nav_key == key))
@@ -1102,9 +871,6 @@ def index(tab: str = "dashboard"):
                 "border-top:1px solid var(--border-card);")
 
             def refresh_nav():
-                nav_buttons["hold"].set_text(view.hold_label(
-                    TAB_LABELS["hold"],
-                    view.pending_count(STORE.queue().items)))
                 status_box.clear()
                 age_days = STORE.scan_age_days()
                 stale = age_days is None or age_days > status.STALE_SCAN_DAYS
@@ -1115,12 +881,7 @@ def index(tab: str = "dashboard"):
                                     else "var(--text-secondary)"))
                 cfg = STORE.ensure_libraries()
                 with status_box:
-                    # Queue changes (flag, cancel, remove) land here, so the
-                    # tab title's pending count follows them too.
-                    ui.page_title(view.page_title(
-                    view.pending_count(STORE.queue().items)))
-                    for line in view.status_lines(
-                            cfg, default_hold=reclaim.DEFAULT_HOLD_DAYS):
+                    for line in view.status_lines(cfg):
                         ui.label(line).style(
                             "color:var(--text-secondary);font-size:12px;")
 

@@ -81,10 +81,9 @@ def test_the_flag_clears_when_the_scan_fails(tmp_path):
 
 
 def test_headline_in_flight_outranks_scanned_text_but_not_a_problem():
-    text, tone = view.headline(True, 3, 0, 0, in_flight=True)
+    text, tone = view.headline(True, 3, None, in_flight=True)
     assert "scan is running" in text.lower() and tone == "idle"
-    text, tone = view.headline(True, 3, 0, 0, problem="Sonarr is down",
-                               in_flight=True)
+    text, tone = view.headline(True, 3, "Sonarr is down", in_flight=True)
     assert tone == "problem"
 
 

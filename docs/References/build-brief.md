@@ -75,8 +75,7 @@ See `reclaim-backend-design.md` section 3. Stdlib only. `reclaim` imports `broom
 **Tests first**, in `tests/test_reclaim.py`, with an injectable `fetch`/`request` and an injectable `now`, exactly as `Library` does, plus `tmp_path` for the queue file. Assert on the recorded call list, never on a live service:
 
 - `test_flagging_writes_no_request` - flagging is local state only.
-- `test_item_inside_hold_cannot_be_executed`
-- `test_hold_elapsing_does_not_delete_anything_on_its_own` - advance `now` well past the hold, run nothing, assert zero requests. This is the test that encodes the central claim of the whole design.
+- `test_no_time_passing_deletes_anything_on_its_own` - advance `now` well past any flag time, run nothing, assert zero requests. This test encodes the central claim of the design. (The original hold-wait tests were removed when the hold wait was removed.)
 - `test_execute_refuses_a_stale_scan`
 - `test_execute_reverifies_and_drops_an_item_that_became_unsafe` - assert it returns to PENDING with the new reason and that no delete was issued for it.
 - `test_cap_exceeded_aborts_the_whole_run_rather_than_truncating` - assert **zero** deletes, not "the first N."
@@ -88,7 +87,7 @@ See `reclaim-backend-design.md` section 3. Stdlib only. `reclaim` imports `broom
 - `test_queue_file_write_is_atomic` - assert `os.replace` is used and no partial file is observable.
 - `test_broomarr_module_issues_no_non_get_request` - extend whatever coverage exists; `broomarr.py` must remain GET-only.
 
-**Implementation:** `http_request(url, method, headers, payload)` lives in `reclaim.py`, not `broomarr.py`. Queue at `state/reclaim-queue.json`, history at `state/reclaim-history.json`, both atomic writes. Add `state/` to `.gitignore`. New optional config keys `hold_days` (7), `max_scan_age_days` (3), `max_items` (10), `max_bytes`. Implement the seven interlocks in the order given in the design doc, with a comment on each naming what it protects against.
+**Implementation:** `http_request(url, method, headers, payload)` lives in `reclaim.py`, not `broomarr.py`. Queue at `state/reclaim-queue.json`, history at `state/reclaim-history.json`, both atomic writes. Add `state/` to `.gitignore`. New optional config keys `max_scan_age_days` (3), `max_items` (10), `max_bytes` (`hold_days` was later removed and is ignored). Implement the interlocks in the order given in the design doc, with a comment on each naming what it protects against.
 
 Before writing the delete URLs, verify both parameter names against the live instances' own API documentation rather than trusting the design doc. Note in the commit message which you verified.
 

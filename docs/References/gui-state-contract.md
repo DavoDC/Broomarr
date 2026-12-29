@@ -25,8 +25,8 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | Key | Meaning |
 |---|---|
 | `state_url` | The literal template `/state/<tab>.json`. |
-| `tabs` | Tab keys in nav order: dashboard, tv, movies, blocked, hold, history, howto. |
-| `counts` | Per tab: dashboard = safe candidates, tv and movies = items listed, blocked = blocked items, hold = pending queue items, history = removals, howto = 0. |
+| `tabs` | Tab keys in nav order: dashboard, tv, movies, blocked, history, howto. |
+| `counts` | Per tab: dashboard = safe candidates, tv and movies = items listed, blocked = blocked items, history = removals, howto = 0. |
 | `last_scan` | Epoch seconds of the cached scan, or null when never scanned. |
 | `demo` | True when serving invented fixture data. |
 | `scenario` | The demo fixture scenario name, or null (default demo and live). |
@@ -51,33 +51,25 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | `rows` | What the tab paints as rows (empty on dashboard and howto). |
 | `counts` | Tab specific counts, below. |
 
-Row shapes. Review tabs (tv, movies, blocked): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and blocked rows once "show blocked" is ticked. Hold: `{item_id, kind, title, size_gb, section, flagged_at}` with `section` of `on-hold` or `ready`. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`.
+Row shapes. Review tabs (tv, movies, blocked): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and blocked rows once "show blocked" is ticked. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`. There is no queue tab payload: a PENDING item appears only as a Remove button on its review row.
 
-Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; hold `{on_hold, ready}`; history `{removed}`; dashboard `{safe, safe_tv, safe_movies, blocked, pending, history}`.
+Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; history `{removed}`; dashboard `{safe, safe_tv, safe_movies, blocked, history}`.
 
 ### Extra keys on the dashboard payload
 
 | Key | Meaning |
 |---|---|
 | `scan_age_days` | Days since the cached scan, or null. |
-| `headline` | `{text, tone}`: the one plain sentence the page leads with (a problem outranks everything, then items ready for a decision, items in hold, items that look safe). `tone` is one of safe, blocked, hold, problem, idle. |
+| `headline` | `{text, tone}`: the one plain sentence the page leads with (a problem outranks everything, then items that look safe). `tone` is one of safe, blocked, problem, idle. |
 | `stats` | `{tv: [tile], movies: [tile]}`, two equal groups of four tiles `{id, label, value, tone}`; both groups are empty before the first scan. Tile ids paint as `data-testid="stat-<id>"`. |
-| `hold_preview` | `{total, items}`: the oldest pending hold items first (at most three), each `{item_id, title, kind, days_left, due}`. Display only; the queue's own `is_due` still decides what is offerable. |
-| `hold_days` | The configured hold period in days. |
-
-### Extra keys on the hold payload
-
-| Key | Meaning |
-|---|---|
-| `hold_days` | The configured hold period in days. |
 
 ## Tone vocabulary
 
-One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `hold` is amber (waiting on a person), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot).
+One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot). The `hold` tone is a leftover palette entry with no screen using it.
 
 ## window.__debug
 
-A live handle, installed by `gui/debug_handle.py`: `version` (the build id), `state()` (active tab read from the selected tab button, header text, painted row test ids and count, hold badge, scan banner, error banner visibility, `last_error`, `last_poll`, and `status`, the `/status.json` snapshot with any forced fields), `setTab(key)` (clicks that tab button, false for an unknown key), `forceStatus(obj)` (overlays fields on `state().status` until `forceStatus(null)`, and sets `data-forced-status` on the html element; it never changes what the server rendered) and `help()`. The status snapshot's keys stay readable as top-level properties.
+A live handle, installed by `gui/debug_handle.py`: `version` (the build id), `state()` (active tab read from the selected tab button, header text, painted row test ids and count, scan banner, error banner visibility, `last_error`, `last_poll`, and `status`, the `/status.json` snapshot with any forced fields), `setTab(key)` (clicks that tab button, false for an unknown key), `forceStatus(obj)` (overlays fields on `state().status` until `forceStatus(null)`, and sets `data-forced-status` on the html element; it never changes what the server rendered) and `help()`. The status snapshot's keys stay readable as top-level properties.
 
 ## Browser-side signals
 
