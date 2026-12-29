@@ -794,10 +794,13 @@ def index(tab: str = "dashboard"):
                 "size=lg unelevated no-caps icon=refresh "
                 "data-testid=rescan-button").style(
                 "margin:8px 16px 0;width:calc(100% - 32px);height:56px;"
-                "font-size:18px;font-weight:700;")
-            scan_button.tooltip(
-                "Reads your libraries and watch history to find what "
-                "is safe to remove. Deletes nothing.")
+                "font-size:18px;font-weight:700;").classes("bm-scan")
+            # Beside the button, so it never covers the menu under it.
+            with scan_button:
+                ui.tooltip(
+                    "Reads your libraries and watch history to find what "
+                    "is safe to remove. Deletes nothing.").props(
+                    'anchor="center right" self="center left" max-width=260px')
             if STORE.scan_in_flight:
                 scan_button.set_text("Scanning...")
                 scan_button.props("disable")
@@ -961,7 +964,7 @@ def run_demo(port=None, scenario=None):
                        directory=os.path.join(config.STATE_DIR, "logs"))
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
-    print("Broomarr demo listening on http://127.0.0.1:%d/" % port,
+    print("Broomarr demo listening on http://localhost:%d/" % port,
           flush=True)
     ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,
            reload=False, favicon="\U0001F9F9", dark=True, show=False)

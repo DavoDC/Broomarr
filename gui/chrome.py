@@ -67,6 +67,7 @@ def base_css():
         ".bm-fill{height:100%;background:var(--amber);}"
         ".bm-fill.is-due{background:var(--safe);}"
         ".bm-link{cursor:pointer;}"
+        ".bm-scan .q-btn__content{flex-wrap:nowrap;gap:8px;white-space:nowrap;}"
         "@media (max-width:768px){"
         ".bm-shell{flex-wrap:wrap !important;}"
         ".bm-side{width:100% !important;min-height:0 !important;"

@@ -113,6 +113,11 @@ def resolve_port(args, cfg):
     return config.gui_port(cfg)
 
 
+def browse_url(port, host="localhost"):
+    """The address a person sees or opens. Binding and probes use the IP."""
+    return "http://%s:%d/" % (host, port)
+
+
 def host_for(args, cfg):
     if args.demo:
         return "127.0.0.1"
@@ -229,7 +234,7 @@ def check_instance(port, state=port_state, pids=None, get_json=_get_json):
     pids = pids or listening_pids
     found = state(port)
     info = {"running": found == "ours", "port": port, "state": found,
-            "url": "http://127.0.0.1:%d/" % port, "pid": None,
+            "url": browse_url(port), "pid": None,
             "boot_id": None, "sha": None, "demo": None}
     if found == "free":
         return info
@@ -390,7 +395,8 @@ def launch(args, config_path=None, pythonw=None, stop=stop_instance,
     if not ok:
         out.write("[FAILED] %s\n" % why)
         return 1
-    url = "http://%s:%d/" % (host_for(args, cfg), port)
+    host = host_for(args, cfg)
+    url = browse_url(port, "localhost" if host == "127.0.0.1" else host)
     out.write("[OK] Broomarr GUI running at %s (log: %s)\n" % (url, log))
     if not args.no_browser:
         open_browser(url)

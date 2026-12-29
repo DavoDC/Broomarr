@@ -226,7 +226,7 @@ def test_launch_replaces_spawns_waits_and_opens_the_browser(tmp_path):
         out=io.StringIO())
     assert code == 0
     assert [c[0] for c in calls] == ["stop", "spawn", "open"]
-    assert calls[2][1] == "http://127.0.0.1:8474/"
+    assert calls[2][1] == "http://localhost:8474/"
 
 
 def test_launch_no_browser_skips_opening():
@@ -316,7 +316,7 @@ def test_check_reports_url_pid_boot_id_and_sha():
         get_json=lambda p, path: payloads[path])
     assert info["running"] and info["pid"] == 4242
     line = launch.format_check(info)
-    assert "http://127.0.0.1:9001/" in line and "pid=4242" in line
+    assert "http://localhost:9001/" in line and "pid=4242" in line
     assert "boot_id=b-1" in line and "sha=abc1234" in line and "demo" in line
 
 
