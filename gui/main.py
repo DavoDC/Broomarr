@@ -1106,8 +1106,6 @@ def index(tab: str = "dashboard"):
                 group = next(g for g, keys in NAV_GROUPS if key in keys)
                 header_label.set_text(view.header_text(group,
                                                        TAB_LABELS[key]))
-                header_label.style(replace="color:%s;" % (
-                    "var(--amber)" if group == "RECLAIM" else "inherit"))
                 for nav_key, button in nav_buttons.items():
                     button.style(replace=view.nav_button_style(
                         nav_key == key))
@@ -1162,13 +1160,10 @@ def index(tab: str = "dashboard"):
             refresh_nav()
 
         with ui.column().classes("w-full").style("gap:0;min-width:0;"):
-            header_bar = ui.row().classes("w-full items-center").props(
-                "data-testid=header-bar").style(
-                "background:var(--bg-card);"
-                "border-bottom:1px solid var(--border-card);"
-                "padding:10px 16px;")
+            header_bar = ui.row().classes("bm-sr-only").props(
+                "data-testid=header-bar")
             with header_bar:
-                header_label = ui.label("").classes("font-bold").props(
+                header_label = ui.label("").props(
                     "data-testid=header-text aria-live=polite")
             with ui.column().classes("w-full bm-content").props(
                     "data-testid=tab-content").style(

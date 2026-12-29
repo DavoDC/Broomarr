@@ -67,6 +67,8 @@ def base_css():
         ".bm-fill{height:100%;background:var(--amber);}"
         ".bm-fill.is-due{background:var(--safe);}"
         ".bm-link{cursor:pointer;}"
+        ".bm-sr-only{position:absolute !important;width:1px;height:1px;"
+        "overflow:hidden;clip-path:inset(50%);white-space:nowrap;}"
         ".bm-posters{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));"
         "gap:12px;width:100%;}"
         ".bm-poster{position:relative;cursor:pointer;min-width:0;overflow:hidden;"
