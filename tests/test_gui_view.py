@@ -2,18 +2,6 @@
 from gui import view
 
 
-def test_remove_summary_names_one_item_and_its_size():
-    out = view.remove_summary([{"title": "Alpha", "size_gb": 27.0}])
-    assert out["heading"] == "Delete 27.0 GB of Alpha?"
-    assert out["total_gb"] == 27.0
-
-
-def test_remove_summary_lists_every_item_and_the_total():
-    out = view.remove_summary([{"title": "A", "size_gb": 1.5},
-                               {"title": "B", "size_gb": 2.5}])
-    assert out["heading"] == "Delete 2 items, 4.0 GB in total?"
-    assert len(out["lines"]) == 2
-    assert out["total_gb"] == 4.0
 
 
 SCAN_AT = 1000.0

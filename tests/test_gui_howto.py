@@ -21,14 +21,14 @@ def test_howto_is_reachable_from_the_nav():
     assert "howto" in main.BUILDERS
 
 
-@pytest.mark.parametrize("word", ["Scan", "Remove", "Confirm"])
+@pytest.mark.parametrize("word", ["Scan", "Open", "Remove"])
 def test_howto_explains_each_step_in_a_heading(word):
     assert any(word in h for h, _ in view.HOWTO_SECTIONS)
 
 
 def test_howto_says_nothing_is_deleted_until_delete_is_pressed():
     text = _text()
-    assert "Nothing is deleted until you press Delete on the confirm box." in text
+    assert "Nothing is deleted until you tick Delete this from disk and press Remove." in text
     assert "REMOVE" not in text
     assert "hold" not in text.lower()
 
@@ -49,7 +49,7 @@ def test_howto_page_is_served_with_its_sections(tmp_path):
 
 def test_howto_draws_the_three_steps_in_order():
     assert [h for h, _, _ in view.HOWTO_STEPS] == [
-        "Scan", "Remove", "Confirm"]
+        "Scan", "Open", "Remove"]
 
 
 def test_howto_stays_short():

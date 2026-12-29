@@ -1,6 +1,6 @@
 """Role enforcement lives inside the mutating handlers themselves, not
 only in which buttons a viewer's page happens to render.
-gui/main.py's on_remove() and do_remove() each call auth.require_admin() before
+gui/main.py's do_remove() calls auth.require_admin() before
 doing anything, and gui/data.py's record_removal_actor() only ever
 records an id it was actually given.
 
@@ -46,14 +46,11 @@ def _handler_body(source, def_line, max_chars=1500):
     return source[start:start + max_chars]
 
 
-def test_on_remove_calls_require_admin_first():
+def test_popup_offers_remove_only_to_an_admin_through_can_remove():
     source = _read_main()
-    body = _handler_body(source, "def on_remove(kind_, item_):")
-    assert "auth.require_admin()" in body
-    assert "remove_dialog.open()" in body
-    assert body.index("auth.require_admin()") < body.index(
-        "remove_dialog.open()"), (
-        "on_remove() must check the role before it opens the confirm box")
+    body = _handler_body(source, "def _item_popup(", max_chars=4000)
+    assert "view.can_remove(" in body
+    assert "auth.is_admin()" in body
 
 
 def test_do_remove_calls_require_admin_first():

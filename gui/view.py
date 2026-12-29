@@ -5,18 +5,50 @@ destructive action is still gated in reclaim.py.
 """
 
 
-def remove_summary(items):
-    """The one confirm box's text: a heading that names what will go and how
-    much space it frees, and one line per item. `items` are dicts with
-    "title" and "size_gb". Display only; reclaim.execute() decides.
-    """
-    total = sum(i["size_gb"] for i in items)
-    if len(items) == 1:
-        heading = "Delete %.1f GB of %s?" % (total, items[0]["title"])
-    else:
-        heading = "Delete %d items, %.1f GB in total?" % (len(items), total)
-    lines = ["%s, %.1f GB" % (i["title"], i["size_gb"]) for i in items]
-    return {"heading": heading, "lines": lines, "total_gb": total}
+def remove_label(size_gb):
+    """The popup's red button: names the space it frees. Display only."""
+    return "Remove %.1f GB" % (size_gb or 0)
+
+
+def can_remove(safe, admin, removed):
+    """Whether the popup shows the tickbox and Remove button at all. Only a
+    safe item, for an admin, not already removed. Display only: the press
+    still goes through require_admin and reclaim.py again."""
+    return bool(safe) and bool(admin) and not removed
+
+
+# What the scan checks for a safe item, named for the popup. A safe verdict
+# means every one held, so these are ticked; a blocked item ticks nothing
+# because the scan records only the conditions that failed.
+TV_CONDITIONS = (
+    "Watch history found for the watcher",
+    "Quiet period has passed",
+    "Series has ended",
+    "Every aired episode is on disk",
+    "Every episode on disk has been watched",
+    "Nothing is still to air",
+)
+MOVIE_CONDITIONS = (
+    "Found in Radarr's current list",
+    "Only one movie with this title and year",
+    "File is on disk",
+    "Released",
+    "Watcher finished the movie",
+    "Quiet period has passed",
+)
+
+
+def condition_lines(kind, item):
+    """(met, text) per condition for the popup. Safe: every condition for the
+    kind, met. Blocked: one unmet line per reason the scan recorded. An item
+    with no recorded reason and no safe verdict is never ticked."""
+    if item.get("safe"):
+        names = TV_CONDITIONS if kind == "tv" else MOVIE_CONDITIONS
+        return [(True, name) for name in names]
+    reasons = list(item.get("reasons") or [])
+    if not reasons:
+        return [(False, "The scan did not mark this safe")]
+    return [(False, reason) for reason in reasons]
 
 
 def removed_ids(kind, scanned_at, queue_items, history):
@@ -141,7 +173,7 @@ def _episode_list(item, key):
 
 
 def evidence_facts(kind, item, quiet_days):
-    """(label, value) pairs for the evidence drawer, read straight from the
+    """(label, value) pairs for the item popup, read straight from the
     scanned item. A fact the scan did not record reads "unknown" or "no
     recorded view" - it is never guessed, and nothing here feeds a verdict."""
     watcher = item.get("watcher_matched")
@@ -217,18 +249,19 @@ TAB_ICONS = {
 # (heading, tone, text); HOWTO_NOTES sit under it. Tones match the lists.
 HOWTO_STEPS = [
     ("Scan", "accent", "Broomarr finds what has been watched."),
-    ("Remove", "slate", "Press Remove on any item marked safe."),
-    ("Confirm", "safe", "A box shows what goes and how much space it frees. "
-                        "Press Delete there, or Cancel."),
+    ("Open", "slate", "Click a poster marked safe. A window shows why it "
+                      "is safe, and its size."),
+    ("Remove", "safe", "Tick Delete this from disk, then press the red "
+                       "Remove button, or close the window."),
 ]
 HOWTO_NOTES = [
     ("Safe or blocked", "slate",
-     "Not sure means blocked. Press Evidence to see why."),
+     "Not sure means blocked. Open the poster to see why."),
     ("Something wrong?", "accent",
      "Tell whoever runs Broomarr for you."),
 ]
-HOWTO_PROMISE = ("Nothing is deleted until you press Delete on the confirm "
-                 "box.")
+HOWTO_PROMISE = ("Nothing is deleted until you tick Delete this from disk "
+                 "and press Remove.")
 HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS + HOWTO_NOTES] + [
     ("The promise", [HOWTO_PROMISE])]
 
@@ -252,9 +285,11 @@ def _items(n):
 def blocked_rows(tv_blocked, movie_blocked):
     """Both sides' blocked items, fewest reasons then largest first, each
     tagged so a TV show and a movie of similar title are told apart."""
-    rows = ([dict(i, kind_label="TV show", testid="row-blocked-tv-%s" % i["id"]) for i in tv_blocked]
-            + [dict(i, kind_label="Movie",
-                testid="row-blocked-movie-%s" % i["id"]) for i in movie_blocked])
+    rows = ([dict(i, kind="tv", kind_label="TV show",
+                  testid="row-blocked-tv-%s" % i["id"]) for i in tv_blocked]
+            + [dict(i, kind="movie", kind_label="Movie",
+                    testid="row-blocked-movie-%s" % i["id"])
+               for i in movie_blocked])
     return sorted(rows, key=lambda i: (len(i["reasons"]), -i["size_gb"]))
 
 

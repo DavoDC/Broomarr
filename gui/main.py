@@ -4,10 +4,11 @@ Run:  python -m gui.main   (or scripts/run-gui.bat on Windows)
 
 Six tabs behind a left nav, grouped by mutate-vs-observe, per
 docs/design/gui-design.md: REVIEW (Dashboard, TV Shows, Movies, Blocked) is
-read-only. The Remove button on a row is the only write path: it asks for a
-confirm box, then calls reclaim.py, which is the only module that issues an
-HTTP method other than GET. RECLAIM (History) only reads the record of past
-removals.
+read-only. TV Shows and Movies show a poster grid; a click opens one popup
+with the conditions and, for an admin on a safe item, a tickbox and the
+Remove button. That button is the only write path: it calls reclaim.py,
+which is the only module that issues an HTTP method other than GET. RECLAIM
+(History) only reads the record of past removals.
 
 The server binds to localhost by default (config.DEFAULT_GUI_HOST), never
 to 0.0.0.0.
@@ -63,8 +64,9 @@ TAB_LABELS = {
     "howto": "How it works",
 }
 
-# Colour discipline (docs/design/gui-design.md "Visual system"): red
-# appears in exactly one place, the Delete button on the confirm box.
+# Colour discipline (docs/design/gui-design.md "Visual system"): red marks
+# only the popup's Remove button and its not-met crosses; the posters are
+# the colour on the page.
 SAFE_COLOR = "var(--safe)"
 AMBER_COLOR = "var(--amber)"
 SLATE_COLOR = "var(--slate)"
@@ -267,7 +269,7 @@ def _render_empty_state(kind, safe_items, blocked_items, scanned,
 
 def _verdict_lines(evidence):
     """The verdict text for one evidence snapshot - the single rendering
-    shared by the review drawer, the Hold Queue rows and History rows."""
+    shared by the History rows."""
     for line in view.evidence_verdict(evidence):
         ui.label(line)
 
@@ -280,29 +282,114 @@ def _why_expansion(record, testid):
         _verdict_lines(record.get("evidence"))
 
 
-def _evidence_drawer(kind, item, quiet_days):
-    """Right-hand drawer for one item: the scanned facts (view.
-    evidence_facts) and the verdict reasons, exactly as scan() recorded
-    them. Read-only; the Remove control stays on the row, not here."""
-    with ui.dialog().props("position=right") as dialog:
-        with ui.card().props(
-                "data-testid=drawer-%s-%s" % (kind, item["id"])).style(
-                "width:min(420px,100vw);height:100vh;overflow:auto;"
-                "border-radius:0;gap:6px;"):
-            with ui.row().classes("w-full items-center justify-between"):
-                ui.label(item["title"]).classes("text-lg font-bold")
-                ui.button(icon="close", on_click=dialog.close).props(
-                    "flat dense round aria-label=Close")
-            ui.html(_reason_badge(item["safe"], item["reasons"]))
-            for label, value in view.evidence_facts(kind, item, quiet_days):
-                with ui.row().classes("w-full no-wrap").style("gap:8px;"):
-                    ui.label(label).style(
-                        "color:var(--text-secondary);font-size:12px;min-width:130px;")
-                    ui.label(value).style("font-size:13px;")
-            ui.label("Verdict").classes("text-sm font-bold").style(
-                "margin-top:8px;color:var(--text-secondary);")
-            _verdict_lines(item)
-    return dialog
+def _removed_for(kind):
+    """Service ids of `kind` already removed since the cached scan (display
+    only: it only withdraws the Remove control)."""
+    queue = STORE.queue()
+    scan_at = (STORE.load_cached_scan() or {}).get("scanned_at")
+    return view.removed_ids(kind, scan_at, queue.items, STORE.history())
+
+
+def _make_popup():
+    """One dialog per list. Its body is rebuilt on each open by _fill_popup,
+    so it always shows the item clicked and no state carries over."""
+    dialog = ui.dialog().props("data-testid=item-popup")
+    with dialog:
+        with ui.card().classes("bm-popup w-full").props(
+                "data-testid=item-popup-card").style(
+                "border-radius:6px;gap:10px;"):
+            body = ui.column().classes("w-full").style("gap:10px;")
+    return dialog, body
+
+
+def _item_popup(body, dialog, kind, item, quiet_days, removed, on_remove):
+    """The popup for one item: poster, title, size, one line per condition
+    (view.condition_lines), the scanned facts, then - only for a safe item,
+    an admin, not yet removed - a tickbox and a Remove button that stays
+    disabled until ticked. `on_remove` is None on the Blocked tab."""
+    body.clear()
+    show_remove = on_remove is not None and view.can_remove(
+        item["safe"], auth.is_admin(), removed)
+    title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
+    with body:
+        with ui.row().classes("w-full items-start no-wrap").style("gap:16px;"):
+            ui.element("img").props(
+                'src=/poster/%s/%s loading=lazy alt=""'
+                % (kind, item["id"])).style(
+                "width:160px;max-width:40%;flex:0 0 auto;aspect-ratio:2/3;"
+                "object-fit:cover;border-radius:3px;background:var(--bg-page);")
+            with ui.column().style("flex:1 1 0;min-width:0;gap:6px;"):
+                ui.label(title).classes("text-lg font-bold").style(
+                    "overflow-wrap:anywhere;")
+                ui.label("%.1f GB" % item["size_gb"]).style(
+                    "color:var(--text-secondary);font-size:13px;")
+                ui.html(_reason_badge(item["safe"], item["reasons"]))
+            ui.button(icon="close", on_click=dialog.close).props(
+                "flat dense round aria-label=Close")
+        ui.label("Conditions").classes("text-sm font-bold").style(
+            "margin-top:4px;color:var(--text-secondary);")
+        for met, text in view.condition_lines(kind, item):
+            with ui.row().classes("w-full items-start no-wrap").style(
+                    "gap:8px;"):
+                ui.icon("check_circle" if met else "cancel").props(
+                    'aria-label="%s"' % ("met" if met else "not met")).style(
+                    "color:%s;font-size:20px;flex:0 0 auto;"
+                    % (SAFE_COLOR if met else RED_COLOR))
+                ui.label(text).style("font-size:13px;")
+        ui.label("Details").classes("text-sm font-bold").style(
+            "margin-top:4px;color:var(--text-secondary);")
+        for label, value in view.evidence_facts(kind, item, quiet_days):
+            with ui.row().classes("w-full no-wrap").style("gap:8px;"):
+                ui.label(label).style(
+                    "color:var(--text-secondary);font-size:12px;min-width:130px;")
+                ui.label(value).style("font-size:13px;")
+        if removed:
+            ui.label("Removed - scan to refresh").props(
+                "data-testid=removed-%s-%s" % (kind, item["id"])).style(
+                "color:var(--text-secondary);font-size:12px;")
+        elif show_remove:
+            tick = ui.checkbox("Delete this from disk").props(
+                "data-testid=remove-tick-%s-%s" % (kind, item["id"]))
+
+            async def press():
+                dialog.close()
+                await on_remove(kind, item)
+
+            ui.button(view.remove_label(item["size_gb"]), on_click=press).props(
+                "color=negative unelevated no-caps "
+                "data-testid=remove-%s-%s" % (kind, item["id"])
+            ).bind_enabled_from(tick, "value")
+
+
+def _poster_tile(kind, item, is_removed, open_popup):
+    """One grid cell: the poster (lazy, 2:3), a safe or blocked strip with the
+    size, and the title on one line. A safe poster carries a small trash
+    icon. The whole tile opens the popup by click, Enter or Space."""
+    with ui.element("div").classes("bm-poster").props(
+            "data-testid=row-%s-%s role=button tabindex=0"
+            % (kind, item["id"])) as tile:
+        ui.element("img").props(
+            'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"])).style(
+            "display:block;width:100%;aspect-ratio:2/3;object-fit:cover;"
+            "background:var(--bg-page);")
+        if item["safe"] and not is_removed:
+            ui.icon("delete_outline").props("aria-hidden=true").classes(
+                "bm-poster-trash")
+        with ui.column().style("padding:6px 8px;gap:2px;min-width:0;"):
+            with ui.row().classes("items-center no-wrap").style("gap:6px;"):
+                ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
+                        else _reason_badge(item["safe"], item["reasons"]))
+                ui.label("%.1f GB" % item["size_gb"]).style(
+                    "color:var(--text-secondary);font-size:12px;white-space:nowrap;")
+            title = item["title"] + (
+                " (%s)" % item["year"] if item.get("year") else "")
+            ui.label(title).style(
+                "max-width:100%;white-space:nowrap;overflow:hidden;"
+                "text-overflow:ellipsis;font-size:13px;")
+    tile.on("click", lambda _: open_popup(item))
+    tile.on("keydown.enter", lambda _: open_popup(item))
+    tile.on("keydown.space", lambda _: open_popup(item))
+    return tile
 
 
 def _build_review_table(container, kind, safe_items, blocked_items,
@@ -330,42 +417,17 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 "dense outlined data-testid=sort-%s" % kind).style(
                 "min-width:200px;")
 
-        # One confirm box, shared by every row of this table. Its body is
-        # rebuilt each time it opens, so it always names the item clicked.
-        with ui.dialog() as remove_dialog, ui.card().props(
-                "data-testid=remove-confirm"):
-            remove_body = ui.column()
-            with ui.row().classes("w-full justify-end"):
-                ui.button("Cancel", on_click=remove_dialog.close).props(
-                    "flat data-testid=remove-cancel")
-                remove_delete = ui.button("Delete").props(
-                    "color=negative data-testid=remove-delete")
-        pending_remove = {}
+        # One popup per table, rebuilt on each open (see _item_popup). Its
+        # Remove button calls do_remove directly: no second dialog.
+        popup, popup_body = _make_popup()
+        quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
 
-        async def on_delete():
-            await do_remove(*pending_remove["args"])
-
-        remove_delete.on_click(on_delete)
-
-        def on_remove(kind_, item_):
-            try:
-                auth.require_admin()
-            except PermissionError as exc:
-                ui.notify(str(exc), type="negative")
-                return
-            summary = view.remove_summary([item_])
-            remove_body.clear()
-            with remove_body:
-                ui.label(summary["heading"]).classes("text-lg font-bold")
-                for line in summary["lines"]:
-                    ui.label(line)
-                ui.label("Nothing is deleted until you press Delete.").style(
-                    "color:var(--text-secondary);font-size:12px;")
-            pending_remove["args"] = (kind_, item_)
-            remove_dialog.open()
+        def open_popup(item_):
+            _item_popup(popup_body, popup, kind, item_, quiet_days,
+                        item_["id"] in _removed_for(kind), do_remove)
+            popup.open()
 
         async def do_remove(kind_, item_):
-            remove_dialog.close()
             try:
                 auth.require_admin()
             except PermissionError as exc:
@@ -413,10 +475,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             rows_container.clear()
             # Re-read the queue fresh so an item removed from another tab
             # (or the CLI) shows as REMOVED straight away.
-            queue = STORE.queue()
-            scan_at = (STORE.load_cached_scan() or {}).get("scanned_at")
-            removed = view.removed_ids(kind, scan_at, queue.items,
-                                       STORE.history())
+            removed = _removed_for(kind)
             with rows_container:
                 pool = safe_items + (blocked_items if show_all.value else [])
                 query = (search.value or "").strip()
@@ -425,44 +484,11 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                     _render_empty_state(kind, safe_items, blocked_items,
                                         scanned, show_all.value, query)
                     return
-                for item in items:
-                    with ui.row().classes(
-                            "w-full items-center").style(
-                                view._card_style()).props(
-                                    "data-testid=row-%s-%s"
-                                    % (kind, item["id"])):
-                        is_removed = item["id"] in removed
-                        ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
-                                else _reason_badge(item["safe"],
-                                                   item["reasons"]))
-                        with ui.column().style("flex:1 1 12em;min-width:min(12em,100%);"):
-                            title = item["title"]
-                            if item.get("year"):
-                                title += " (%s)" % item["year"]
-                            ui.label(title).classes("font-bold")
-                            ui.label("%.1f GB" % item["size_gb"]).style(
-                                "color:var(--text-secondary);font-size:12px;")
-                        drawer = _evidence_drawer(kind, item, quiet_days)
-                        ui.button("Evidence", on_click=drawer.open).props(
-                            "outline dense data-testid=evidence-%s-%s"
-                            % (kind, item["id"]))
-                        if is_removed:
-                            ui.label("Removed - scan to refresh").props(
-                                "data-testid=removed-%s-%s"
-                                % (kind, item["id"])).style(
-                                "color:var(--text-secondary);font-size:12px;")
-                        elif item["safe"] and auth.is_admin():
-                            ui.button(
-                                "Remove",
-                                on_click=lambda _, i=item: on_remove(
-                                    kind, i)).props(
-                                "color=negative outline dense "
-                                "data-testid=remove-%s-%s"
-                                % (kind, item["id"]))
-                            # A viewer sees the same evidence with no
-                            # Remove control at all.
+                with ui.element("div").classes("bm-posters"):
+                    for item in items:
+                        _poster_tile(kind, item, item["id"] in removed,
+                                     open_popup)
 
-        quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
         show_all.on_value_change(lambda _: render_rows())
         search.on_value_change(lambda _: render_rows())
         sort.on_value_change(lambda _: render_rows())
@@ -507,9 +533,23 @@ def _build_blocked(container):
         if not all_blocked:
             ui.label("Nothing is blocked - or nothing has been scanned yet.")
             return
+        # Same popup as the TV and Movies grids, with no removal: blocked
+        # items never get a tickbox or a Remove button.
+        popup, popup_body = _make_popup()
+        quiet_days = STORE.ensure_libraries().get("quiet_days", 14)
+
+        def open_blocked(item):
+            _item_popup(popup_body, popup, item["kind"], item, quiet_days,
+                        False, None)
+            popup.open()
+
         for item in all_blocked:
-            with ui.column().style(view._card_style()).classes("w-full").props(
-                    "data-testid=%s" % item["testid"]):
+            row = ui.column().style(view._card_style()).classes("w-full").props(
+                "data-testid=%s role=button tabindex=0" % item["testid"])
+            row.on("click", lambda _, i=item: open_blocked(i))
+            row.on("keydown.enter", lambda _, i=item: open_blocked(i))
+            row.on("keydown.space", lambda _, i=item: open_blocked(i))
+            with row:
                 with ui.row().classes("items-baseline gap-2"):
                     ui.label(item["title"]).classes("font-bold")
                     ui.label(item["kind_label"]).style(
@@ -766,7 +806,7 @@ def index(tab: str = "dashboard"):
     if tab not in BUILDERS:
         tab = "dashboard"
     # Visible focus rings everywhere - the accessibility finding
-    # was not limited to the destructive confirm,
+    # was not limited to the destructive Remove press,
     # and this is the cheap global fix for all of it.
     ui.add_head_html("<style>%s</style>" % chrome.base_css())
     ui.add_head_html(chrome.error_handler_html())

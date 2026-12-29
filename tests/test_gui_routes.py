@@ -116,7 +116,9 @@ def test_unknown_route_404(server):
 
 def test_tab_content_carries_drive_handles(server):
     _, tv = _get(server, "/?tab=tv")
-    for marker in ("table-tv", "row-tv-", "remove-tv-"):
+    # The Remove button is painted only when a poster opens the popup, so
+    # the page carries the popup itself (item-popup), not remove-tv-<id>.
+    for marker in ("table-tv", "row-tv-", "item-popup"):
         assert marker in tv, marker
 
 
