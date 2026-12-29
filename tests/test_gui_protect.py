@@ -184,7 +184,7 @@ def test_protected_rows_carry_type_date_and_testid():
     assert sorted((r["testid"], r["kind_label"]) for r in rows) == [
         ("row-protected-movie-4", "Movie"),
         ("row-protected-tv-4", "TV show")]
-    assert all(len(r["added"]) == 10 for r in rows)
+    assert all(len(r["added"]) == 10 and r["added"][2] == "/" for r in rows)
 
 
 def test_ui_check_reads_the_protected_rows():

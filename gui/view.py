@@ -301,7 +301,8 @@ def protected_rows(entries):
     rows = []
     for entry in sorted(entries, key=lambda e: -e["added_at"]):
         try:
-            added = datetime.date.fromtimestamp(entry["added_at"]).isoformat()
+            added = datetime.date.fromtimestamp(
+                entry["added_at"]).strftime("%d/%m/%Y")
         except (OverflowError, OSError, ValueError):
             added = "unknown"
         row_id = protected_id(entry)
