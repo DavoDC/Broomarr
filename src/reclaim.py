@@ -312,6 +312,7 @@ def refuse_if_keep(lib, movie_lib, kind, service_id, title):
     reason = client.keep_reason(live)
     if reason:
         raise ReclaimError("refusing to flag %r: %s" % (title, reason))
+    return live
 
 
 def _reverify(lib, movie_lib, record):

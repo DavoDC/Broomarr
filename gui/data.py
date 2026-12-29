@@ -250,13 +250,47 @@ class Data:
             raise protect.ProtectedFileError(
                 "The list changed since this page loaded. Reload the page "
                 "and try again.")
-        protect.add(self.protected_path(), kind, current["id"],
-                    current.get("title"), current.get("tvdb_id"),
-                    current.get("tmdb_id"))
+        path = self._writable_protected_path()
+        tvdb_id, tmdb_id = current.get("tvdb_id"), current.get("tmdb_id")
+        if not (tvdb_id if kind == "tv" else tmdb_id):
+            external = self._live_external_id(kind, current)
+            if kind == "tv":
+                tvdb_id = external
+            else:
+                tmdb_id = external
+        protect.add(path, kind, current["id"], current.get("title"),
+                    tvdb_id, tmdb_id)
+
+    def _writable_protected_path(self):
+        """protected_path() for a change. A broken config may have moved
+        the list, so writing to the default file would only look done."""
+        if not self.protected_file and self.config_problem() is not None:
+            raise protect.ProtectedFileError(
+                "The config cannot be read, so nothing was changed. Fix the "
+                "config and try again.")
+        return self.protected_path()
+
+    def _live_external_id(self, kind, item):
+        """The tvdbId/tmdbId from the live record (read only). Without it
+        the protection would be lost if the title were added again."""
+        record = {"kind": kind, "service_id": item["id"],
+                  "title": item.get("title")}
+        try:
+            self.ensure_libraries()
+            live = reclaim._fetch_single(self.lib, self.movie_lib, record)
+        except (ConfigError, reclaim.ReclaimError):
+            live = None
+        value = None
+        if live and live.get("title") == item.get("title"):
+            value = live.get("tvdbId" if kind == "tv" else "tmdbId")
+        if not value:
+            raise protect.ProtectedFileError(
+                "Its details could not be read. Scan again, then protect it.")
+        return value
 
     def unprotect_item(self, kind, row_id):
         """Drop the entry the Protected tab showed as (kind, row_id)."""
-        path = self.protected_path()
+        path = self._writable_protected_path()
         for entry in protect.load(path):
             if entry["kind"] == kind and protected_id(entry) == row_id:
                 protect.remove(path, kind, entry.get("service_id"),
@@ -311,12 +345,30 @@ class Data:
         except broomarr.SERVICE_ERRORS:
             watcher_matched = None
 
+        self._backfill_protected()
+
         self.last_scan = {"scanned_at": time.time(), "tv": tv,
                           "movies": movies, "watcher": self.lib.watcher,
                           "watcher_matched": watcher_matched}
         _atomic_write_json(config.LAST_SCAN_PATH, self.last_scan)
         self.service_error = None
         return self.last_scan
+
+    def _backfill_protected(self):
+        """Fill external ids missing from the protected list. Best effort:
+        a failure leaves the list as it was and never fails the scan."""
+        try:
+            path = self.protected_path()
+            entries = protect.load(path)
+            for kind, field, client, listing in (
+                    ("tv", "tvdbId", self.lib, "series"),
+                    ("movie", "tmdbId", self.movie_lib, "movies")):
+                if client is not None and any(
+                        e["kind"] == kind and not e.get(field)
+                        for e in entries):
+                    protect.backfill(path, kind, getattr(client, listing)())
+        except (protect.ProtectedFileError, OSError):
+            pass
 
     def check_health(self):
         """The --check output, as data instead of prints - one (ok, message)

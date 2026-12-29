@@ -328,3 +328,90 @@ def test_howto_explains_protect():
     text = " ".join(t for _, ts in view.HOWTO_SECTIONS for t in ts)
     assert "Protect" in text
     assert "tick" not in text.lower() and "trash" not in text.lower()
+
+
+# -- external ids ------------------------------------------------------------
+
+def _strip_external(store, kind, item):
+    store.load_cached_scan()
+    section = store.last_scan["tv" if kind == "tv" else "movies"]
+    for row in section["safe"] + section["blocked"]:
+        if row["id"] == item["id"]:
+            row.pop("tvdb_id", None)
+            row.pop("tmdb_id", None)
+
+
+@pytest.mark.parametrize("kind,field,external", [
+    ("tv", "tvdbId", "tvdb_id"), ("movie", "tmdbId", "tmdb_id")])
+def test_protect_reads_a_missing_external_id_live(seeded, kind, field,
+                                                  external):
+    store, services, _ = seeded
+    item = dict(_first(store, kind))
+    _strip_external(store, kind, item)
+    store.protect_item(kind, item)
+    assert store.protected_entries()[0][field] == item[external]
+    assert not services.recorded
+
+
+@pytest.mark.parametrize("live", [
+    None, {"title": "@same"}, {"title": "@other", "tvdbId": 5},
+    reclaim.ReclaimError("down")])
+def test_protect_refuses_when_the_external_id_cannot_be_read(
+        seeded, monkeypatch, live):
+    store, _, _ = seeded
+    item = _first(store, "tv")
+    _strip_external(store, "tv", item)
+
+    def fetch(*_):
+        if isinstance(live, Exception):
+            raise live
+        if live is None:
+            return None
+        return dict(live, title=item["title"] if live["title"] == "@same"
+                    else "Another")
+
+    monkeypatch.setattr(reclaim, "_fetch_single", fetch)
+    with pytest.raises(protect.ProtectedFileError, match="Scan again"):
+        store.protect_item("tv", item)
+    assert store.protected_entries() == []
+
+
+def test_a_scan_backfills_missing_external_ids(seeded):
+    store, _, _ = seeded
+    items = {kind: _first(store, kind) for kind in ("tv", "movie")}
+    for kind, item in items.items():
+        protect.add(store.protected_path(), kind, item["id"], item["title"])
+    store.run_scan()
+    entries = {e["kind"]: e for e in store.protected_entries()}
+    assert entries["tv"]["tvdbId"] == items["tv"]["tvdb_id"]
+    assert entries["movie"]["tmdbId"] == items["movie"]["tmdb_id"]
+
+
+def test_backfill_skips_a_reused_service_id(tmp_path):
+    path = str(tmp_path / "p.json")
+    protect.add(path, "tv", 3, "Alpha")
+    protect.backfill(path, "tv", [{"id": 3, "title": "Beta", "tvdbId": 9}])
+    assert protect.load(path)[0]["tvdbId"] is None
+    protect.backfill(path, "tv", [{"id": 3, "title": "Alpha", "tvdbId": 9}])
+    assert protect.load(path)[0]["tvdbId"] == 9
+
+
+# -- broken config -----------------------------------------------------------
+
+def test_a_broken_config_refuses_protect_and_unprotect(seeded, monkeypatch):
+    from gui.data import Data
+
+    store, _, tmp_path = seeded
+    item = _first(store, "tv")
+    default = tmp_path / "default-protected.json"
+    monkeypatch.setattr(protect, "DEFAULT_PATH", str(default))
+    bad = tmp_path / "bad-config.json"
+    bad.write_text("not json", encoding="utf-8")
+    broken = Data(config_path=str(bad))
+    with pytest.raises(protect.ProtectedFileError, match="config"):
+        broken.protect_item("tv", item)
+    assert not default.exists()
+    protect.add(str(default), "tv", item["id"], item["title"])
+    with pytest.raises(protect.ProtectedFileError, match="config"):
+        broken.unprotect_item("tv", item["id"])
+    assert len(protect.load(str(default))) == 1

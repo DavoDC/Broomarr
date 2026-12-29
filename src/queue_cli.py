@@ -23,6 +23,7 @@ import sys
 
 import broomarr
 import buildinfo
+import protect
 import reclaim
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,7 +39,9 @@ def flag_item(lib, movie_lib, queue, scan, kind, item):
     scan's scanned_at, which execute()'s freshness interlock checks later.
     Returns the queue item id.
     """
-    reclaim.refuse_if_keep(lib, movie_lib, kind, item["id"], item["title"])
+    live = reclaim.refuse_if_keep(lib, movie_lib, kind, item["id"],
+                                  item["title"]) or {}
+    _refuse_if_protected(lib if kind == "tv" else movie_lib, kind, item, live)
     evidence = dict(item, scanned_at=scan["scanned_at"] if scan else None)
     size_bytes = item.get("size_bytes")
     if size_bytes is None:
@@ -46,6 +49,21 @@ def flag_item(lib, movie_lib, queue, scan, kind, item):
         # cap is never checked against less than real.
         size_bytes = math.ceil(item["size_gb"] * 1e9)
     return queue.flag(kind, item["id"], item["title"], size_bytes, evidence)
+
+
+def _refuse_if_protected(client, kind, item, live):
+    """Raise ReclaimError for a protected title, or an unreadable list."""
+    try:
+        entries = protect.load(protect.path_for(client.cfg))
+    except protect.ProtectedFileError as exc:
+        raise reclaim.ReclaimError(
+            "refusing to flag %r: protected list: %s" % (item["title"], exc))
+    if protect.find(entries, kind, item["id"],
+                    live.get("tvdbId") or item.get("tvdb_id"),
+                    live.get("tmdbId") or item.get("tmdb_id")):
+        raise reclaim.ReclaimError(
+            "refusing to flag %r: protected by you (kept forever)"
+            % item["title"])
 
 
 def _fmt(ts):

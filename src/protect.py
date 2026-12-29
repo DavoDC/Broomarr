@@ -119,6 +119,27 @@ def remove(path, kind, service_id, tvdb_id=None, tmdb_id=None):
         return len(entries) - len(kept)
 
 
+def backfill(path, kind, records):
+    """Give entries saved without an external id the one the live records
+    show, so protection survives a re-add under a new service id. The title
+    must match too: a service id can be reused by another title."""
+    field = "tvdbId" if kind == "tv" else "tmdbId"
+    live = {r.get("id"): r for r in records}
+    with _LOCK:
+        entries = load(path)
+        changed = False
+        for entry in entries:
+            if entry["kind"] != kind or _real_id(entry.get(field)):
+                continue
+            record = live.get(entry.get("service_id"))
+            if (record and record.get("title") == entry["title"]
+                    and _real_id(record.get(field))):
+                entry[field] = record[field]
+                changed = True
+        if changed:
+            _write(path, entries)
+
+
 def filter_scan(scan, entries, error=None):
     """A copy of a scan result without the protected titles, so they leave
     the lists and counts at once. With `error` (the list is unreadable) no

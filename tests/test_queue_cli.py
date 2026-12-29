@@ -186,3 +186,30 @@ def test_check_checks_radarr_when_configured(capsys):
     broomarr.check(lib, mlib)
     out = capsys.readouterr().out
     assert "Radarr responded" in out and "not configured" not in out
+
+
+@pytest.mark.parametrize("kind,external", [
+    ("tv", "tvdbId"), ("movie", "tmdbId")])
+def test_flag_refuses_a_protected_title(tmp_path, kind, external):
+    import protect
+
+    row = (series_row(1, "Alpha") if kind == "tv"
+           else movie_row(1, "Alpha"))
+    row = dict(row, **{external: 77})
+    lib, mlib, queue = env(tmp_path, **{
+        "series" if kind == "tv" else "movies": [row]})
+    path = str(tmp_path / "p.json")
+    for client in (lib, mlib):
+        client.cfg = dict(client.cfg, protected_file=path)
+    scan = scan_with(**{"tv_safe" if kind == "tv" else "movies_safe": [row]})
+    # Protected under an older service id: only the live record links them.
+    protect.add(path, kind, 500, "Alpha", **{
+        "tvdb_id" if kind == "tv" else "tmdb_id": 77})
+    with pytest.raises(reclaim.ReclaimError, match="protected"):
+        queue_cli.flag_by_title(lib, mlib, queue, scan, kind, "Alpha")
+    assert queue.items == {}
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("not json")
+    with pytest.raises(reclaim.ReclaimError, match="protected list"):
+        queue_cli.flag_by_title(lib, mlib, queue, scan, kind, "Alpha")
+    assert queue.items == {}
