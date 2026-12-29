@@ -13,7 +13,7 @@ Source: owner request, 2026-12-29.
 Limits: demo data only, never the REMOVE flow, no change to `src/` safety logic, repo text stays free of personal data.
 
 ## Items
-- [ ] Look at the new broom icon at native 16px (favicon and tray)
+- [x] Look at the new broom icon at native 16px (favicon and tray)
 - [ ] Dashboard: plain words for service details ("distinct friendly names")
 - [ ] Dashboard: fewer tiles, each media type with one clear Review action
 - [ ] Drop the "review / dashboard" breadcrumb if it repeats the sidebar
@@ -32,3 +32,4 @@ Stop if: two runs in a row fail verify on the same item, or 12 runs have happene
 
 Log line: each run adds `date, item, verify result, commit`.
 2026-12-29, 390px check, verify PASS, initial change commit
+2026-12-29, 16px icon, first verify FAIL (plan doc was in docs root), then PASS, 9d71e8b
