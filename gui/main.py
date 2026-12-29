@@ -53,7 +53,7 @@ _execute_lock = threading.Lock()
 NAV_GROUPS = [
     ("REVIEW", ["dashboard", "tv", "movies", "protected"]),
     ("RECLAIM", ["history"]),
-    ("HELP", ["howto"]),
+    ("HELP", ["howto", "settings"]),
 ]
 
 TAB_LABELS = {
@@ -63,6 +63,7 @@ TAB_LABELS = {
     "protected": "Protected",
     "history": "History",
     "howto": "How it works",
+    "settings": "Settings",
 }
 
 # Colour discipline (docs/design/gui-design.md "Visual system"): red marks
@@ -161,7 +162,7 @@ def _dot(tone_name, name, detail, shown=None):
             else "background:%s;" % tokens.tone(tone_name))
         ui.label(name).style("flex:none;white-space:nowrap;")
         ui.label(detail if shown is None else shown).style(
-            "color:var(--text-secondary);font-size:12px;")
+            "color:var(--text-secondary);font-size:14px;")
 
 
 def _build_dashboard(container):
@@ -752,6 +753,21 @@ def _build_howto(container):
                 _howto_card(heading, tone, text)
 
 
+def _build_settings(container):
+    """Read-only: the one value that decides removals, shown so a person can
+    see it. Changing it is a config.json edit, named in the caption."""
+    cfg = STORE.ensure_libraries()
+    value = view.watcher_value(cfg)
+    with container:
+        ui.label(TAB_LABELS["settings"]).classes("text-lg font-bold")
+        with ui.column().style("max-width:320px;width:100%;gap:6px;"):
+            ui.select([value], value=value, label="Watcher").props(
+                "outlined disable data-testid=settings-watcher").classes(
+                "w-full")
+            ui.label(view.SETTINGS_CAPTION).style(
+                "color:var(--text-secondary);font-size:14px;")
+
+
 BUILDERS = {
     "dashboard": _build_dashboard,
     "tv": _build_tv,
@@ -759,6 +775,7 @@ BUILDERS = {
     "protected": _build_protected,
     "history": _build_history,
     "howto": _build_howto,
+    "settings": _build_settings,
 }
 
 # Per-client tab state (GUI-11). This used to be one module-level dict
@@ -970,15 +987,15 @@ def index(tab: str = "dashboard"):
             "gap:0;align-items:stretch;"):
         with ui.column().classes("bm-side").props(
                 "role=tablist aria-orientation=vertical").style(
-                "width:220px;background:var(--bg-sidebar);padding:16px 0;"
+                "width:240px;background:var(--bg-sidebar);padding:16px 0;"
                 "min-height:100vh;gap:4px;"):
             with ui.row().classes("items-center no-wrap").style(
                     "padding:0 16px;gap:10px;"):
                 ui.element("img").props(
-                    'src=/favicon.svg alt="" width=36 height=36').style(
-                    "width:36px;height:36px;flex:0 0 auto;")
+                    'src=/favicon.svg alt="" width=40 height=40').style(
+                    "width:40px;height:40px;flex:0 0 auto;")
                 ui.label("Broomarr").classes("font-bold").style(
-                    "font-size:30px;line-height:1.1;")
+                    "font-size:32px;line-height:1.1;")
             if DEMO:
                 ui.label("DEMO DATA").props("data-testid=demo-badge").style(
                     "margin:0 16px;background:%s;color:var(--on-accent);padding:1px 8px;"
@@ -995,7 +1012,7 @@ def index(tab: str = "dashboard"):
                 "unelevated no-caps icon=refresh "
                 "data-testid=rescan-button").style(
                 "margin:8px 16px 0;width:calc(100% - 32px);"
-                "font-size:14px;font-weight:600;").classes("bm-scan")
+                "font-size:16px;font-weight:600;").classes("bm-scan")
             # Beside the button, so it never covers the menu under it.
             with scan_button:
                 ui.tooltip(
@@ -1069,9 +1086,7 @@ def index(tab: str = "dashboard"):
             for group_label, keys in NAV_GROUPS:
                 if group_label != NAV_GROUPS[0][0]:
                     ui.separator().classes("bm-group").style(
-                        "margin:6px 0;background:%s;" % (
-                            AMBER_COLOR if group_label == "RECLAIM"
-                            else "var(--border-card)"))
+                        "margin:6px 0;background:var(--border-card);")
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
@@ -1080,25 +1095,14 @@ def index(tab: str = "dashboard"):
                             % (view.TAB_ICONS[key], key)).style(
                         view.nav_button_style(False))
 
-            status_box = ui.column().props(
-                "data-testid=sidebar-status").classes("bm-side-status w-full").style(
-                "padding:12px 16px;margin-top:auto;gap:2px;"
-                "border-top:1px solid var(--border-card);")
-
             def refresh_nav():
-                status_box.clear()
                 age_days = STORE.scan_age_days()
                 stale = age_days is None or age_days > status.STALE_SCAN_DAYS
                 age_label.set_text(data.format_age(age_days))
-                age_label.style(replace="padding:0 16px 8px;font-size:12px;"
+                age_label.style(replace="padding:0 16px 8px;font-size:13px;"
                                 "color:%s;" % (
                                     AMBER_COLOR if stale
                                     else "var(--text-secondary)"))
-                cfg = STORE.ensure_libraries()
-                with status_box:
-                    for line in view.status_lines(cfg):
-                        ui.label(line).style(
-                            "color:var(--text-secondary);font-size:12px;")
 
             tab_state_for(client_id)["refresh_nav"] = refresh_nav
             refresh_nav()

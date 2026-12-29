@@ -145,10 +145,10 @@ def removed_ids(kind, scanned_at, queue_items, history):
 ACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
                     "background:var(--bg-active);color:var(--accent);"
                     "border-left:3px solid var(--accent);text-transform:none;"
-                    "font-size:13px;")
+                    "font-size:15px;")
 INACTIVE_NAV_STYLE = ("width:100%;justify-content:flex-start;"
                       "border-left:3px solid transparent;"
-                      "text-transform:none;font-size:13px;")
+                      "text-transform:none;font-size:15px;")
 
 
 def nav_button_style(active):
@@ -156,14 +156,16 @@ def nav_button_style(active):
     return ACTIVE_NAV_STYLE if active else INACTIVE_NAV_STYLE
 
 
-def status_lines(cfg):
-    """The sidebar footer: the setting that still matters, as a sentence."""
-    def shown(key, default=None):
-        value = cfg.get(key, default)
-        return None if value in (None, "") else value
+def watcher_value(cfg):
+    """The Settings tab's one value: the configured watcher, or a plain
+    statement that none is set. Never a guess."""
+    watcher = cfg.get("watcher")
+    return watcher if watcher not in (None, "") else "No watcher set"
 
-    watcher = shown("watcher")
-    return ["Watched by %s" % watcher if watcher else "No watcher set"]
+
+# Settings tab caption: what the watcher decides, and where it is changed.
+SETTINGS_CAPTION = ("Who must have watched something before it can be removed. "
+                    "Change it in config/config.json.")
 
 
 def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
@@ -298,6 +300,7 @@ TAB_ICONS = {
     "protected": "favorite",
     "history": "history",
     "howto": "help_outline",
+    "settings": "settings",
 }
 
 # GUI-30: the in-app guide for someone who did not install this. Plain

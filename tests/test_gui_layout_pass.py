@@ -99,14 +99,14 @@ def test_header_puts_the_app_icon_beside_the_title_in_one_row():
     assert "ui.row(" in body[icon - 300:title]
 
 
-def test_title_is_thirty_pixels_and_the_largest_text():
+def test_title_is_thirty_two_pixels_and_the_largest_text():
     body = _body(_read("main.py"), "def index(")
-    assert "font-size:30px" in body[body.index('ui.label("Broomarr")'):]
+    assert "font-size:32px" in body[body.index('ui.label("Broomarr")'):]
 
 
 def test_scan_button_is_normal_size_not_a_big_block():
     body = _body(_read("main.py"), "def index(")
-    assert "font-size:14px" in body[body.index('ui.button("Scan")'):]
+    assert "font-size:16px" in body[body.index('ui.button("Scan")'):]
     assert "height:56px" not in body
     assert "font-size:18px;font-weight:700" not in body
 

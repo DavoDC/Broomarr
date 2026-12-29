@@ -37,15 +37,15 @@ def test_nav_style_marks_only_the_active_tab():
     assert "border-left" in on and "border-left:3px solid transparent" in off
 
 
-def test_status_lines_are_plain_sentences():
-    """Owner decision: no quiet period, so the sidebar shows the watcher only,
+def test_watcher_value_ignores_an_old_quiet_days_setting():
+    """Owner decision: no quiet period, so Settings shows the watcher only,
     and an old quiet_days value in the config is ignored."""
     cfg = {"watcher": "alice", "quiet_days": 21, "hold_days": 5}
-    assert view.status_lines(cfg) == ["Watched by alice"]
+    assert view.watcher_value(cfg) == "alice"
 
 
-def test_status_lines_say_unknown_rather_than_guess():
-    assert view.status_lines({}) == ["No watcher set"]
+def test_watcher_value_says_unknown_rather_than_guess():
+    assert view.watcher_value({}) == "No watcher set"
 
 
 def test_empty_state_never_scanned():

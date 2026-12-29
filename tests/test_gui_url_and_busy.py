@@ -32,6 +32,6 @@ def test_scan_button_content_cannot_wrap():
 
 def test_busy_label_cannot_move_the_icon_or_widen_the_sidebar():
     css = _read("chrome.py")
-    assert ".bm-side{flex:0 0 220px" in css
+    assert ".bm-side{flex:0 0 240px" in css
     assert "justify-content:flex-start" in css
     assert ".bm-side .bm-scan{min-width:150px" in css
