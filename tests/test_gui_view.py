@@ -60,18 +60,16 @@ def test_nav_style_marks_only_the_active_tab():
     assert "border-left" in on and "border-left:3px solid transparent" in off
 
 
-def test_status_lines_show_scan_watcher_quiet_and_hold():
+def test_status_lines_are_plain_sentences():
     cfg = {"watcher": "alice", "quiet_days": 21, "hold_days": 5}
-    lines = dict(view.status_lines(cfg, "scanned 2 day(s) ago"))
-    assert lines == {"Last scan": "scanned 2 day(s) ago", "Watcher": "alice",
-                     "Quiet days": "21", "Hold days": "5"}
+    assert view.status_lines(cfg) == [
+        "Watched by alice", "Kept 21 days after watching",
+        "5-day wait before removal"]
 
 
 def test_status_lines_say_unknown_rather_than_guess():
-    lines = dict(view.status_lines({}, "not scanned yet", default_hold=7))
-    assert lines["Watcher"] == "not set"
-    assert lines["Hold days"] == "7"
-    assert lines["Quiet days"] == "not set"
+    assert view.status_lines({}, default_hold=7) == [
+        "No watcher set", "Quiet period not set", "7-day wait before removal"]
 
 
 def test_empty_state_never_scanned():

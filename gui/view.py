@@ -70,16 +70,21 @@ def nav_button_style(active):
     return ACTIVE_NAV_STYLE if active else INACTIVE_NAV_STYLE
 
 
-def status_lines(cfg, scan_age_text, default_hold=None):
-    """(label, value) pairs for the sidebar status footer."""
+def status_lines(cfg, default_hold=None):
+    """The sidebar footer: the three settings as plain sentences."""
     def shown(key, default=None):
         value = cfg.get(key, default)
-        return "not set" if value in (None, "") else str(value)
+        return None if value in (None, "") else value
 
-    return [("Last scan", scan_age_text),
-            ("Watcher", shown("watcher")),
-            ("Quiet days", shown("quiet_days")),
-            ("Hold days", shown("hold_days", default_hold))]
+    watcher, quiet = shown("watcher"), shown("quiet_days")
+    hold = shown("hold_days", default_hold)
+    return [
+        "Watched by %s" % watcher if watcher else "No watcher set",
+        "Kept %s after watching" % plural(int(quiet), "day")
+        if quiet is not None else "Quiet period not set",
+        "%d-day wait before removal" % int(hold)
+        if hold is not None else "Wait before removal not set",
+    ]
 
 
 def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
@@ -93,7 +98,7 @@ def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
     if not scanned:
         return ("never-scanned",
                 "This library has not been scanned yet. Open the Dashboard "
-                "and press Re-scan to run the first scan.")
+                "and press Scan to run the first scan.")
     if not n_safe and not n_blocked:
         return ("no-candidates",
                 "The last scan found no candidates in this library, so "
@@ -208,18 +213,6 @@ def evidence_verdict(evidence):
     return ["- %s" % reason for reason in evidence["reasons"]]
 
 
-def group_label_style(group):
-    """Style for a sidebar group label (GUI-35). RECLAIM, the group whose
-    code can mutate a service, is amber and ruled off from the read-only
-    REVIEW group above it; REVIEW stays neutral."""
-    base = ("padding:12px 16px 4px;font-size:11px;font-weight:600;"
-            "text-transform:lowercase;")
-    if group == "RECLAIM":
-        return (base + "color:var(--amber);border-top:2px solid var(--amber);"
-                "margin-top:8px;")
-    return base + "color:var(--text-group);"
-
-
 def hold_section_style(section):
     """Header and row styles for the Hold Queue's two physically separate
     lists, so ON HOLD (slate, waiting) and READY TO REMOVE (amber, a person
@@ -240,7 +233,7 @@ def header_text(group, tab_label):
     return "%s / %s" % (group.lower(), tab_label)
 
 
-# GUI-32: one Material icon per tab and per sidebar group, so the nav is
+# GUI-32: one Material icon per tab, so the nav is
 # not text-only. Pure data; main.py passes these to NiceGUI.
 TAB_ICONS = {
     "dashboard": "dashboard",
@@ -251,9 +244,6 @@ TAB_ICONS = {
     "history": "history",
     "howto": "help_outline",
 }
-
-GROUP_ICONS = {"REVIEW": "visibility", "RECLAIM": "delete_sweep",
-               "HELP": "help"}
 
 # GUI-30: the in-app guide for someone who did not install this. Plain
 # words, no setup detail, nothing private. (heading, [paragraphs]).

@@ -12,7 +12,7 @@ called from the Hold Queue tab, never anywhere else.
 
 No auto-scan on launch: the page reads the cached scan from
 state/last-scan.json and renders instantly with a staleness marker. A scan
-only ever runs from the explicit Re-scan button.
+only ever runs from the explicit Scan button.
 """
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def render_watcher_banner(container):
 def render_service_error(container):
     """Named screen when the last scan could not reach Sonarr, Radarr or
     Tautulli: which one, and numbered steps. Display only; it reads state
-    recorded by an explicit Re-scan and never makes a request itself."""
+    recorded by an explicit Scan and never makes a request itself."""
     err = STORE.service_error
     if err is None:
         return
@@ -162,50 +162,12 @@ def _build_dashboard(container):
     with container:
         state = status.tab_state(STORE, "dashboard", TAB_LABELS)
         scan = STORE.load_cached_scan()
-        age_days = state["scan_age_days"]
         client_id = _current_client_id()
 
-        with ui.row().classes("w-full items-start justify-between"):
-            ui.label(state["headline"]["text"]).classes("bm-headline").props(
-                "data-testid=status-line role=status aria-live=polite").style(
-                "border-left-color:%s;flex:1 1 22em;"
-                % tokens.tone(state["headline"]["tone"]))
-            with ui.row().classes("items-center no-wrap").style(
-                    "gap:12px;flex:none;"):
-                age_label = ui.label(data.format_age(age_days)).props(
-                    "data-testid=scan-age")
-                if age_days is not None and age_days > 3:
-                    age_label.style("color:%s" % AMBER_COLOR)
-                rescan_button = ui.button("Re-scan").props(
-                    "data-testid=rescan-button")
-                if STORE.scan_in_flight:
-                    rescan_button.props("loading disable")
-
-            async def do_rescan():
-                # Offloaded to a thread and the button shows its own
-                # loading spinner for the duration - a full library scan
-                # can take minutes, and run synchronously on the click
-                # handler that used to block the event loop for every
-                # connected client.
-                rescan_button.set_enabled(False)
-                rescan_button.props("loading")
-                try:
-                    await nicegui_run.io_bound(STORE.run_scan)
-                    _HEALTH["results"] = None
-                    ui.notify("Scan complete.", type="positive")
-                except data.ConfigError as exc:  # includes ServiceError
-                    ui.notify("%s. %s" % (exc.title, exc.steps[0]),
-                              type="negative", timeout=0,
-                              close_button=True)
-                except Exception as exc:
-                    ui.notify("Scan failed: %s" % exc, type="negative",
-                              timeout=0, close_button=True)
-                finally:
-                    rescan_button.props(remove="loading")
-                    rescan_button.set_enabled(True)
-                build_active_tab()
-
-            rescan_button.on_click(do_rescan)
+        ui.label(state["headline"]["text"]).classes("bm-headline").props(
+            "data-testid=status-line role=status aria-live=polite").style(
+            "border-left-color:%s;"
+            % tokens.tone(state["headline"]["tone"]))
 
         # Services: one dot each, filled in on load, Recheck to refresh.
         with ui.row().classes("w-full items-center").style(
@@ -251,7 +213,7 @@ def _build_dashboard(container):
         if not scan:
             with ui.column().style(view._card_style()):
                 ui.label("The library has not been scanned yet in this "
-                        "install. Click Re-scan to run the first one.")
+                        "install. Click Scan to run the first one.")
             return
 
         for key, title in (("tv", "TV shows"), ("movies", "Movies")):
@@ -463,7 +425,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                             "outline dense data-testid=evidence-%s-%s"
                             % (kind, item["id"]))
                         if is_removed:
-                            ui.label("Removed - re-scan to refresh").props(
+                            ui.label("Removed - scan to refresh").props(
                                 "data-testid=removed-%s-%s"
                                 % (kind, item["id"])).style(
                                 "color:var(--text-secondary);font-size:12px;")
@@ -1027,10 +989,36 @@ def index(tab: str = "dashboard"):
                     "padding:1px 8px;border-radius:3px;font-size:11px;"
                     "font-weight:700;width:fit-content;"
                     % (AMBER_COLOR, AMBER_COLOR))
-            age_days = STORE.scan_age_days()
-            ui.label(data.format_age(age_days)).props(
-                "data-testid=scan-banner").style(
-                "padding:0 16px;color:var(--text-secondary);font-size:12px;")
+            scan_button = ui.button("Scan").props(
+                "size=lg unelevated no-caps icon=refresh "
+                "data-testid=rescan-button").style(
+                "margin:8px 16px 0;width:calc(100% - 32px);height:56px;"
+                "font-size:18px;font-weight:700;")
+            if STORE.scan_in_flight:
+                scan_button.props("loading disable")
+            age_label = ui.label("").props("data-testid=scan-banner")
+
+            async def do_rescan():
+                # Off the event loop: a full library scan can take minutes.
+                scan_button.set_enabled(False)
+                scan_button.props("loading")
+                try:
+                    await nicegui_run.io_bound(STORE.run_scan)
+                    _HEALTH["results"] = None
+                    ui.notify("Scan complete.", type="positive")
+                except data.ConfigError as exc:  # includes ServiceError
+                    ui.notify("%s. %s" % (exc.title, exc.steps[0]),
+                              type="negative", timeout=0, close_button=True)
+                except Exception as exc:
+                    ui.notify("Scan failed: %s" % exc, type="negative",
+                              timeout=0, close_button=True)
+                finally:
+                    scan_button.props(remove="loading")
+                    scan_button.set_enabled(True)
+                refresh_nav()
+                build_active_tab(client_id)
+
+            scan_button.on_click(do_rescan)
 
             if auth.is_enabled():
                 user = auth.current_user()
@@ -1075,10 +1063,11 @@ def index(tab: str = "dashboard"):
 
             nav_buttons = {}
             for group_label, keys in NAV_GROUPS:
-                with ui.row().classes("bm-group items-center").style(
-                        view.group_label_style(group_label)):
-                    ui.icon(view.GROUP_ICONS[group_label], size="14px")
-                    ui.label(group_label.lower())
+                if group_label != NAV_GROUPS[0][0]:
+                    ui.separator().classes("bm-group").style(
+                        "margin:6px 0;background:%s;" % (
+                            AMBER_COLOR if group_label == "RECLAIM"
+                            else "var(--border-card)"))
                 for key in keys:
                     nav_buttons[key] = ui.button(
                         TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
@@ -1097,6 +1086,13 @@ def index(tab: str = "dashboard"):
                     TAB_LABELS["hold"],
                     view.pending_count(STORE.queue().items)))
                 status_box.clear()
+                age_days = STORE.scan_age_days()
+                stale = age_days is None or age_days > status.STALE_SCAN_DAYS
+                age_label.set_text(data.format_age(age_days))
+                age_label.style(replace="padding:0 16px 8px;font-size:12px;"
+                                "color:%s;" % (
+                                    AMBER_COLOR if stale
+                                    else "var(--text-secondary)"))
                 cfg = STORE.ensure_libraries()
                 with status_box:
                     # Queue changes (flag, cancel, remove) land here, so the
@@ -1104,11 +1100,10 @@ def index(tab: str = "dashboard"):
                     ui.page_title(view.page_title(
                         TAB_LABELS[tab_state_for(client_id)["key"] or tab],
                         view.pending_count(STORE.queue().items)))
-                    for label, value in view.status_lines(
-                            cfg, data.format_age(STORE.scan_age_days()),
-                            default_hold=reclaim.DEFAULT_HOLD_DAYS):
-                        ui.label("%s: %s" % (label, value)).style(
-                            "color:var(--text-secondary);font-size:11px;")
+                    for line in view.status_lines(
+                            cfg, default_hold=reclaim.DEFAULT_HOLD_DAYS):
+                        ui.label(line).style(
+                            "color:var(--text-secondary);font-size:12px;")
 
             tab_state_for(client_id)["refresh_nav"] = refresh_nav
             refresh_nav()

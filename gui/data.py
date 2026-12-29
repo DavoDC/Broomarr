@@ -120,7 +120,7 @@ class ServiceError(ConfigError):
              % service,
              "Open config/config.json and check the %s URL and API key are "
              "correct." % service,
-             "Click Re-scan to try again."])
+             "Click Scan to try again."])
 
 
 class Data:
@@ -220,7 +220,7 @@ class Data:
 
     def run_scan(self):
         """A full scan against Sonarr/Radarr/Tautulli, cached to disk.
-        Only ever called by the explicit "Re-scan" button - never on page
+        Only ever called by the explicit "Scan" button - never on page
         load.
         """
         self.ensure_libraries()
@@ -241,7 +241,7 @@ class Data:
 
         movies = None
         if self.movie_lib is not None:
-            self.movie_lib.refresh()  # a Re-scan must refetch Radarr
+            self.movie_lib.refresh()  # a Scan must refetch Radarr
             m_safe, m_blocked, m_total = _gather_movies(self.movie_lib)
             movies = {"safe": m_safe, "blocked": m_blocked, "total": m_total}
 
@@ -352,7 +352,7 @@ def watcher_mismatch(scan):
             "of \"0 safe\" here is untrustworthy: it does not mean nothing "
             "is watched, it means nobody was recognised. Fix `watcher` in "
             "config/config.json (it must equal a Tautulli "
-            "friendly name), then Re-scan." % scan.get("watcher", ""))
+            "friendly name), then Scan." % scan.get("watcher", ""))
 
 
 def format_age(days):

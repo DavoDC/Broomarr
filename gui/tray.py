@@ -20,7 +20,7 @@ import urllib.request
 import webbrowser
 
 from gui import hot_reload, tokens, tray_identity
-from gui.favicon import STATE_TOKEN
+from gui.favicon import BROOM, STATE_TOKEN
 
 REFRESH_SECONDS = 5
 NO_TRAY_ENV = "BROOMARR_NO_TRAY"
@@ -109,19 +109,17 @@ def _load_backend():
 
 
 def render_icon(backend, state, size=64):
-    """Dark rounded badge with a disc in the state colour (palette tokens)."""
+    """The favicon's broom on a state-coloured tile (palette tokens)."""
     _, Image, ImageDraw = backend
-    big = size * 4
-    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    unit = 16
+    img = Image.new("RGBA", (16 * unit, 16 * unit), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    back = tokens.PALETTE["bg-sidebar"]
-    draw.rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 0.19,
-                           fill=back)
-    margin = big * 0.16
-    draw.ellipse((margin, margin, big - margin, big - margin),
-                 fill=tokens.PALETTE[STATE_TOKEN[state]])
-    draw.line((big * 0.34, big * 0.64, big * 0.66, big * 0.34), fill=back,
-              width=int(big * 0.07))
+    draw.rounded_rectangle((0, 0, 16 * unit - 1, 16 * unit - 1),
+                           radius=2 * unit,
+                           fill=tokens.PALETTE[STATE_TOKEN[state]])
+    for shape in BROOM:
+        draw.polygon([(x * unit, y * unit) for x, y in shape],
+                     fill=tokens.PALETTE["on-accent"])
     return img.resize((size, size), Image.LANCZOS)
 
 

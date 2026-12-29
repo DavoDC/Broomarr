@@ -22,7 +22,11 @@ This is the entry point for the look and behavior of the web interface only. The
 
 ## Structure
 
-A left sidebar of tabs (observe tabs grouped apart from the write tab), a content pane on the right, a build footer showing repo, short sha and commit date. Each tab is a deep link, `/?tab=<name>`, and carries `data-testid` handles on tabs, rows and actions.
+A left sidebar with one large Scan button at the top, then the tabs (dividers set the write tabs apart), a content pane on the right, a build footer showing repo, short sha and commit date. Each tab is a deep link, `/?tab=<name>`, and carries `data-testid` handles on tabs, rows and actions.
+
+## Icon
+
+An upright broom on a tile in the health colour, authored on a 16px grid in `gui/favicon.py`; the tray draws the same shapes.
 
 ## Checking it
 
