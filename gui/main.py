@@ -800,7 +800,7 @@ def index(tab: str = "dashboard"):
                 ui.tooltip(
                     "Reads your libraries and watch history to find what "
                     "is safe to remove. Deletes nothing.").props(
-                    'anchor="center right" self="center left" max-width=260px')
+                    'anchor="center right" self="center left" max-width=260px delay=600')
             if STORE.scan_in_flight:
                 scan_button.set_text("Scanning...")
                 scan_button.props("disable")
