@@ -254,9 +254,9 @@ def test_popup_shows_size_once_and_no_safe_badge():
     assert 'if not item["safe"]:' in body
 
 
-def test_popup_is_about_960px_in_three_columns_and_stacks_on_a_phone():
+def test_popup_is_about_1080px_in_three_columns_and_stacks_on_a_phone():
     css = _read("chrome.py")
-    assert "max-width:960px !important" in css
+    assert "max-width:1080px !important" in css
     assert ".bm-detail{display:grid;grid-template-columns:" in css
     assert ".bm-detail{grid-template-columns:minmax(0,1fr);}" in css
 

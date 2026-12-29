@@ -266,8 +266,9 @@ class Browser:
         for domain in ("Page", "Runtime", "Log"):
             self.session.call(domain + ".enable")
 
-    def visit(self, url, png, width, height=900):
-        """(dom, console) for one visit at a true `width` px layout viewport; writes a full-page screenshot."""
+    def visit(self, url, png, width, height=900, steps=()):
+        """(dom, console) for one visit at a true `width` px layout viewport; writes a full-page screenshot.
+        `steps` are JS expressions run in order after load (each click waits for the page to settle)."""
         s = self.session
         s.events = []
         s.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height,
@@ -277,6 +278,9 @@ class Browser:
         while time.monotonic() < end and not s.evaluate(READY_JS):
             s.pump(0.4)
         s.pump(1.5)  # let the dashboard's automatic service check land
+        for step in steps:
+            s.evaluate(step)
+            s.pump(1.2)
         s.evaluate(MEASURE_JS)
         dom = s.evaluate("document.documentElement.outerHTML") or ""
         size = s.call("Page.getLayoutMetrics")["cssContentSize"]
@@ -354,6 +358,33 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
     return results
 
 
+# The popup captures: the first TV row opens the item popup; Protect in that popup opens the
+# Keep confirm. Each name must appear in the DOM after its steps, or the visit fails.
+OPEN_FIRST_ROW = "document.querySelector('[data-testid^=\"row-tv-\"]').click()"
+OPEN_PROTECT = "document.querySelector('[data-testid^=\"popup-protect-\"]').click()"
+POPUP_CAPTURES = (
+    ("item-popup", (OPEN_FIRST_ROW,), "item-popup-card"),
+    ("protect-confirm", (OPEN_FIRST_ROW, OPEN_PROTECT), "confirm-popup"),
+)
+
+
+def capture_popups(browser, base, outdir, widths):
+    """Screenshot the item popup and the Protect confirm at every width; returns {name: [problems]}."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    results = {}
+    for width in widths:
+        for label, steps, marker in POPUP_CAPTURES:
+            name = "%s-%d" % (label, width)
+            png = outdir / (name + ".png")
+            dom, _console = browser.visit("%s/?tab=tv" % base, png, width, steps=steps)
+            (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
+            problems = [] if marker in dom else ["%s did not open" % marker]
+            if not png.exists() or png.stat().st_size == 0:
+                problems.append("no screenshot was written")
+            results[name] = problems
+    return results
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Headless Chrome capture of every GUI tab; exit 0 pass, 1 fail, 2 could not run.")
     ap.add_argument("--url", help="capture an already running server instead of starting demos (label: live)")
@@ -380,6 +411,8 @@ def main(argv=None):
             try:
                 base = args.url.rstrip("/") if args.url else server.base
                 results = capture(browser, base, Path(args.out) / scenario, tabs, widths, scenario)
+                if "tv" in tabs:
+                    results.update(capture_popups(browser, base, Path(args.out) / scenario, widths))
             finally:
                 if server:
                     server.stop()

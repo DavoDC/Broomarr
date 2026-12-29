@@ -77,7 +77,7 @@ RED_COLOR = "var(--red)"
 
 def _badge(text, color):
     return ('<span style="background:%s;color:var(--on-accent);padding:1px 8px;'
-           'border-radius:10px;font-size:11px;font-weight:600;">%s</span>'
+           'border-radius:10px;font-size:14px;font-weight:600;">%s</span>'
            % (color, text))
 
 
@@ -330,30 +330,30 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     show_protect = view.can_protect(admin, removed)
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with body:
-        ui.label(title).classes("text-lg font-bold").style(
-            "overflow-wrap:anywhere;")
+        ui.label(title).classes("font-bold").style(
+            "overflow-wrap:anywhere;font-size:24px;")
         with ui.element("div").classes("bm-detail"):
             ui.element("img").classes("bm-detail-poster").props(
                 'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"]))
             with ui.column().style("min-width:0;gap:6px;"):
                 if not item["safe"]:
                     ui.html(_reason_badge(item["safe"], item["reasons"]))
-                ui.label("Details").classes("text-sm font-bold").style(
-                    "color:var(--text-secondary);")
+                ui.label("Details").classes("font-bold").style(
+                    "color:var(--text-secondary);font-size:17px;")
                 for label, value in view.evidence_facts(kind, item):
                     with ui.row().classes("w-full items-start no-wrap").style(
                             "gap:8px;"):
                         ui.label(label).style(
-                            "color:var(--text-secondary);font-size:12px;"
-                            "flex:0 0 90px;")
-                        ui.label(value).style("font-size:13px;min-width:0;")
+                            "color:var(--text-secondary);font-size:17px;"
+                            "flex:0 0 130px;")
+                        ui.label(value).style("font-size:17px;min-width:0;")
                 if removed:
                     ui.label("Removed - scan to refresh").props(
                         "data-testid=removed-%s-%s" % (kind, item["id"])).style(
-                        "color:var(--text-secondary);font-size:12px;")
+                        "color:var(--text-secondary);font-size:17px;")
             with ui.column().style("min-width:0;gap:6px;"):
-                ui.label("Conditions").classes("text-sm font-bold").style(
-                    "color:var(--text-secondary);")
+                ui.label("Conditions").classes("font-bold").style(
+                    "color:var(--text-secondary);font-size:17px;")
                 for met, text in view.condition_lines(kind, item):
                     with ui.row().classes("w-full items-start no-wrap").style(
                             "gap:8px;"):
@@ -362,7 +362,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                             % ("met" if met else "not met")).style(
                             "color:%s;font-size:20px;flex:0 0 auto;"
                             % (SAFE_COLOR if met else RED_COLOR))
-                        ui.label(text).style("font-size:13px;min-width:0;")
+                        ui.label(text).style("font-size:17px;min-width:0;")
         with ui.element("div").classes("bm-popup-foot"):
             if show_remove:
                 async def press():
@@ -372,7 +372,8 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 ui.button(view.REMOVE_LABEL, icon="delete_outline",
                           on_click=press).props(
                     "color=negative unelevated no-caps "
-                    "data-testid=remove-%s-%s" % (kind, item["id"]))
+                    "data-testid=remove-%s-%s" % (kind, item["id"])).style(
+                    "font-size:17px;")
             if show_protect:
                 def keep():
                     dialog.close()
@@ -381,9 +382,9 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 ui.button("Protect", icon="favorite_border",
                           on_click=keep).props(
                     "outline no-caps data-testid=popup-protect-%s-%s"
-                    % (kind, item["id"]))
+                    % (kind, item["id"])).style("font-size:17px;")
             ui.button("Close", on_click=dialog.close).props(
-                "flat no-caps data-testid=popup-close")
+                "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
 def _poster_tile(kind, item, is_removed, open_popup):
@@ -407,11 +408,11 @@ def _poster_tile(kind, item, is_removed, open_popup):
                     ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
                             else _reason_badge(item["safe"], item["reasons"]))
                     ui.label("%.1f GB" % item["size_gb"]).style(
-                        "color:var(--text-secondary);font-size:12px;"
+                        "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
                 ui.label(title).style(
                     "max-width:100%;white-space:nowrap;overflow:hidden;"
-                    "text-overflow:ellipsis;font-size:13px;")
+                    "text-overflow:ellipsis;font-size:14px;")
         # One round Handle button over the top right of the poster. It opens
         # the same popup as the poster. Its click and key events stop here so
         # the poster's own handlers do not fire a second time.
@@ -440,19 +441,21 @@ def _ask(host, title, detail, yes_label, on_yes):
     """A small confirm popup: the question, then the yes button and Cancel."""
     with host:
         with ui.dialog().props("data-testid=confirm-popup") as dialog:
-            with ui.card().style("border-radius:6px;gap:10px;max-width:420px;"):
-                ui.label(title).classes("text-lg font-bold").style(
-                    "overflow-wrap:anywhere;")
-                ui.label(detail).style("color:var(--text-soft);")
+            with ui.card().style("border-radius:6px;gap:10px;max-width:520px;"):
+                ui.label(title).classes("font-bold").style(
+                    "overflow-wrap:anywhere;font-size:24px;")
+                ui.label(detail).style("color:var(--text-soft);font-size:17px;")
                 with ui.row().classes("w-full justify-end").style("gap:8px;"):
                     def yes():
                         dialog.close()
                         on_yes()
 
                     ui.button(yes_label, on_click=yes).props(
-                        "unelevated no-caps data-testid=confirm-yes")
+                        "unelevated no-caps data-testid=confirm-yes").style(
+                        "font-size:17px;")
                     ui.button("Cancel", on_click=dialog.close).props(
-                        "flat no-caps data-testid=confirm-cancel")
+                        "flat no-caps data-testid=confirm-cancel").style(
+                        "font-size:17px;")
     dialog.open()
 
 
@@ -546,7 +549,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
         # Under the toolbar, only while "Show close calls" is ticked.
         close_note = ui.label(view.CLOSE_CALLS_NOTE).props(
             "data-testid=close-calls-note").style(
-            "color:var(--text-secondary);font-size:13px;")
+            "color:var(--text-secondary);font-size:14px;")
         close_note.bind_visibility_from(show_all, "value")
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
@@ -1032,13 +1035,13 @@ def index(tab: str = "dashboard"):
             if DEMO:
                 ui.label("DEMO DATA").props("data-testid=demo-badge").style(
                     "margin:0 16px;background:%s;color:var(--on-accent);padding:1px 8px;"
-                    "border-radius:10px;font-size:11px;font-weight:700;"
+                    "border-radius:10px;font-size:14px;font-weight:700;"
                     "width:fit-content;" % AMBER_COLOR)
             if DEMO and STORE.scenario:
                 ui.label("FIXTURE: %s" % STORE.scenario).props(
                     "data-testid=fixture-banner role=note").style(
                     "margin:0 16px;border:1px dashed %s;color:%s;"
-                    "padding:1px 8px;border-radius:3px;font-size:11px;"
+                    "padding:1px 8px;border-radius:3px;font-size:14px;"
                     "font-weight:700;width:fit-content;"
                     % (AMBER_COLOR, AMBER_COLOR))
             scan_button = ui.button("Scan").props(
@@ -1086,7 +1089,7 @@ def index(tab: str = "dashboard"):
                     with ui.row().classes("items-center justify-between"
                                           ).style("padding:4px 16px;"):
                         ui.label("%s (%s)" % (user["name"], user["role"])
-                                ).style("color:var(--text-secondary);font-size:11px;")
+                                ).style("color:var(--text-secondary);font-size:14px;")
 
                         def do_logout():
                             auth.log_out()
@@ -1134,7 +1137,7 @@ def index(tab: str = "dashboard"):
                 stale = age_days is None or age_days > status.STALE_SCAN_DAYS
                 age_label.set_text(
                     STORE.scan_line(datetime.datetime.now()))
-                age_label.style(replace="padding:0 16px 8px;font-size:13px;"
+                age_label.style(replace="padding:0 16px 8px;font-size:14px;"
                                 "color:%s;" % (
                                     AMBER_COLOR if stale
                                     else "var(--text-secondary)"))

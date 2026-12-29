@@ -243,7 +243,7 @@ def login_page():
                 "data-testid=login-icon").style("color:var(--safe);")
             ui.label("Broomarr").classes("text-xl font-bold")
         ui.label("Log in to continue").style(
-            "color:var(--text-secondary);font-size:13px;")
+            "color:var(--text-secondary);font-size:14px;")
         # A real <form> so Enter submits from either field and password
         # managers recognise the pair; submit.prevent stops a page reload.
         with ui.element("form").classes("w-full").style(
