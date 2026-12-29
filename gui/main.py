@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, tray, guard, hot_reload, manifest, posters, status, tokens, view
+from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, perflog, tray, guard, hot_reload, manifest, posters, status, tokens, view
 from gui import demo as demo_mod
 
 import reclaim  # noqa: E402
@@ -152,6 +152,12 @@ def _health_fresh():
             and time.time() - _HEALTH["at"] < HEALTH_TTL)
 
 
+def _still_shown(*elements):
+    """False once any element has been deleted (the user left the dashboard
+    while a health check ran). Painting into it then raises."""
+    return not any(e.is_deleted for e in elements)
+
+
 def _dot(tone_name, name, detail, shown=None):
     with ui.row().classes("items-center no-wrap").style("gap:6px;").props(
             'data-testid=service-%s title="%s"'
@@ -209,10 +215,14 @@ def _build_dashboard(container):
                               close_button=True)
                     return
                 _HEALTH.update(at=time.time(), results=results)
-                paint_dots(results)
+                # The tab may have changed while the check ran: keep the
+                # results for the next dashboard, paint only if still here.
+                if _still_shown(dots_row):
+                    paint_dots(results)
             finally:
-                recheck_button.set_text("Recheck")
-                recheck_button.set_enabled(True)
+                if _still_shown(recheck_button):
+                    recheck_button.set_text("Recheck")
+                    recheck_button.set_enabled(True)
 
         recheck_button.on_click(do_check)
         paint_dots(_HEALTH["results"] if _health_fresh() else None)
@@ -543,8 +553,9 @@ def _build_review_table(container, kind, safe_items, blocked_items,
         popup, popup_body = _make_popup()
 
         def open_popup(item_):
-            _item_popup(popup_body, popup, kind, item_,
-                        item_["id"] in _removed_for(kind), do_remove, keep)
+            with perflog.timed("popup-build"):
+                _item_popup(popup_body, popup, kind, item_,
+                            item_["id"] in _removed_for(kind), do_remove, keep)
             popup.open()
 
         def keep(kind_, item_):
@@ -625,10 +636,11 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                     _render_empty_state(kind, safe_items, blocked_items,
                                         scanned, show_all.value, query)
                     return
-                with ui.element("div").classes("bm-posters"):
-                    for item in items:
-                        _poster_tile(kind, item, item["id"] in removed,
-                                     open_popup)
+                with perflog.timed("render-rows", items=len(items)):
+                    with ui.element("div").classes("bm-posters"):
+                        for item in items:
+                            _poster_tile(kind, item, item["id"] in removed,
+                                         open_popup)
 
         show_all.on_value_change(lambda _: render_rows())
         search.on_value_change(lambda _: render_rows())
@@ -814,7 +826,8 @@ def build_active_tab(client_id=None):
         if key in REVIEW_KEYS:
             render_watcher_banner(container)
             render_service_error(container)
-        BUILDERS[key](container)
+        with perflog.timed("tab-build:" + key):
+            BUILDERS[key](container)
     except data.ConfigError as exc:
         container.clear()
         render_config_error(exc, container)
@@ -1034,7 +1047,8 @@ def index(tab: str = "dashboard"):
                 scan_button.set_enabled(False)
                 scan_button.set_text("Scanning...")
                 try:
-                    await nicegui_run.io_bound(STORE.run_scan)
+                    with perflog.timed("scan"):
+                        await nicegui_run.io_bound(STORE.run_scan)
                     _HEALTH["results"] = None
                     ui.notify("Scan complete.", type="positive")
                 except data.ConfigError as exc:  # includes ServiceError
