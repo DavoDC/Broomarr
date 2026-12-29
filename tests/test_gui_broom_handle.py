@@ -65,7 +65,9 @@ def test_handle_sits_inside_the_poster_with_tooltip_label_and_testid():
     assert 'aria-label="Handle"' in source
     assert "data-testid=handle-%s-%s" in source
     assert "bm-handle" in source
-    assert 'ui.tooltip("Handle")' in source
+    # A native title, not a ui.tooltip element per card (speed: 450 cards).
+    assert 'title="Handle"' in source
+    assert 'ui.tooltip("Handle")' not in source
     # Inside the poster element, so the overlay is positioned on it.
     assert source.index("bm-handle") > source.index('classes("bm-poster")')
 
