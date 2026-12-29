@@ -83,6 +83,21 @@ def test_remove_press_goes_straight_to_the_removal_path_without_a_second_dialog(
     assert "def on_remove(" not in source
 
 
+def test_removal_notifies_through_a_container_that_survives_the_popup():
+    # Review fix: the popup body is cleared when another poster opens
+    # mid-removal, so the notify must go through the grid host captured
+    # before the await, never through the popup's own slot.
+    body = _function_body(_read("main.py"), "async def do_remove(")
+    assert "host = rows_container" in body
+    assert body.index("host = rows_container") < body.index(
+        "await nicegui_run.io_bound")
+    assert "with host:" in body
+    # The permission notify runs before the await and may stay on the popup.
+    # Every notify after the await must sit inside the host-bound say().
+    after_await = body[body.index("await nicegui_run.io_bound"):]
+    assert "ui.notify(" not in after_await
+
+
 def test_old_drawer_is_gone():
     source = _read("main.py")
     assert "_evidence_drawer" not in source
@@ -122,6 +137,26 @@ def test_safe_item_ticks_every_condition_the_kind_checks(kind):
     assert len(lines) >= 4
     assert all(met for met, _ in lines)
     assert all(text for _, text in lines)
+
+
+def test_tv_ticks_say_specials_are_excluded():
+    # Review fix: the scan ignores season 0 (src/broomarr.py episode_facts).
+    text = " ".join(t for _, t in view.condition_lines(
+        "tv", {"safe": True, "reasons": []}))
+    assert text.count("specials excluded") >= 2
+
+
+def test_watched_ticks_say_partly_watched_counts_too():
+    # Review fix: the scan counts a partial view (watched_status 0.5) as
+    # watched, so no tick may say "finished" or imply a full view.
+    for kind in ("tv", "movie"):
+        texts = [t for _, t in view.condition_lines(
+            kind, {"safe": True, "reasons": []})]
+        assert not [t for t in texts if "finished" in t.lower()]
+        watched = [t for t in texts if "watched" in t.lower()
+                   and "quiet" not in t.lower()]
+        assert watched
+        assert all("watched or partly watched" in t for t in watched)
 
 
 def test_blocked_item_shows_each_recorded_reason_as_a_cross_and_no_tick():

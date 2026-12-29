@@ -5,8 +5,10 @@ stubbed get function; the live route checks run the demo server.
 """
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -127,13 +129,13 @@ def test_real_mode_urlopen_is_a_plain_get_with_the_key_header(monkeypatch):
         def __exit__(self, *exc):
             return False
 
-    def stub_urlopen(req, timeout=None):
+    def stub_open(req, timeout=None):
         seen["method"] = req.get_method()
         seen["key"] = req.get_header("X-api-key")
         seen["url"] = req.full_url
         return Resp()
 
-    monkeypatch.setattr(urllib.request, "urlopen", stub_urlopen)
+    monkeypatch.setattr(posters.OPENER, "open", stub_open)
     body, ctype = posters.fetch(FakeStore(cfg=live_cfg()), "tv", 7)
     assert seen["method"] == "GET"
     assert seen["key"] == KEY
@@ -162,6 +164,81 @@ def test_non_image_reply_gives_the_placeholder():
         FakeStore(cfg=live_cfg(), scan=scan_with("Plain")), "tv", 7,
         get=lambda url, headers: (b"<html>", "text/html"))
     assert ctype == "image/svg+xml"
+
+
+@pytest.mark.parametrize("ctype", ["image/gif", "image/svg+xml",
+                                   "image/bmp", "text/html"])
+def test_upstream_types_outside_the_allowlist_give_the_placeholder(ctype):
+    # Review fix: only jpeg, png and webp cover art is relayed to the page.
+    body, got = posters.fetch(
+        FakeStore(cfg=live_cfg(), scan=scan_with("Plain")), "tv", 7,
+        get=lambda url, headers: (b"upstream-bytes", ctype))
+    assert got == "image/svg+xml"
+    assert b"upstream-bytes" not in body
+
+
+@pytest.mark.parametrize("ctype", ["image/jpeg", "image/png", "image/webp"])
+def test_allowed_cover_types_are_relayed(ctype):
+    body, got = posters.fetch(
+        FakeStore(cfg=live_cfg(), scan=scan_with("Plain")), "tv", 7,
+        get=lambda url, headers: (b"cover", ctype))
+    assert (body, got) == (b"cover", ctype)
+
+
+class _RedirectingHandler(BaseHTTPRequestHandler):
+    hits = []
+
+    def do_GET(self):
+        self.hits.append(self.path)
+        if self.path.endswith("/MediaCover/7/poster-250.jpg"):
+            self.send_response(302)
+            self.send_header("Location", "http://127.0.0.1:%d/elsewhere"
+                             % self.server.server_port)
+            self.end_headers()
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.end_headers()
+            self.wfile.write(b"leaked")
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_redirect_is_refused_and_the_key_is_not_followed_to_it():
+    # Review fix: urlopen followed redirects and re-sent X-Api-Key.
+    _RedirectingHandler.hits = []
+    server = HTTPServer(("127.0.0.1", 0), _RedirectingHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = "http://127.0.0.1:%d/MediaCover/7/poster-250.jpg" % server.server_port
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            posters._get_bytes(url, {"X-Api-Key": KEY})
+        assert caught.value.code == 302
+        assert _RedirectingHandler.hits == ["/MediaCover/7/poster-250.jpg"]
+        assert KEY not in str(caught.value)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_redirect_gives_the_placeholder_through_fetch():
+    _RedirectingHandler.hits = []
+    server = HTTPServer(("127.0.0.1", 0), _RedirectingHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        cfg = live_cfg()
+        cfg["sonarr_url"] = "http://127.0.0.1:%d" % server.server_port
+        body, got = posters.fetch(FakeStore(cfg=cfg, scan=scan_with("Plain")),
+                                  "tv", 7)
+        assert got == "image/svg+xml"
+        assert b"leaked" not in body
+        assert "/elsewhere" not in _RedirectingHandler.hits
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_missing_config_gives_the_placeholder():

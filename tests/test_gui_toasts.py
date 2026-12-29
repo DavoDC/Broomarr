@@ -13,8 +13,13 @@ def _tree():
 
 
 def _is_notify(node):
-    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "notify")
+    # do_remove posts through the say() helper, which wraps ui.notify on
+    # the grid host, so its calls count as notifications too.
+    if not isinstance(node, ast.Call):
+        return False
+    if isinstance(node.func, ast.Attribute):
+        return node.func.attr == "notify"
+    return isinstance(node.func, ast.Name) and node.func.id == "say"
 
 
 def _message_start(call):

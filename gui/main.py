@@ -442,25 +442,33 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             # Resolved before the await: render_rows() deletes the clicked
             # button and with it the slot context.
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
+            # The popup body is cleared when another poster opens mid-run,
+            # so notifications go through the rows container, which stays.
+            host = rows_container
+
+            def say(message, **kwargs):
+                with host:
+                    ui.notify(message, **kwargs)
+
             try:
                 # Off the event loop: the delete calls are network I/O.
                 result = await nicegui_run.io_bound(STORE.remove, kind_, item_)
                 STORE.record_removal_actor(result["removed"],
                                            auth.username_for_record())
                 if result["removed"]:
-                    ui.notify("Removed %d item(s)." % len(result["removed"]),
-                              type="positive")
+                    say("Removed %d item(s)." % len(result["removed"]),
+                        type="positive")
                 else:
-                    ui.notify("Nothing was removed - the item is no longer "
-                              "safe to delete. Scan again to refresh.",
-                              type="warning")
+                    say("Nothing was removed - the item is no longer "
+                        "safe to delete. Scan again to refresh.",
+                        type="warning")
             except data.reclaim.ReclaimError as exc:
-                ui.notify("Run aborted: %s" % exc, type="negative")
+                say("Run aborted: %s" % exc, type="negative")
             except broomarr.ServiceUnreachable as exc:
                 err = data.ServiceError.from_unreachable(exc)
-                ui.notify("Run stopped: %s. Anything already removed is in "
-                          "History. %s" % (err.title, err.steps[0]),
-                          type="negative", timeout=0, close_button=True)
+                say("Run stopped: %s. Anything already removed is in "
+                    "History. %s" % (err.title, err.steps[0]),
+                    type="negative", timeout=0, close_button=True)
             finally:
                 _execute_lock.release()
             render_rows()

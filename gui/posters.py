@@ -54,11 +54,26 @@ def _check(kind, item_id):
         raise ValueError("item id must be a positive integer")
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect is refused, never followed: the API key goes only to the
+    configured address. The 3xx then raises HTTPError, which fetch() turns
+    into the placeholder."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = urllib.request.build_opener(_NoRedirects)
+
+# Cover art relayed to the page. Anything else from upstream is refused.
+ALLOWED_TYPES = ("image/jpeg", "image/png", "image/webp")
+
+
 def _get_bytes(url, headers):
     """One GET; returns (body, content type). Raises on any failure."""
     req = urllib.request.Request(broomarr.direct_url(url), headers=headers,
                                  method="GET")
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+    with OPENER.open(req, timeout=TIMEOUT) as resp:
         body = resp.read(MAX_BYTES + 1)
         ctype = resp.headers.get_content_type()
     if len(body) > MAX_BYTES:
@@ -118,8 +133,8 @@ def fetch(store, kind, item_id, get=None):
             cfg[service + "_url"].rstrip("/"), item_id)
         headers = {"X-Api-Key": cfg[service + "_api_key"]}
         body, ctype = (get or _get_bytes)(url, headers)
-        if not body or not ctype.startswith("image/"):
-            raise ValueError("not an image")
+        if not body or ctype not in ALLOWED_TYPES:
+            raise ValueError("not a relayed image type")
         return body, ctype
     except Exception:  # display only: every failure shows the placeholder
         return placeholder(kind, item_id, title)

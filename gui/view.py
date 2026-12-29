@@ -24,8 +24,8 @@ TV_CONDITIONS = (
     "Watch history found for the watcher",
     "Quiet period has passed",
     "Series has ended",
-    "Every aired episode is on disk",
-    "Every episode on disk has been watched",
+    "Every aired episode is on disk (specials excluded)",
+    "Every episode on disk watched or partly watched (specials excluded)",
     "Nothing is still to air",
 )
 MOVIE_CONDITIONS = (
@@ -33,7 +33,7 @@ MOVIE_CONDITIONS = (
     "Only one movie with this title and year",
     "File is on disk",
     "Released",
-    "Watcher finished the movie",
+    "Watcher watched or partly watched this movie",
     "Quiet period has passed",
 )
 
