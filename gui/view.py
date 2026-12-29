@@ -192,14 +192,10 @@ def evidence_facts(kind, item, quiet_days):
     return facts
 
 
-def page_title(tab_label, pending):
-    """Browser-tab title (GUI-27): the home tab is the bare app name, others
-    add their name; plus the
-    pending hold-queue count when there is one, so a background tab that
-    changes its own title is a passive notification."""
-    base = ("Broomarr" if tab_label.lower() == "dashboard"
-            else "Broomarr - %s" % tab_label)
-    return "%s (%d)" % (base, pending) if pending else base
+def page_title(pending):
+    """Browser-tab title: the app name on every view (it never changes as you
+    move about), plus the pending hold-queue count when there is one."""
+    return "Broomarr (%d)" % pending if pending else "Broomarr"
 
 
 def evidence_verdict(evidence):
@@ -232,7 +228,7 @@ def hold_section_style(section):
 
 def header_text(group, tab_label):
     """Header-bar breadcrumb: which group, and so which kind of page."""
-    return "%s / %s" % (group.lower(), tab_label)
+    return "%s / %s" % (group.capitalize(), tab_label)
 
 
 # GUI-32: one Material icon per tab, so the nav is

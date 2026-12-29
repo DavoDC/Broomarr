@@ -13,7 +13,7 @@ def test_every_tab_label_is_lowercase():
 
 
 def test_header_breadcrumb_is_lowercase():
-    assert view.header_text("RECLAIM", "hold queue") == "reclaim / hold queue"
+    assert view.header_text("RECLAIM", "Hold queue") == "Reclaim / Hold queue"
 
 
 def test_palette_is_sonarr_like():

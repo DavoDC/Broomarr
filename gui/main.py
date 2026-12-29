@@ -53,13 +53,13 @@ NAV_GROUPS = [
 ]
 
 TAB_LABELS = {
-    "dashboard": "dashboard",
-    "tv": "tv shows",
-    "movies": "movies",
-    "blocked": "blocked",
-    "hold": "hold queue",
-    "history": "history",
-    "howto": "how it works",
+    "dashboard": "Dashboard",
+    "tv": "TV shows",
+    "movies": "Movies",
+    "blocked": "Blocked",
+    "hold": "Hold queue",
+    "history": "History",
+    "howto": "How it works",
 }
 
 # Colour discipline (docs/design/gui-design.md "Visual system"): red
@@ -1065,7 +1065,6 @@ def index(tab: str = "dashboard"):
                 header_label.style(replace="color:%s;" % (
                     "var(--amber)" if group == "RECLAIM" else "inherit"))
                 ui.page_title(view.page_title(
-                    TAB_LABELS[key],
                     view.pending_count(STORE.queue().items)))
                 for nav_key, button in nav_buttons.items():
                     button.style(replace=view.nav_button_style(
@@ -1119,8 +1118,7 @@ def index(tab: str = "dashboard"):
                     # Queue changes (flag, cancel, remove) land here, so the
                     # tab title's pending count follows them too.
                     ui.page_title(view.page_title(
-                        TAB_LABELS[tab_state_for(client_id)["key"] or tab],
-                        view.pending_count(STORE.queue().items)))
+                    view.pending_count(STORE.queue().items)))
                     for line in view.status_lines(
                             cfg, default_hold=reclaim.DEFAULT_HOLD_DAYS):
                         ui.label(line).style(

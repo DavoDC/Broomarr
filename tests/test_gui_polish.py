@@ -33,7 +33,7 @@ def test_header_bar_and_hold_sections_are_served(tmp_path):
         _, hold = get(port, "/?tab=hold")
         _, tv = get(port, "/?tab=tv")
     assert "\"data-testid\":\"header-bar\"" in hold
-    assert "reclaim / hold queue" in hold
-    assert "review / tv shows" in tv
+    assert "Reclaim / Hold queue" in hold
+    assert "Review / TV shows" in tv
     assert "\"data-testid\":\"section-on-hold\"" in hold
     assert "\"data-testid\":\"section-ready\"" in hold
