@@ -186,7 +186,7 @@ def _build_dashboard(container):
 
         async def do_check():
             recheck_button.set_enabled(False)
-            recheck_button.props("loading")
+            recheck_button.set_text("Checking...")
             try:
                 try:
                     results = await nicegui_run.io_bound(STORE.check_health)
@@ -202,7 +202,7 @@ def _build_dashboard(container):
                 _HEALTH.update(at=time.time(), results=results)
                 paint_dots(results)
             finally:
-                recheck_button.props(remove="loading")
+                recheck_button.set_text("Recheck")
                 recheck_button.set_enabled(True)
 
         recheck_button.on_click(do_check)

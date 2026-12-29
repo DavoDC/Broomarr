@@ -85,3 +85,10 @@ def test_service_check_uses_plain_words(tmp_path):
     assert "in watch history" in text
     for raw in ("friendly name", "matches", "watcher '"):
         assert raw not in text
+
+
+def test_recheck_button_keeps_a_word_while_checking():
+    import inspect
+    src = inspect.getsource(main._build_dashboard)
+    assert 'set_text("Checking...")' in src
+    assert 'props("loading")' not in src
