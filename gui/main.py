@@ -219,19 +219,32 @@ def _build_dashboard(container):
                         "install. Click Scan to run the first one.")
             return
 
-        for key, title in (("tv", "TV shows"), ("movies", "Movies")):
-            tiles = state["stats"][key]
-            if not tiles:
-                continue
-            ui.label(title).classes("bm-section").style("margin-top:8px;")
-            with ui.element("div").classes("bm-grid"):
-                for tile in tiles:
-                    with ui.column().classes("bm-tile").props(
-                            "data-testid=stat-%s" % tile["id"]):
-                        ui.label(tile["value"]).classes("bm-num").style(
-                            "color:%s;" % tokens.tone(tile["tone"]))
-                        ui.label(tile["label"]).classes("bm-cap")
-
+        with ui.element("div").classes("bm-media"):
+            for key, title, review in (
+                    ("tv", "TV shows", "Review TV shows"),
+                    ("movies", "Movies", "Review movies")):
+                tiles = {t["id"]: t for t in state["stats"][key]}
+                if not tiles:
+                    continue
+                total, safe, blocked, size = (
+                    tiles["%s-%s" % (key, n)] for n in
+                    ("total", "safe", "blocked", "reclaimable"))
+                with ui.column().classes("bm-tile"):
+                    ui.label(title).classes("bm-section")
+                    ui.label(size["value"]).classes("bm-num").style(
+                        "color:%s;" % tokens.tone(size["tone"])).props(
+                        "data-testid=stat-%s" % size["id"])
+                    ui.label("%s %s" % (safe["value"], safe["label"])).props(
+                        "data-testid=stat-%s" % safe["id"])
+                    with ui.row().classes("bm-cap").style("gap:16px;"):
+                        for tile in (total, blocked):
+                            ui.label("%s %s" % (tile["value"],
+                                                tile["label"])).props(
+                                "data-testid=stat-%s" % tile["id"])
+                    ui.button(review, on_click=lambda _, k=key: (
+                        ui.navigate.to("/?tab=%s" % k))).props(
+                        "unelevated no-caps data-testid=review-%s" % key
+                    ).style("margin-top:10px;")
 
 
 def _reason_badge(safe, reasons):

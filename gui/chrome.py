@@ -57,6 +57,8 @@ def base_css():
         ".bm-num{font-size:28px;font-weight:700;line-height:1.15;"
         "font-variant-numeric:tabular-nums;}"
         ".bm-cap{color:var(--text-secondary);font-size:12px;}"
+        ".bm-media{display:grid;width:100%;gap:12px;margin-top:8px;"
+        "grid-template-columns:repeat(auto-fit,minmax(260px,1fr));}"
         ".bm-dot{display:inline-block;width:10px;height:10px;"
         "border-radius:50%;box-sizing:border-box;flex:none;}"
         ".bm-dot.is-idle{background:transparent;border:2px solid var(--slate);}"
