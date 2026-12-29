@@ -149,7 +149,7 @@ def test_movie_evidence_facts():
             "last_watched": "2026-02-01", "size_gb": 4.0, "reasons": [],
             "safe": True}
     facts = dict(view.evidence_facts("movie", item))
-    assert facts["Last watched"] == "2026-02-01"
+    assert facts["Last watched"] == "01/02/2026"
     assert facts["Watcher"] == "alice"
     assert "Episodes" not in facts
 

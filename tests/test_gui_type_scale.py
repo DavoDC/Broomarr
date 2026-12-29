@@ -70,8 +70,8 @@ def test_scan_button_is_sixteen_pixels():
     assert "font-size:16px;font-weight:600;" in _read("main.py")
 
 
-def test_scan_age_line_is_thirteen_pixels():
-    assert "padding:0 16px 8px;font-size:13px;" in _read("main.py")
+def test_scan_age_line_is_fourteen_pixels():
+    assert "padding:0 16px 8px;font-size:14px;" in _read("main.py")
 
 
 def test_dashboard_service_detail_is_fourteen_pixels():
