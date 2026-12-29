@@ -322,9 +322,9 @@ def _verdict_lines(evidence):
 
 
 def _why_expansion(record, testid):
-    """Collapsed "why was this safe?" panel for a queue or history record,
+    """Collapsed "Why was this safe?" panel for a queue or history record,
     from the evidence snapshot persisted at flag time (GUI-34)."""
-    with ui.expansion("why was this safe?").props(
+    with ui.expansion("Why was this safe?").props(
             "dense data-testid=%s" % testid).classes("w-full"):
         _verdict_lines(record.get("evidence"))
 
@@ -772,7 +772,7 @@ def _build_protected(container):
 def _build_history(container):
     with container:
         ui.label(TAB_LABELS["history"]).classes("text-lg font-bold")
-        ui.label("Append-only record of every executed removal. "
+        ui.label("Everything Broomarr has removed. "
                 "Read-only.").style("color:var(--text-secondary);")
         history = STORE.history()
         if not history:
@@ -780,7 +780,7 @@ def _build_history(container):
             return
         for record in sorted(history, key=lambda r: -r.get("removed_at", 0)):
             when = datetime.datetime.fromtimestamp(
-                record.get("removed_at", 0)).strftime("%Y-%m-%d %H:%M")
+                record.get("removed_at", 0)).strftime("%d/%m/%Y %H:%M")
             line = "%s   %.1f GB   removed %s" % (
                 record["title"], record["size_bytes"] / 1e9, when)
             # Attribution recorded at execute time.

@@ -21,13 +21,9 @@ Limits: demo data only, never the Remove button, no change to `src/` safety logi
 - [x] Drop the "review / dashboard" breadcrumb if it repeats the sidebar
 - [x] Sentence-case tab labels
 - [x] Blocked tab: decide if the TV and Movies "show blocked" box makes it redundant (propose only)
-- [ ] Blocked and History intro lines: plain words (no "count-based rule", "append-only", "executed")
-- [ ] History "why was this safe?" starts with a capital
+- [x] History intro line: plain words (the Blocked tab is gone)
+- [x] History "Why was this safe?" starts with a capital
 - [x] 390px width check of the big Scan button
-
-## Proposal awaiting the owner
-
-Keep the Blocked tab and remove the "Show blocked items too" box from TV and Movies. The tab lists every blocked title with its reasons on one screen; the box mixes titles that cannot be removed into the review grid.
 
 ## Finish line
 
@@ -43,3 +39,4 @@ Log line: each run adds `date, item, verify result, commit`. 2026-12-29, 390px c
 2026-12-29, sidebar footer divider, verify PASS, b9cd47e
 2026-12-29, breadcrumb hidden (screen readers only), verify PASS, 02cde66
 2026-12-29, Blocked tab proposal and capture review (2 wording defects added), no code change
+2026-12-29, History wording and dates, Blocked proposal closed (tab removed), loop finished

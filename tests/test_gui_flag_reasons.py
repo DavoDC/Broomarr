@@ -28,6 +28,6 @@ def test_a_missing_snapshot_is_never_read_as_safe(evidence):
 def test_history_rows_carry_the_expansion(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
         _, history = get(port, "/?tab=history")
-    assert history.count("why was this safe?") == 2
+    assert history.count("Why was this safe?") == 2
     assert "No evidence snapshot was recorded" in history
     assert "All conditions hold." in history
