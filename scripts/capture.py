@@ -40,7 +40,7 @@ PHONE_MAX = 500  # at or below this width a horizontal scrollbar is a failure
 CHROME_CANDIDATES = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                      r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
 
-BUILD_RE = re.compile(r'<[^>]*data-testid="build-footer"[^>]*>\s*(?:[0-9a-f]{7,40}\s+(?:\d{2}/\d{2}/\d{4}\s+)?\d{1,2}:\d{2}(?:am|pm)|build unknown)')
+BUILD_RE = re.compile(r'<[^>]*data-testid="build-footer"[^>]*>\s*(?:[0-9a-f]{7,40}(?:\+dirty)?\s+(?:\d{2}/\d{2}/\d{4}\s+)?\d{1,2}:\d{2}(?:am|pm)|build unknown)')
 
 
 def find_chrome():

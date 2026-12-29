@@ -48,9 +48,10 @@ def test_git_runs_once_per_ttl_and_never_opens_a_console(monkeypatch):
     for _ in range(50):
         assert buildinfo.describe()["sha"] == "abc1234"
     buildinfo.clear_cache()
-    assert len(calls) == 1
+    assert len(calls) == 2  # one log + one status, once per TTL
     if hasattr(subprocess, "CREATE_NO_WINDOW"):
-        assert calls[0]["creationflags"] & subprocess.CREATE_NO_WINDOW
+        assert all(c["creationflags"] & subprocess.CREATE_NO_WINDOW
+                   for c in calls)
 
 
 def test_cli_prints_the_build_line_on_start(capsys, monkeypatch):

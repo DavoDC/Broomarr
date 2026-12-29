@@ -49,8 +49,18 @@ def _describe(root):
                 committed = parts[2]
     except (OSError, subprocess.SubprocessError):
         pass
+    dirty = False
+    if sha != "unknown":
+        try:
+            out = subprocess.run(
+                ["git", "status", "--porcelain", "--untracked-files=no"],
+                cwd=root, capture_output=True, text=True, timeout=5,
+                creationflags=_NO_WINDOW)
+            dirty = out.returncode == 0 and bool(out.stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
     return {"repo": REPO_NAME, "sha": sha, "date": date,
-            "committed_at": committed}
+            "committed_at": committed, "dirty": dirty}
 
 
 def format_line(info, demo=False):

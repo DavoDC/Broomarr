@@ -127,7 +127,7 @@ def base_css():
         ".bm-hold-row .bm-track{flex:1 1 100% !important;order:3;}"
         ".bm-hold-row{gap:6px 12px !important;}"
         ".bm-footer{position:static !important;display:block;"
-        "text-align:left;border-radius:0 !important;}}"
+        "text-align:left;order:99;border-radius:0 !important;}}"
         "@media (prefers-reduced-motion: reduce){"
         "*,*::before,*::after{transition:none !important;"
         "animation:none !important;scroll-behavior:auto !important;}}"

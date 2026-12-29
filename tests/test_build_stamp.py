@@ -81,7 +81,7 @@ def test_live_footer_is_the_stamp_shape_with_no_app_name():
     text = chrome.footer_text()
     assert "Broomarr" not in text
     assert re.fullmatch(
-        r"build unknown|[0-9a-f]{7,40}( \d{2}/\d{2}/\d{4})? "
+        r"build unknown|[0-9a-f]{7,40}(\+dirty)?( \d{2}/\d{2}/\d{4})? "
         r"\d{1,2}:\d{2}(am|pm)", text), text
 
 
