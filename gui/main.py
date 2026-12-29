@@ -58,7 +58,7 @@ NAV_GROUPS = [
 
 TAB_LABELS = {
     "dashboard": "Dashboard",
-    "tv": "TV shows",
+    "tv": "TV Shows",
     "movies": "Movies",
     "protected": "Protected",
     "history": "History",
@@ -237,7 +237,7 @@ def _build_dashboard(container):
 
         with ui.element("div").classes("bm-media"):
             for key, title, review in (
-                    ("tv", "TV shows", "Review TV shows"),
+                    ("tv", "TV Shows", "Review TV Shows"),
                     ("movies", "Movies", "Review movies")):
                 tiles = {t["id"]: t for t in state["stats"][key]}
                 if not tiles:

@@ -26,5 +26,5 @@ def test_header_bar_is_served(tmp_path):
         _, tv = get(port, "/?tab=tv")
         _, history = get(port, "/?tab=history")
     assert "\"data-testid\":\"header-bar\"" in tv
-    assert "Review / TV shows" in tv
+    assert "Review / TV Shows" in tv
     assert "Reclaim / History" in history

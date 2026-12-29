@@ -2,7 +2,7 @@
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/G2G31WKOCN)
 
-**Find the TV shows and movies you can safely delete, without ever suggesting one somebody was halfway through.**
+**Find the TV Shows and movies you can safely delete, without ever suggesting one somebody was halfway through.**
 
 Broomarr reads your Sonarr library (and Radarr, if you have it configured) and your Tautulli watch history, and answers one question per show or movie: has the person who was watching this actually finished it, and is there genuinely nothing left for them to watch? It prints a shortlist. You delete through Sonarr or Radarr yourself.
 
