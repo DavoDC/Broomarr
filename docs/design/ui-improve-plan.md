@@ -17,7 +17,7 @@ Limits: demo data only, never the REMOVE flow, no change to `src/` safety logic,
 - [x] Dashboard: plain words for service details ("distinct friendly names")
 - [ ] Dashboard: fewer tiles, each media type with one clear Review action
 - [ ] Drop the "review / dashboard" breadcrumb if it repeats the sidebar
-- [ ] Sentence-case tab labels
+- [x] Sentence-case tab labels
 - [ ] Blocked tab: decide if the TV and Movies "show blocked" box makes it redundant (propose only)
 - [x] 390px width check of the big Scan button
 

@@ -7,12 +7,12 @@ pytest.importorskip("nicegui")
 from gui import main, tokens, view  # noqa: E402
 
 
-def test_every_tab_label_is_lowercase():
+def test_every_tab_label_is_sentence_case():
     for label in main.TAB_LABELS.values():
-        assert label == label.lower()
+        assert label[0].isupper()
 
 
-def test_header_breadcrumb_is_lowercase():
+def test_header_breadcrumb_is_sentence_case():
     assert view.header_text("RECLAIM", "Hold queue") == "Reclaim / Hold queue"
 
 
