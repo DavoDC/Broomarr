@@ -17,7 +17,7 @@ Limits: demo data only, never the Remove button, no change to `src/` safety logi
 - [x] Dashboard: plain words for service details ("distinct friendly names")
 - [x] Dashboard: fewer tiles, each media type with one clear Review action
 - [x] Recheck button shows in capitals: sentence case like the rest
-- [ ] Sidebar footer divider stops short of the sidebar's right edge
+- [x] Sidebar footer divider stops short of the sidebar's right edge
 - [ ] Drop the "review / dashboard" breadcrumb if it repeats the sidebar
 - [x] Sentence-case tab labels
 - [ ] Blocked tab: decide if the TV and Movies "show blocked" box makes it redundant (propose only)
@@ -34,3 +34,4 @@ Stop if: two runs in a row fail verify on the same item, or 12 runs have happene
 
 Log line: each run adds `date, item, verify result, commit`. 2026-12-29, 390px check, verify PASS, initial change commit 2026-12-29, 16px icon, first verify FAIL (plan doc was in docs root), then PASS, 9d71e8b 2026-12-29, service detail words, verify PASS, af8902c
 2026-12-29, dashboard cards, verify PASS, 37f8658 2026-12-29, button labels in sentence case, verify PASS, 3ca6671
+2026-12-29, sidebar footer divider, verify PASS, b9cd47e
