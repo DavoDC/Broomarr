@@ -19,7 +19,7 @@ Limits: demo data only, never the REMOVE flow, no change to `src/` safety logic,
 - [ ] Drop the "review / dashboard" breadcrumb if it repeats the sidebar
 - [ ] Sentence-case tab labels
 - [ ] Blocked tab: decide if the TV and Movies "show blocked" box makes it redundant (propose only)
-- [ ] 390px width check of the big Scan button
+- [x] 390px width check of the big Scan button
 
 ## Finish line
 
@@ -31,3 +31,4 @@ Stop if: two runs in a row fail verify on the same item, or 12 runs have happene
 ## Log
 
 Log line: each run adds `date, item, verify result, commit`.
+2026-12-29, 390px check, verify PASS, initial change commit
