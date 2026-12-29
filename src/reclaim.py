@@ -56,7 +56,8 @@ def http_request(url, method, headers=None, payload=None):
     A 200 or 202 with an empty body is success for both Sonarr and Radarr.
     """
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    req = urllib.request.Request(url, data=data, headers=headers or {},
+    req = urllib.request.Request(broomarr.direct_url(url), data=data,
+                                 headers=headers or {},
                                  method=method)
     with urllib.request.urlopen(req, timeout=120) as response:
         body = response.read().decode("utf-8").strip()

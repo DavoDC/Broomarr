@@ -7,6 +7,7 @@ state/last-scan.json (gitignored) so the GUI never scans on launch - see
 docs/design/gui-design.md "No auto-scan on launch".
 """
 import datetime
+import contextlib
 import json
 import os
 import time
@@ -234,6 +235,13 @@ class Data:
             self._scan_running = False
 
     def _run_scan(self):
+        with contextlib.ExitStack() as scope:
+            for lib in (self.lib, self.movie_lib):
+                if lib is not None:
+                    scope.enter_context(lib.tags_cached())
+            return self._scan()
+
+    def _scan(self):
         safe, blocked, total_series, candidates = dry_run_report.evaluate(
             self.lib)
         tv = {"safe": safe, "blocked": blocked, "total": total_series,

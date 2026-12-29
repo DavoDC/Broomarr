@@ -30,6 +30,8 @@ reclaim.
 
 import collections
 import datetime
+import contextlib
+import threading
 import json
 import os
 import re
@@ -107,8 +109,15 @@ def _to_int(value):
         return None
 
 
+def direct_url(url):
+    """Dial localhost as 127.0.0.1. Services listen on IPv4, and trying ::1
+    first costs about 2 s on every request on Windows.
+    """
+    return re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", url)
+
+
 def http_get(url, headers=None):
-    req = urllib.request.Request(url, headers=headers or {})
+    req = urllib.request.Request(direct_url(url), headers=headers or {})
     with urllib.request.urlopen(req, timeout=120) as response:
         body = response.read().decode("utf-8").strip()
     return json.loads(body) if body else None
@@ -237,6 +246,7 @@ class _ServiceClient:
     def __init__(self, config, fetch=http_get, now=None):
         self.cfg = config
         self.fetch = fetch
+        self._tag_scope = None
         self._now = now
         self.watcher = config["watcher"]
         self.quiet_days = config["quiet_days"]
@@ -274,6 +284,27 @@ class _ServiceClient:
         if len(found) == 1:
             return found[0], []
         return None, (found if found else [])
+
+    @contextlib.contextmanager
+    def tags_cached(self):
+        """Read the tag list once for the length of one scan, on this thread
+        only: the delete path's re-verify always reads it fresh.
+        """
+        self._tag_scope = threading.local() if self._tag_scope is None \
+            else self._tag_scope
+        self._tag_scope.cache = {}
+        try:
+            yield
+        finally:
+            del self._tag_scope.cache
+
+    def _tags(self):
+        cache = getattr(self._tag_scope, "cache", None)
+        if cache is None:
+            return self._read_tags()
+        if "tags" not in cache:
+            cache["tags"] = self._read_tags()
+        return cache["tags"]
 
     def keep_tag_names(self):
         """Lowercased tag labels that mean "never touch this". Config key
@@ -321,7 +352,7 @@ class _ServiceClient:
             return True
         try:
             labels = {t["id"]: str(t["label"]).strip().lower()
-                      for t in self._read_tags()}
+                      for t in self._tags()}
         except Exception:
             return True
         names = self.parents_tag_names()
@@ -399,7 +430,7 @@ class _ServiceClient:
             return "tags field is unreadable - cannot rule out a keep tag"
         try:
             labels = {t["id"]: str(t["label"]).strip().lower()
-                      for t in self._read_tags()}
+                      for t in self._tags()}
         except Exception as exc:
             return ("could not read tags to rule out a keep tag: %s" % exc)
         keep = self.keep_tag_names()
