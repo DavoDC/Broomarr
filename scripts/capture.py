@@ -220,7 +220,13 @@ def console_text(events):
     return "\n".join(lines)
 
 
-READY_JS = ('document.readyState==="complete" && !!document.querySelector(\'[data-testid="tab-content"]\')'
+# Elements with a data-testid whose right edge lies past the layout viewport (a real scrollbar
+# narrows that viewport, so a card that fits here can still be cut off in a browser).
+OVERFLOW_JS = ('(function(){var w=document.documentElement.clientWidth,out=[];'
+               'document.querySelectorAll("[data-testid]").forEach(function(e){var r=e.getBoundingClientRect();'
+               'if(r.width>0&&r.right>w+0.5)out.push(e.getAttribute("data-testid"));});'
+               'return out.slice(0,8);})()')
+READY_JS = ('document.readyState==="complete" &&!!document.querySelector(\'[data-testid="tab-content"]\')'
             ' && document.querySelector(\'[data-testid="tab-content"]\').innerText.trim().length>0')
 MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelector(\'[data-testid="tab-content"]\');'
               'd.setAttribute("data-hscroll",d.scrollWidth>d.clientWidth?"yes":"no");'
@@ -282,6 +288,7 @@ class Browser:
             s.evaluate(step)
             s.pump(1.2)
         s.evaluate(MEASURE_JS)
+        self.overflow = s.evaluate(OVERFLOW_JS) or []
         dom = s.evaluate("document.documentElement.outerHTML") or ""
         size = s.call("Page.getLayoutMetrics")["cssContentSize"]
         shot = s.call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
@@ -352,6 +359,8 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
             dom, console = browser.visit("%s/?tab=%s" % (base, tab), png, width)
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
             problems = verify_dom(tab, dom, console, width, scenario)
+            if browser.overflow:
+                problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
@@ -379,6 +388,8 @@ def capture_popups(browser, base, outdir, widths):
             dom, _console = browser.visit("%s/?tab=tv" % base, png, width, steps=steps)
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
             problems = [] if marker in dom else ["%s did not open" % marker]
+            if browser.overflow:
+                problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
