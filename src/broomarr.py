@@ -783,13 +783,19 @@ class MovieLibrary(_ServiceClient):
         """(title, year) keys shared by two or more Radarr movies - both
         must block, since the join cannot tell them apart.
         """
+        movies = self.movies()
+        built = self.__dict__.get("_duplicates")
+        if built and built[0] is movies:  # refresh() brings a new list
+            return built[1]
         counts = {}
-        for movie in self.movies():
+        for movie in movies:
             key = _movie_key(movie)
             if key is None:
                 continue
             counts[key] = counts.get(key, 0) + 1
-        return {key for key, count in counts.items() if count > 1}
+        duplicates = {key for key, count in counts.items() if count > 1}
+        self._duplicates = (movies, duplicates)
+        return duplicates
 
     def movie_watch_index(self):
         """Distinct watch state per film per user, from Tautulli history.

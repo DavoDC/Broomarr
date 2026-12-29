@@ -18,7 +18,7 @@ import protect
 import queue_cli
 import reclaim
 
-from gui import config
+from gui import config, scan_reads
 from gui.view import plural, protected_id
 
 
@@ -319,29 +319,32 @@ class Data:
             self._scan_running = False
 
     def _run_scan(self):
+        lib, movie_lib = scan_reads.clients(self.lib, self.movie_lib)
         with contextlib.ExitStack() as scope:
-            for lib in (self.lib, self.movie_lib):
-                if lib is not None:
-                    scope.enter_context(lib.tags_cached())
-            return self._scan()
+            for client in (lib, movie_lib):
+                if client is not None:
+                    scope.enter_context(client.tags_cached())
+            scan = self._scan(lib, movie_lib)
+        if movie_lib is not None:
+            self.movie_lib._movies_cache = movie_lib._movies_cache
+        return scan
 
-    def _scan(self):
+    def _scan(self, lib, movie_lib):
         safe, blocked, total_series, candidates = dry_run_report.evaluate(
-            self.lib)
+            lib)
         tv = {"safe": safe, "blocked": blocked, "total": total_series,
              "candidates": candidates}
 
         movies = None
-        if self.movie_lib is not None:
-            self.movie_lib.refresh()  # a Scan must refetch Radarr
-            m_safe, m_blocked, m_total = _gather_movies(self.movie_lib)
+        if movie_lib is not None:
+            m_safe, m_blocked, m_total = _gather_movies(movie_lib)
             movies = {"safe": m_safe, "blocked": m_blocked, "total": m_total}
 
         # Does the configured watcher match anyone Tautulli has history
         # for? One extra bulk call; None (unknown) if it cannot be asked.
         try:
-            names = broomarr._friendly_names(self.lib.watch_index())
-            watcher_matched = any(self.lib.matches_watcher(n) for n in names)
+            names = broomarr._friendly_names(lib.watch_index())
+            watcher_matched = any(lib.matches_watcher(n) for n in names)
         except broomarr.SERVICE_ERRORS:
             watcher_matched = None
 
