@@ -36,3 +36,14 @@ def _access_log_to_temp():
     else:
         os.environ["BROOMARR_ACCESS_LOG_DIR"] = previous
     shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config):
+    """A plain `pytest` runs on 4 workers when pytest-xdist is installed
+    (about 4x faster). `-n 0` still forces a serial run."""
+    if (config.pluginmanager.hasplugin("xdist")
+            and config.option.numprocesses is None
+            and not hasattr(config, "workerinput")
+            and not config.option.usepdb):
+        config.option.numprocesses = 4
