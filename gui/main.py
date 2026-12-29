@@ -176,6 +176,8 @@ def _build_dashboard(container):
             dots_row = ui.row().classes("items-center").style("gap:20px;")
             recheck_button = ui.button("Recheck").props(
                 "outline dense data-testid=health-button")
+            recheck_button.tooltip(
+                "Tests that Sonarr, Radarr and Tautulli answer. Does not scan.")
 
         def paint_dots(results):
             dots_row.clear()
@@ -677,7 +679,8 @@ def _build_hold(container):
                                 "wait for it to finish.", type="warning")
                             return
                         remove_button.set_enabled(False)
-                        remove_button.props("loading")
+                        remove_label = remove_button.text
+                        remove_button.set_text("Removing...")
                         try:
                             # Re-read the queue from disk right now,
                             # rather than trusting `queue` above (bound
@@ -758,17 +761,31 @@ def _build_history(container):
                                % record.get("item_id"))
 
 
+def _howto_card(heading, tone, text, number=None):
+    with ui.column().classes("bm-how").style(
+            "border-top-color:var(--%s);" % tone).props(
+            "data-testid=howto-section"):
+        if number:
+            ui.label(str(number)).classes("bm-how-num").style(
+                "background:var(--%s);" % tone)
+        ui.label(heading).classes("bm-how-title")
+        ui.label(text).classes("bm-how-text")
+
+
 def _build_howto(container):
     with container:
-        ui.label(TAB_LABELS["howto"]).classes("text-lg font-bold")
-        ui.label("A short guide to flagging, holding and removing."
-                 ).style("color:var(--text-secondary);")
-        for heading, paragraphs in view.HOWTO_SECTIONS:
-            with ui.column().style(view._card_style("gap:4px;")).classes(
-                    "w-full").props("data-testid=howto-section"):
-                ui.label(heading).classes("font-bold")
-                for paragraph in paragraphs:
-                    ui.label(paragraph)
+        ui.label(view.HOWTO_PROMISE).classes("bm-headline").style(
+            "border-left-color:var(--safe);")
+        with ui.element("div").classes("bm-flow").props(
+                "data-testid=howto-flow"):
+            for number, (heading, tone, text) in enumerate(
+                    view.HOWTO_STEPS, 1):
+                if number > 1:
+                    ui.icon("arrow_forward").classes("bm-how-arrow")
+                _howto_card(heading, tone, text, number)
+        with ui.element("div").classes("bm-flow"):
+            for heading, tone, text in view.HOWTO_NOTES:
+                _howto_card(heading, tone, text)
 
 
 BUILDERS = {
@@ -994,14 +1011,18 @@ def index(tab: str = "dashboard"):
                 "data-testid=rescan-button").style(
                 "margin:8px 16px 0;width:calc(100% - 32px);height:56px;"
                 "font-size:18px;font-weight:700;")
+            scan_button.tooltip(
+                "Reads your libraries and watch history to find what "
+                "is safe to remove. Deletes nothing.")
             if STORE.scan_in_flight:
-                scan_button.props("loading disable")
+                scan_button.set_text("Scanning...")
+                scan_button.props("disable")
             age_label = ui.label("").props("data-testid=scan-banner")
 
             async def do_rescan():
                 # Off the event loop: a full library scan can take minutes.
                 scan_button.set_enabled(False)
-                scan_button.props("loading")
+                scan_button.set_text("Scanning...")
                 try:
                     await nicegui_run.io_bound(STORE.run_scan)
                     _HEALTH["results"] = None
@@ -1013,7 +1034,7 @@ def index(tab: str = "dashboard"):
                     ui.notify("Scan failed: %s" % exc, type="negative",
                               timeout=0, close_button=True)
                 finally:
-                    scan_button.props(remove="loading")
+                    scan_button.set_text("Scan")
                     scan_button.set_enabled(True)
                 refresh_nav()
                 build_active_tab(client_id)

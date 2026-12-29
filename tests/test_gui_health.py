@@ -92,3 +92,16 @@ def test_recheck_button_keeps_a_word_while_checking():
     src = inspect.getsource(main._build_dashboard)
     assert 'set_text("Checking...")' in src
     assert 'props("loading")' not in src
+
+
+def test_no_busy_button_hides_its_word_behind_a_spinner():
+    import inspect
+    src = inspect.getsource(main)
+    assert not re.search(r"""props\(["']loading""", src)
+
+
+def test_scan_and_recheck_say_what_they_do(tmp_path):
+    with demo_server(str(tmp_path / "s.log")) as port:
+        _, body = get(port, "/")
+    assert "Deletes nothing." in body
+    assert "Does not scan." in body

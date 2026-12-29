@@ -248,52 +248,26 @@ TAB_ICONS = {
 }
 
 # GUI-30: the in-app guide for someone who did not install this. Plain
-# words, no setup detail, nothing private. (heading, [paragraphs]).
-HOWTO_SECTIONS = [
-    ("What Broomarr does", [
-        "Broomarr helps free up disk space by finding TV shows and movies "
-        "that have already been watched all the way through and are no "
-        "longer needed.",
-        "It only ever suggests. Nothing is deleted without a person "
-        "confirming it twice, days apart.",
-    ]),
-    ("Reading the lists", [
-        "The TV Shows and Movies tabs list what looks safe to remove, "
-        "largest first. CLOSE CALL means it only just cleared the quiet "
-        "period after the last viewing, so look at it first.",
-        "The Blocked tab lists everything Broomarr refuses to suggest, "
-        "with the reason: unfinished, still airing, missing episodes, "
-        "tagged to keep, or anything it could not be sure about. When in "
-        "doubt it blocks.",
-        "Press Evidence on any row to see exactly why.",
-    ]),
-    ("Step 1: Flag", [
-        "Flag means \"I think this can go.\" Press Flag on a row. It "
-        "moves to the Hold Queue. Nothing has been deleted.",
-    ]),
-    ("Step 2: Hold", [
-        "A flagged item waits in the Hold Queue for the hold period, a "
-        "week by default. This is a cooling-off time to change your mind. "
-        "While it waits it is listed as ON HOLD and cannot be removed.",
-    ]),
-    ("Cancel", [
-        "Press Cancel on any held item, at any time, to take it out of "
-        "the queue. It is never asked to be confirmed and nothing is lost.",
-    ]),
-    ("Step 3: Remove", [
-        "Once the hold period is over the item is listed as READY TO "
-        "REMOVE. Broomarr checks it again against live information first "
-        "and tells you if anything changed.",
-        "To remove it you must type the word REMOVE yourself and press "
-        "the button. Nothing is deleted without typing REMOVE after the "
-        "hold period, and if nobody opens Broomarr, nothing is ever "
-        "deleted. Everything removed is recorded in History.",
-    ]),
-    ("If something looks wrong", [
-        "Do not try to fix settings yourself. Cancel anything you are "
-        "unsure about and message the person who runs this for you.",
-    ]),
+# words, no setup detail, nothing private. HOWTO_STEPS is the flow diagram,
+# (heading, tone, text); HOWTO_NOTES sit under it. Tones match the lists.
+HOWTO_STEPS = [
+    ("Scan", "accent", "Broomarr finds what has been watched."),
+    ("Flag", "slate", "You pick what can go."),
+    ("Hold", "amber", "It waits out the hold period, a week by default."),
+    ("Remove", "safe", "You type REMOVE. Then it is deleted."),
 ]
+HOWTO_NOTES = [
+    ("Cancel any time", "amber",
+     "Press Cancel on a held item. Nothing is lost."),
+    ("Safe or blocked", "slate",
+     "Not sure means blocked. Press Evidence to see why."),
+    ("Something wrong?", "accent",
+     "Cancel it, then tell whoever runs Broomarr for you."),
+]
+HOWTO_PROMISE = ("Nothing is deleted unless you type REMOVE after the hold "
+                 "period.")
+HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS + HOWTO_NOTES] + [
+    ("The promise", [HOWTO_PROMISE])]
 
 
 # -- Dashboard (UI overhaul) -------------------------------------------------

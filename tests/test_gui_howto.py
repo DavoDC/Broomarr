@@ -45,3 +45,12 @@ def test_howto_page_is_served_with_its_sections(tmp_path):
     assert status == 200
     assert "how it works" in body
     assert "tab-howto" in body
+
+
+def test_howto_draws_the_four_steps_in_order():
+    assert [h for h, _, _ in view.HOWTO_STEPS] == [
+        "Scan", "Flag", "Hold", "Remove"]
+
+
+def test_howto_stays_short():
+    assert len(_text().split()) < 100
