@@ -13,6 +13,8 @@ if SRC_DIR not in sys.path:
 
 STATE_DIR = os.path.join(REPO_ROOT, "state")
 LAST_SCAN_PATH = os.path.join(STATE_DIR, "last-scan.json")
+# Last Services results, so a restart paints them at once. Runtime data (gitignored).
+HEALTH_PATH = os.path.join(REPO_ROOT, "data", "health.json")
 QUEUE_PATH = os.path.join(STATE_DIR, "reclaim-queue.json")
 HISTORY_PATH = os.path.join(STATE_DIR, "reclaim-history.json")
 

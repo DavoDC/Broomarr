@@ -394,6 +394,13 @@ def headline(scanned, safe, problem=None, in_flight=False):
     return ("Nothing needs you right now, %s." % ASSURANCE, "idle")
 
 
+def health_time(at):
+    """'checked 18:05' for the last Services check at epoch `at`; blank before any check."""
+    if not at:
+        return ""
+    return "checked " + datetime.datetime.fromtimestamp(at).strftime("%H:%M")
+
+
 def service_dots(results):
     """One dot per service: green up, red down, grey ring until a check has
     run. `results` is Data.check_health() output or None."""

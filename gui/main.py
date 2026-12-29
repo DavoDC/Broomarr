@@ -152,6 +152,32 @@ def _health_fresh():
             and time.time() - _HEALTH["at"] < HEALTH_TTL)
 
 
+def _restore_health():
+    """Load the last saved results once, so a restart paints them at once."""
+    if _HEALTH["results"] is not None or not os.path.exists(config.HEALTH_PATH):
+        return
+    try:
+        with open(config.HEALTH_PATH, encoding="utf-8") as fh:
+            saved = json.load(fh)
+    except (OSError, ValueError):
+        return  # an unreadable file is just no saved results
+    results = saved.get("results")
+    if results is not None:  # JSON has lists; check_health returns tuples
+        results = [tuple(row) for row in results]
+    _HEALTH.update(at=float(saved.get("at") or 0.0), results=results)
+
+
+def _save_health(results, at):
+    _HEALTH.update(at=at, results=results)
+    data._atomic_write_json(config.HEALTH_PATH, {"at": at, "results": results})
+
+
+def _mark_health_stale():
+    """After a scan the last results stay on screen; the next dashboard
+    build rechecks in the background because the timestamp is 0."""
+    _HEALTH["at"] = 0.0
+
+
 def _still_shown(*elements):
     """False once any element has been deleted (the user left the dashboard
     while a health check ran). Painting into it then raises."""
@@ -191,13 +217,16 @@ def _build_dashboard(container):
                 "outline dense no-caps data-testid=health-button")
             recheck_button.tooltip(
                 "Tests that Sonarr, Radarr and Tautulli answer. Does not scan.")
+            checked_label = ui.label("").props("data-testid=health-checked").style(
+                "color:var(--text-secondary);font-size:14px;")
 
-        def paint_dots(results):
+        def paint_dots(results, at=0.0):
             dots_row.clear()
             with dots_row:
                 for dot in view.service_dots(results):
                     _dot(dot["tone"], dot["name"], dot["detail"],
                          dot["shown"])
+            checked_label.set_text(view.health_time(at))
 
         async def do_check():
             recheck_button.set_enabled(False)
@@ -214,19 +243,23 @@ def _build_dashboard(container):
                               type="negative", timeout=0,
                               close_button=True)
                     return
-                _HEALTH.update(at=time.time(), results=results)
+                _save_health(results, time.time())
                 # The tab may have changed while the check ran: keep the
                 # results for the next dashboard, paint only if still here.
                 if _still_shown(dots_row):
-                    paint_dots(results)
+                    paint_dots(results, _HEALTH["at"])
             finally:
                 if _still_shown(recheck_button):
                     recheck_button.set_text("Recheck")
                     recheck_button.set_enabled(True)
 
         recheck_button.on_click(do_check)
-        paint_dots(_HEALTH["results"] if _health_fresh() else None)
-        if not _health_fresh() and scan:
+        _restore_health()
+        # Last results at once, even when stale; a stale or never-run check
+        # starts in the background, so the row never reads 'not checked'
+        # after a check has run.
+        paint_dots(_HEALTH["results"], _HEALTH["at"])
+        if not _health_fresh():
             ui.timer(0.2, do_check, once=True)
 
         if not scan:
@@ -1067,7 +1100,7 @@ def index(tab: str = "dashboard"):
                 try:
                     with perflog.timed("scan"):
                         await nicegui_run.io_bound(STORE.run_scan)
-                    _HEALTH["results"] = None
+                    _mark_health_stale()
                     ui.notify("Scan complete.", type="positive")
                 except data.ConfigError as exc:  # includes ServiceError
                     ui.notify("%s. %s" % (exc.title, exc.steps[0]),
