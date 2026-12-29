@@ -53,10 +53,10 @@ def test_sidebar_is_240_pixels_everywhere():
     assert "220px" not in _read("main.py")
 
 
-def test_footer_is_240_wide_and_twelve_pixels():
+def test_footer_is_240_wide_and_fourteen_pixels():
     source = inspect.getsource(chrome.render_footer)
     assert "width:240px" in source
-    assert "font-size:12px" in source
+    assert "font-size:14px" in source
 
 
 def test_header_title_and_logo_grow():
