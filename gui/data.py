@@ -19,6 +19,7 @@ import queue_cli
 import reclaim
 
 from gui import config, scan_reads
+from gui import view
 from gui.view import plural, protected_id
 
 
@@ -302,6 +303,14 @@ class Data:
         if not scan:
             return None
         return (time.time() - scan["scanned_at"]) / broomarr.SECONDS_PER_DAY
+
+    def scan_line(self, now):
+        """The sidebar line under Scan: the cached scan's local time, labelled
+        against `now` (a naive local datetime)."""
+        scan = self.load_cached_scan()
+        when = (datetime.datetime.fromtimestamp(scan["scanned_at"])
+                if scan else None)
+        return view.scan_label(when, now)
 
     def run_scan(self):
         """A full scan against Sonarr/Radarr/Tautulli, cached to disk.

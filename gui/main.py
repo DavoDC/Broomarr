@@ -1132,7 +1132,8 @@ def index(tab: str = "dashboard"):
             def refresh_nav():
                 age_days = STORE.scan_age_days()
                 stale = age_days is None or age_days > status.STALE_SCAN_DAYS
-                age_label.set_text(data.format_age(age_days))
+                age_label.set_text(
+                    STORE.scan_line(datetime.datetime.now()))
                 age_label.style(replace="padding:0 16px 8px;font-size:13px;"
                                 "color:%s;" % (
                                     AMBER_COLOR if stale
