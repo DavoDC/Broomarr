@@ -948,7 +948,7 @@ def index(tab: str = "dashboard"):
                         view.nav_button_style(False))
 
             status_box = ui.column().props(
-                "data-testid=sidebar-status").classes("bm-side-status").style(
+                "data-testid=sidebar-status").classes("bm-side-status w-full").style(
                 "padding:12px 16px;margin-top:auto;gap:2px;"
                 "border-top:1px solid var(--border-card);")
 
