@@ -226,6 +226,22 @@ class DemoServices:
             self._add_series("Fixture Series %04d" % n,
                              1.0 + (n % 17) * 0.5, watched=(n % 3 != 0))
 
+    def add_many_movies(self, count=450):
+        """Hundreds of invented films for the speed budget: a third of them
+        never watched (blocked), the rest watched by the demo viewer (safe)."""
+        for n in range(count):
+            mid = 1000 + n
+            title = "Fixture Film %04d" % n
+            year = 1950 + n % 70
+            self.movies.append({
+                "id": mid, "title": title, "year": year,
+                "tmdbId": 8000 + mid, "sizeOnDisk": int((1.0 + n % 9) * 10 ** 9),
+                "hasFile": True, "status": "released"})
+            if n % 3 != 0:
+                self.movie_rows.append({
+                    "title": title, "year": year, "friendly_name": WATCHER,
+                    "watched_status": 1, "stopped": self.now - 50 * DAY})
+
     # -- the fake wire ----------------------------------------------------
     def fetch(self, url, headers=None):
         """GET only, by construction: the signature has no method."""
@@ -331,7 +347,8 @@ def _seed_queue_and_history(store, services):
 
 
 SCENARIOS = ("watcher-mismatch", "missing-config", "never-scanned",
-             "service-down", "long-text", "huge-list", "in-flight")
+             "service-down", "long-text", "huge-list", "in-flight",
+             "perf-450")
 
 
 def build_missing_config(state_dir=None):
@@ -366,6 +383,8 @@ def build(state_dir=None, scenario=None):
         services.add_long_text()
     elif scenario == "huge-list":
         services.add_many()
+    elif scenario == "perf-450":
+        services.add_many_movies(450)
     cfg = dict(DEMO_CFG)
     cfg["protected_file"] = os.path.abspath(
         os.path.join(state_dir, "protected.json"))
