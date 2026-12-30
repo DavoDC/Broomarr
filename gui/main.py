@@ -451,9 +451,12 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                         "color:var(--text-secondary);font-size:17px;")
             with ui.column().style("min-width:0;gap:6px;"):
                 _popup_lines(view.condition_lines(kind, item))
-                if kind == "tv" and item["safe"]:
-                    ui.label(view.TV_SPECIALS_NOTE).props(
-                        "data-testid=popup-specials-note").style(
+                note = view.specials_note(item) if kind == "tv" and item["safe"] else None
+                if note:
+                    # a count is a warning about this delete; no count is a footnote
+                    ui.label(note).props("data-testid=popup-specials-note").style(
+                        "font-size:17px;font-weight:600;"
+                        if item.get("specials_unwatched") else
                         "color:var(--text-secondary);font-size:14px;")
         with ui.element("div").classes("bm-popup-foot"):
             if show_remove:

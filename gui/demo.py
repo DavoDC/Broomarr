@@ -153,6 +153,10 @@ class DemoServices:
             sid: [{"seasonNumber": s, "episodeNumber": e, "hasFile": f,
                    "airDateUtc": iso_old} for s, e, f in eps]
             for sid, eps in shape.items()}
+        # Unwatched specials on two safe shows, so the popup's warning is on screen.
+        for sid in (1, 3):
+            self.episodes[sid] += [{"seasonNumber": 0, "episodeNumber": n, "hasFile": True,
+                                    "airDateUtc": iso_old} for n in (1, 2)]
 
         def ep_rows(title, eps, days_ago):
             return [{"grandparent_title": title, "friendly_name": WATCHER,

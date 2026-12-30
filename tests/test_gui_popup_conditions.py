@@ -97,3 +97,14 @@ def test_blocked_popup_lines_use_short_text():
 
 def test_protect_confirm_text_is_the_short_line():
     assert view.KEEP_DETAIL == "Stays on disk. Undo it on the Protected tab."
+
+
+@pytest.mark.parametrize("item,expected", [
+    ({"specials_unwatched": 2}, "Also deletes 2 unwatched specials"),
+    ({"specials_unwatched": 1}, "Also deletes 1 unwatched special"),
+    ({"specials_unwatched": 0}, None),
+    ({"specials_unwatched": None}, view.TV_SPECIALS_NOTE),
+    ({}, view.TV_SPECIALS_NOTE),
+])
+def test_popup_says_what_specials_the_delete_takes(item, expected):
+    assert view.specials_note(item) == expected

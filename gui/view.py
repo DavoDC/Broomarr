@@ -26,10 +26,21 @@ def can_protect(admin, removed):
 
 # What the popup says for a safe item: every condition held, so all are ticked.
 # The watch date is not a condition; it lives in Details (evidence_facts).
-# Specials are not in the scan, so the popup says so once, as a muted line.
+# Said when the scan has no specials count (unreadable, or cached before it had one).
 TV_SPECIALS_NOTE = "Specials not counted"
 MOVIE_CONDITIONS = ("Watched to the end", "Released and on disk")
 KEEP_DETAIL = "Stays on disk. Undo it on the Protected tab."
+
+
+def specials_note(item):
+    """The popup line about specials, which Remove deletes with the series folder.
+    None when there are no unwatched ones to warn about."""
+    count = item.get("specials_unwatched")
+    if count is None:
+        return TV_SPECIALS_NOTE
+    if not count:
+        return None
+    return "Also deletes %d unwatched special%s" % (count, "" if count == 1 else "s")
 
 
 def _tv_conditions(item):
