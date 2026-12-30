@@ -2,16 +2,18 @@
 
 The bytes come from Sonarr (kind "tv") or Radarr (kind "movie") at
 /api/v3/MediaCover/<id>/poster-250.jpg, fetched with a GET and the API key in
-the X-Api-Key header, so the key never reaches the browser. Demo mode and any
-failure return an original SVG placeholder instead. No NiceGUI import, no
-safety logic, no non-GET request.
+the X-Api-Key header, so the key never reaches the browser. Every cover seen is
+kept in the state folder and served when the service cannot give it; a title
+with no saved copy is looked up again. The original SVG placeholder is only for
+demo mode and a title with no art anywhere. No NiceGUI import, no safety logic,
+no non-GET request.
 """
 import hashlib
-import base64
 import html
 import json
 import os
 import re
+import threading
 import urllib.request
 from urllib.parse import quote
 
@@ -85,21 +87,51 @@ def _get_bytes(url, headers):
     return body, ctype
 
 
-def _title(store, kind, item_id):
-    """The title from the cached scan (no service call), or None."""
+# (scan item key, service key) for the id that tells same-named titles apart.
+_ID_KEYS = {"tv": ("tvdb_id", "tvdbId"), "movie": ("tmdb_id", "tmdbId")}
+
+
+def _known(store, kind, item_id):
+    """(title, tvdb/tmdb id) from the cached scan (no service call); either
+    may be None."""
     try:
         scan = store.load_cached_scan() or {}
     except Exception:  # display only: an unreadable cache means no title
-        return None
+        return None, None
+    key, field = _ID_KEYS[kind]
     section = scan.get("tv" if kind == "tv" else "movies") or {}
     for bucket in ("safe", "blocked"):
         for item in section.get(bucket) or []:
             if item.get("id") == item_id:
-                return item.get("title")
+                return item.get("title"), item.get(key)
     for entry in store.protected_entries():
         if entry.get("kind") == kind and entry.get("service_id") == item_id:
-            return entry.get("title")
-    return None
+            return entry.get("title"), entry.get(field)
+    return None, None
+
+
+def _stem(kind, title, wanted):
+    """Path, without extension, of the saved cover of one title."""
+    return os.path.join(
+        os.path.dirname(config.HISTORY_PATH), "covers",
+        "%s-%s" % (kind, hashlib.sha256(
+            ("%s|%s" % (title, wanted) if wanted else title).encode("utf-8")
+        ).hexdigest()[:16]))
+
+
+def _save(stem, body, ctype):
+    """Keep a cover once. A failed write never costs the page its image."""
+    path = stem + _EXTENSIONS[ctype]
+    if os.path.exists(path):
+        return
+    temp = "%s.%d" % (path, threading.get_ident())
+    try:
+        os.makedirs(os.path.dirname(stem), exist_ok=True)
+        with open(temp, "wb") as fh:
+            fh.write(body)
+        os.replace(temp, path)
+    except OSError:
+        pass
 
 
 def placeholder(kind, item_id, title):
@@ -127,12 +159,6 @@ def cache_control(content_type):
             else "private, max-age=300")
 
 
-def placeholder_uri(kind, item_id, title):
-    """The placeholder tile as a data: URI, for a title with no cover left."""
-    body, ctype = placeholder(kind, item_id, title)
-    return "data:%s;base64,%s" % (ctype, base64.b64encode(body).decode())
-
-
 _EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png",
                "image/webp": ".webp"}
 
@@ -150,14 +176,9 @@ def removed_cover(store, record, get=None):
     none = placeholder(kind, record.get("service_id") or 1, title)
     if DEMO or kind not in KINDS or not title:
         return none
-    key, field = (("tvdb_id", "tvdbId") if kind == "tv"
-                  else ("tmdb_id", "tmdbId"))
+    key, field = _ID_KEYS[kind]
     wanted = (record.get("evidence") or {}).get(key)
-    stem = os.path.join(
-        os.path.dirname(config.HISTORY_PATH), "covers",
-        "%s-%s" % (kind, hashlib.sha256(
-            ("%s|%s" % (title, wanted) if wanted else title).encode("utf-8")
-        ).hexdigest()[:16]))
+    stem = _stem(kind, title, wanted)
     for ctype, extension in _EXTENSIONS.items():
         if os.path.exists(stem + extension):
             with open(stem + extension, "rb") as fh:
@@ -180,25 +201,22 @@ def removed_cover(store, record, get=None):
         body, ctype = get(url, {})
         if not body or ctype not in ALLOWED_TYPES:
             return none
-        os.makedirs(os.path.dirname(stem), exist_ok=True)
-        with open(stem + _EXTENSIONS[ctype], "wb") as fh:
-            fh.write(body)
+        _save(stem, body, ctype)
         return body, ctype
     except Exception:  # display only: every failure shows the placeholder
         return none
 
 
 def fetch(store, kind, item_id, get=None):
-    """(bytes, content_type) for one item's cover, or the placeholder.
+    """(bytes, content_type) for one item's cover: from the service, else the
+    saved copy or a fresh lookup (removed_cover), else the placeholder.
 
     Raises ValueError for a bad kind or id (the route answers 404 first).
     `get(url, headers)` is injectable for tests; the default is one GET.
-    Any failure in real mode, including missing config, gives the placeholder
-    so the grid never shows a broken image, and the error text is dropped so
-    it cannot carry the key into a response.
+    Error text is dropped so it cannot carry the key into a response.
     """
     _check(kind, item_id)
-    title = _title(store, kind, item_id)
+    title, wanted = _known(store, kind, item_id)
     if DEMO:
         return placeholder(kind, item_id, title)
     try:
@@ -210,6 +228,10 @@ def fetch(store, kind, item_id, get=None):
         body, ctype = (get or _get_bytes)(url, headers)
         if not body or ctype not in ALLOWED_TYPES:
             raise ValueError("not a relayed image type")
-        return body, ctype
-    except Exception:  # display only: every failure shows the placeholder
-        return placeholder(kind, item_id, title)
+    except Exception:  # display only: fall back, never a broken image
+        return removed_cover(store, {
+            "kind": kind, "service_id": item_id, "title": title,
+            "evidence": {_ID_KEYS[kind][0]: wanted}}, get=get)
+    if title:
+        _save(_stem(kind, title, wanted), body, ctype)
+    return body, ctype

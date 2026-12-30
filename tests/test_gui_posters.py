@@ -3,6 +3,7 @@
 Every test here is offline. The real-mode path takes a stubbed urlopen or a
 stubbed get function; the live route checks run the demo server.
 """
+import json
 import os
 import re
 import threading
@@ -12,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from gui import posters
+from gui import config, posters
 from gui_server import demo_server
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -54,6 +55,14 @@ def scan_with(title):
 @pytest.fixture(autouse=True)
 def demo_flag_reset(monkeypatch):
     monkeypatch.setattr(posters, "DEMO", False)
+
+
+@pytest.fixture(autouse=True)
+def state(tmp_path):
+    """fetch() saves covers: never into the real state folder."""
+    previous = config.set_state_dir(str(tmp_path))
+    yield
+    config.set_state_dir(previous)
 
 
 def test_demo_returns_a_svg_placeholder_with_the_title():
@@ -290,7 +299,36 @@ def test_live_route_serves_a_placeholder_in_demo_with_cache_and_no_key(tmp_path)
         status, headers, body = _raw_get(port, "/poster/tv/1")
     assert status == 200
     assert headers.get("content-type", "").startswith("image/svg+xml")
-    assert "max-age=" in headers.get("cache-control", "")
+    # A stand-in must not be cached, or it outlives the real art.
+    assert headers.get("cache-control") == "no-store"
     assert b"<svg" in body
     assert "x-api-key" not in headers
     assert not re.search(r"api[_-]?key", body.decode("utf-8", "replace"), re.I)
+
+
+def _down(url, headers):
+    raise urllib.error.URLError("down")
+
+
+def test_a_cover_seen_once_survives_an_outage_and_removal():
+    store = FakeStore(cfg=live_cfg(), scan=scan_with("Old Tides"))
+    real = (b"img", "image/jpeg")
+    posters.fetch(store, "tv", 7, get=lambda url, headers: real)
+    assert posters.fetch(store, "tv", 7, get=_down) == real
+    record = {"kind": "tv", "title": "Old Tides", "service_id": 7}
+    assert posters.removed_cover(store, record, get=_down) == real
+
+
+def test_a_failed_cover_is_looked_up_by_title():
+    found = [{"title": "Old Tides", "images": [
+        {"coverType": "poster", "remoteUrl": "https://art.example/p.jpg"}]}]
+
+    def get(url, headers):
+        if "/MediaCover/" in url:
+            raise urllib.error.URLError("no file")
+        if "/lookup?" in url:
+            return json.dumps(found).encode(), "application/json"
+        return b"art", "image/png"
+
+    store = FakeStore(cfg=live_cfg(), scan=scan_with("Old Tides"))
+    assert posters.fetch(store, "tv", 7, get=get) == (b"art", "image/png")
