@@ -75,7 +75,7 @@ def base_css():
         ".bm-link{cursor:pointer;}"
         ".bm-sr-only{position:absolute !important;width:1px;height:1px;"
         "overflow:hidden;clip-path:inset(50%);white-space:nowrap;}"
-        ".bm-posters{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));"
+        ".bm-posters{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));"
         "gap:12px;width:100%;}"
         "@media (max-width:768px){"
         ".bm-posters{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));}}"

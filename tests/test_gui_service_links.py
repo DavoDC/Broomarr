@@ -29,6 +29,6 @@ def test_missing_config_or_id_gives_no_broken_link():
 
 def test_cards_are_wide_enough_for_badge_size_and_title():
     css = chrome.base_css()
-    assert "minmax(215px,1fr)" in css
+    assert "minmax(180px,1fr)" in css
     assert ".bm-posters{grid-template-columns:repeat(auto-fill,minmax(150px" in css
     assert ".bm-fact-v{white-space:nowrap;}" in css

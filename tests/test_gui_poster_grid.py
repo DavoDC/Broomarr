@@ -30,8 +30,8 @@ def _function_body(source, def_line, stop="\ndef "):
 
 # -- Grid (gui/chrome.py base_css, gui/main.py tiles) -----------------------
 
-def test_grid_is_auto_fill_with_a_150px_minimum_column():
-    assert ("grid-template-columns:repeat(auto-fill,minmax(215px,1fr))"
+def test_grid_is_auto_fill_with_a_180px_minimum_column():
+    assert ("grid-template-columns:repeat(auto-fill,minmax(180px,1fr))"
             in _read("chrome.py"))
 
 
@@ -169,3 +169,10 @@ def test_popup_confirm_footer_stays_on_screen():
     css = (root / "chrome.py").read_text(encoding="utf-8")
     assert "bm-popup-foot" in main
     assert ".bm-popup-foot{position:sticky;bottom:" in css
+
+
+def test_card_shows_no_title_text_but_keeps_it_on_hover():
+    body = _function_body(_read("main.py"), "def _poster_tile(")
+    assert "ui.label(title)" not in body
+    assert 'tile.props["title"] = title' in body
+    assert 'tile.props["aria-label"] = title' in body

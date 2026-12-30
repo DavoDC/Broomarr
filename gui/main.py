@@ -437,14 +437,17 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
 
 def _poster_tile(kind, item, is_removed, open_popup):
     """One grid cell: the poster (lazy, 2:3), a safe or blocked badge with the
-    size, the title on one line, and a round Handle button over the top right
-    of the poster. The tile and Handle
+    size, and a round Handle button over the top right of the poster; no
+    title text (hover shows it). The tile and Handle
     open the same popup; Remove and Protect live there, not on the card."""
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with ui.element("div").classes("bm-card"):
         with ui.element("div").classes("bm-poster").props(
                 "data-testid=row-%s-%s role=button tabindex=0"
                 % (kind, item["id"])) as tile:
+            # Posters only, as in Sonarr and Radarr; the name is on hover.
+            tile.props["title"] = title
+            tile.props["aria-label"] = title
             ui.element("img").props(
                 'src=/poster/%s/%s loading=lazy alt=""'
                 % (kind, item["id"])).style(
@@ -458,9 +461,6 @@ def _poster_tile(kind, item, is_removed, open_popup):
                     ui.label("%.1f GB" % item["size_gb"]).style(
                         "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
-                ui.label(title).style(
-                    "max-width:100%;white-space:nowrap;overflow:hidden;"
-                    "text-overflow:ellipsis;font-size:14px;")
         # One round Handle button over the top right of the poster. It opens
         # the same popup as the poster. Its click and key events stop here so
         # the poster's own handlers do not fire a second time.
