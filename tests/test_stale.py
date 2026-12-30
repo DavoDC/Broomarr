@@ -329,6 +329,31 @@ def test_a_good_day_setting_is_used():
 
 # -- the list -----------------------------------------------------------------
 
+def test_a_scan_does_not_reread_the_show_list_per_show():
+    world = World([show(1, "One Show"), show(2, "Two Show"),
+                   show(3, "Red Show")])
+    lib, _ = world.libs()
+    reads = []
+    inner = lib.series
+    lib.series = lambda: reads.append(1) or inner()
+    assert len(stale.scan_list(lib, inner())) == 3
+    assert not reads
+
+
+def test_a_scan_matches_each_play_against_the_films_once(monkeypatch):
+    films = [film(i, "Film %s" % "abcdefgh"[i]) for i in range(8)]
+    plays = [film_play("Gone %d" % i, key=str(i)) for i in range(20)]
+    _, lib = World(films=films, film_plays=plays).libs()
+    compared = []
+    inner = stale._same_film
+    monkeypatch.setattr(stale, "_same_film",
+                        lambda *a: compared.append(1) or inner(*a))
+    stale.scan_list(lib, lib.movies())
+    # every play against every film once to find the unclaimed, then each
+    # film against the plays
+    assert len(compared) <= 2 * len(films) * (len(plays) + 1)
+
+
 def test_scan_lists_candidates_and_skips_safe_ids():
     world = World([show(1), show(2, "B Show")], [film()])
     out = stale.scan(*world.libs(), skip={"tv": {2}, "movie": set()})

@@ -260,7 +260,10 @@ class Data:
                                     queue_items, history)
             scan[section] = dict(data, **{
                 name: [i for i in data.get(name, []) if i["id"] not in gone]
-                for name in ("safe", "blocked", "stale")})
+                for name in ("safe", "blocked", "stale")
+                # A scan saved without a stale list has not looked, which
+                # is not the same as finding nothing.
+                if name != "stale" or name in data})
         return scan
 
     def protected_path(self):

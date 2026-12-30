@@ -24,6 +24,11 @@ def test_a_scan_stores_a_stale_list_apart_from_the_safe_list(store):
         assert all(i["verdict_kind"] == "stale" for i in stale)
 
 
+def test_a_scan_saved_without_a_stale_list_does_not_gain_an_empty_one(store):
+    old = {"scanned_at": 0, "tv": {"safe": [], "blocked": [], "total": 0}}
+    assert "stale" not in store._without_removed(old)["tv"]
+
+
 def test_stale_tab_state_lists_both_kinds(store):
     state = status.tab_state(store, "stale", main.TAB_LABELS)
     assert {r["kind"] for r in state["rows"]} == {"tv", "movie"}

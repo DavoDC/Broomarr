@@ -13,6 +13,7 @@ against it. Anything unclear blocks.
 
 import collections
 import datetime
+import functools
 import re
 
 import broomarr
@@ -34,6 +35,7 @@ def days(cfg, key):
     return DEFAULT_DAYS[key]
 
 
+@functools.lru_cache(maxsize=None)
 def normal_title(title):
     """One spelling for titles Sonarr, Radarr and Plex write differently."""
     raw = (title or "").strip().lower()
@@ -132,9 +134,8 @@ def _ids_match(lib, record, rating_key):
     return bool(found and ids & found)
 
 
-def _show_plays(lib, series, history):
+def _show_plays(lib, series, history, all_series):
     """([plays of this show by anyone], None) or (None, why it is unclear)."""
-    all_series = lib.series()
     users = lib.users_for(series, history.index, all_series)
     if isinstance(users, broomarr.BlockedJoin):
         return None, users.reason
@@ -179,11 +180,13 @@ def _arrival_reason(record, arrived, history):
     return None
 
 
-def _judge_show(lib, series, history):
+def _judge_show(lib, series, history, all_series):
     why = lib.keep_reason(series) or lib.protected_reason(series)
     if why:
         return why, None
-    found, why = _show_plays(lib, series, history)
+    found, why = _show_plays(
+        lib, series, history,
+        lib.series() if all_series is None else all_series)
     if why:
         return why, None
     episodes = set().union(*[data["eps"] for _, data in found])
@@ -215,7 +218,20 @@ def _same_film(movie, names, play):
                  or abs(play.year - year) <= 1))
 
 
-def _judge_film(lib, movie, history):
+def _unclaimed(lib, movies, history):
+    """The plays that match no movie by title, the only ones worth an id
+    lookup. Built once per movie list and history, not once per movie."""
+    built = lib.__dict__.get("_unclaimed_plays")
+    if built and built[0] is movies and built[1] is history:
+        return built[2]
+    known = [(m, _names(m)) for m in movies]
+    plays = [p for p in history.plays
+             if not any(_same_film(m, n, p) for m, n in known)]
+    lib.__dict__["_unclaimed_plays"] = (movies, history, plays)
+    return plays
+
+
+def _judge_film(lib, movie, history, _all_series=None):
     movies = lib.movies()
     live = next((m for m in movies if m.get("id") == movie.get("id")), None)
     if live is None:
@@ -231,11 +247,11 @@ def _judge_film(lib, movie, history):
         return ("another movie in Radarr shares this title and year - cannot "
                 "tell them apart"), None
     names = _names(live)
-    known = [(m, _names(m)) for m in movies]
     for play in history.plays:
-        if _same_film(live, names, play) or (
-                not any(_same_film(m, n, play) for m, n in known)
-                and _ids_match(lib, live, play.rating_key)):
+        if _same_film(live, names, play):
+            return "%s has played it" % play.user, None
+    for play in _unclaimed(lib, movies, history):
+        if _ids_match(lib, live, play.rating_key):
             return "%s has played it" % play.user, None
     if live.get("hasFile") is not True:
         return "no file on disk", None
@@ -250,13 +266,14 @@ def _judge_film(lib, movie, history):
     return why, {"arrived": arrived, "last_played": None, "played_by": []}
 
 
-def stale_verdict(lib, record, history):
+def stale_verdict(lib, record, history, all_series=None):
     """Is this Sonarr series (lib is a Library) or Radarr movie (a
     MovieLibrary) stale? Returns (stale, [why not], facts). Any read that
-    fails blocks."""
+    fails blocks. `all_series` is for a scan that has just read the list; a
+    removal leaves it out and reads it live."""
     judge = _judge_show if lib.KIND == "tv" else _judge_film
     try:
-        why, facts = judge(lib, record, history)
+        why, facts = judge(lib, record, history, all_series)
     except Exception as exc:
         return False, ["could not read the facts: %s" % exc], None
     return not why, [why] if why else [], facts
@@ -288,14 +305,15 @@ def _item(kind, record, facts):
 
 
 def scan_list(lib, records, skip=()):
-    """The stale items among `records`, biggest first. `skip` holds ids the
-    safe list already shows. Raises if the history cannot be read."""
+    """The stale items among `records` (the whole library), biggest first.
+    `skip` holds ids the safe list already shows. Raises if the history
+    cannot be read."""
     history = read_history(lib)
     out = []
     for record in records:
         if record.get("id") in skip:
             continue
-        ok, _, facts = stale_verdict(lib, record, history)
+        ok, _, facts = stale_verdict(lib, record, history, records)
         if ok:
             out.append(_item(lib.KIND, record, facts))
     return sorted(out, key=lambda i: -i["size_gb"])
