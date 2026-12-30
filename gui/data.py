@@ -507,9 +507,16 @@ class Data:
         {"removed": [...]}. Only the GUI's do_remove() calls this.
         """
         cfg = self.ensure_libraries()
+        queue = self.queue()
+        item_id = self._flag_current(queue, self.load_cached_scan(), kind,
+                                     item)
+        return reclaim.execute(self.lib, self.movie_lib, queue,
+                               [item_id], cfg, request=self.request)
+
+    def _flag_current(self, queue, scan, kind, item):
+        """Queue one picked title for this run and return its id."""
         # The page may be older than the latest scan: act on the current
         # entry, and only if it is still what the confirm box showed.
-        scan = self.load_cached_scan()
         section = (scan or {}).get("tv" if kind == "tv" else "movies") or {}
         current = next((i for i in section.get("safe", [])
                         if i["id"] == item["id"]), None)
@@ -518,16 +525,49 @@ class Data:
             raise reclaim.ReclaimError(
                 "The list changed since this page loaded. Reload the page "
                 "and try again.")
-        queue = self.queue()
         # An older record holds old figures and may be too stale to run.
         for old_id, record in list(queue.items.items()):
             if (record["state"] == "PENDING" and record["kind"] == kind
                     and record["service_id"] == current["id"]):
                 queue.cancel(old_id)
-        item_id = queue_cli.flag_item(self.lib, self.movie_lib, queue,
-                                      scan, kind, current)
-        return reclaim.execute(self.lib, self.movie_lib, queue,
-                               [item_id], cfg, request=self.request)
+        return queue_cli.flag_item(self.lib, self.movie_lib, queue,
+                                   scan, kind, current)
+
+    def remove_many(self, kind, items):
+        """The one press behind a combined confirm: queue every picked title,
+        then one execute() run, so its caps and canary cover the lot.
+        Returns {"removed": [(title, disk)], "skipped": [(title, why)],
+        "not_removed": [(title, why)]}, read back from the queue so a run
+        that stops partway still says what went.
+        """
+        cfg = self.ensure_libraries()
+        scan = self.load_cached_scan()
+        queue = self.queue()
+        out = {"removed": [], "skipped": [], "not_removed": []}
+        ids = []
+        for item in items:
+            try:
+                ids.append(self._flag_current(queue, scan, kind, item))
+            except reclaim.ReclaimError as exc:
+                out["skipped"].append((item["title"], str(exc)))
+        stopped = None
+        if ids:
+            try:
+                reclaim.execute(self.lib, self.movie_lib, queue, ids, cfg,
+                                request=self.request)
+            except (reclaim.ReclaimError,
+                    broomarr.ServiceUnreachable) as exc:
+                stopped = str(exc)
+        for item_id in ids:
+            record = queue.items[item_id]
+            title = record["title"]
+            if record["state"] == "REMOVED":
+                out["removed"].append((title, record.get("disk")))
+            elif record.get("reason"):
+                out["skipped"].append((title, record["reason"]))
+            else:
+                out["not_removed"].append((title, stopped or "not removed"))
+        return out
 
 
 def watcher_mismatch(scan):

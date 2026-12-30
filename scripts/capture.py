@@ -401,6 +401,8 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
 OPEN_FIRST_ROW = "document.querySelector('[data-testid^=\"row-tv-\"]').click()"
 OPEN_PROTECT = "document.querySelector('[data-testid^=\"popup-protect-\"]').click()"
 OPEN_FIRST_CARD = "document.querySelector('.bm-posters [data-testid^=\"row-\"]').click()"
+START_SELECT = "document.querySelector('[data-testid=\"select-tv\"]').click()"
+OPEN_REVIEW = "document.querySelector('[data-testid=\"review-removal\"]').click()"
 # The page source names a popup before it opens, so ask the live layout.
 SHOWN_JS = ('(function(){var e=document.querySelector(\'[data-testid="%s"]\');'
             'return !!e&&e.getBoundingClientRect().width>0;})()')
@@ -410,6 +412,8 @@ POPUP_CAPTURES = (
     ("protect-confirm", (OPEN_FIRST_ROW, OPEN_PROTECT), "confirm-popup", "tv"),
     ("protected-popup", (OPEN_FIRST_CARD,), "item-popup-card", "protected"),
     ("history-popup", (OPEN_FIRST_CARD,), "item-popup-card", "history"),
+    ("select-bar", (START_SELECT, OPEN_FIRST_ROW), "select-bar", "tv"),
+    ("batch-review", (START_SELECT, OPEN_FIRST_ROW, OPEN_REVIEW), "batch-remove", "tv"),
 )
 # A TV title's popup must still offer its Sonarr page, protected or not.
 POPUP_LINKS = {"item-popup": "link-sonarr", "protected-popup": "link-sonarr"}

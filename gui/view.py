@@ -7,6 +7,28 @@ import datetime
 import re
 from urllib.parse import quote
 
+import reclaim
+
+
+def selection_words(items):
+    """The bar under the posters in Select mode."""
+    return "%d selected \u00b7 %.1f GB" % (
+        len(items), sum(i.get("size_gb") or 0 for i in items))
+
+
+def selection_limit(items, cfg):
+    """Why this selection is too big for one run, or None. The same caps
+    reclaim.execute() enforces, said early so the confirm is never refused."""
+    max_items = cfg.get("max_items", reclaim.DEFAULT_MAX_ITEMS)
+    max_bytes = cfg.get("max_bytes", reclaim.DEFAULT_MAX_BYTES)
+    if len(items) > max_items:
+        return "over the %d title limit: untick some" % max_items
+    total = sum(i.get("size_bytes") or (i.get("size_gb") or 0) * 1e9
+                for i in items)
+    if total > max_bytes:
+        return "over the %d GB limit: untick some" % (max_bytes // 10 ** 9)
+    return None
+
 
 # The popup's red button says exactly what one press does.
 REMOVE_LABEL = "Remove and delete from disk"

@@ -5,7 +5,7 @@ This is the entry point for the look and behavior of the web interface only. The
 ## Principles
 
 - **Believed about deletions.** The interface exists so a person can trust what it says before anything is removed. Copy is derived from state, never written beside it, and a test checks the headline and sidebar against the counts for every demo scenario.
-- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies) only read. The one delete control is the Remove button in a safe item's popup, and it is the only red on the screen.
+- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies) only read. The delete controls are the Remove button in a safe item's popup and the confirm button of a multi-selection, and nothing else is red.
 - **"Movie" and "TV Show" are always capitalised** (`gui/casing.py`), checked on the source text, on words handed to `plural()` and on every captured page. No explaining line or card for what the screen already says.
 - **Dashboard reads top down:** the combined total with the status sentence, then the TV Shows and Movies cards, then a Services panel (its Recheck button bottom left, the check time beside it). No chart or bar that repeats the two cards.
 - **Empty states say which kind of empty.** Never scanned, nothing is safe, the watcher matches nobody and a service being down are four different screens.
@@ -36,6 +36,7 @@ TV Shows, Movies, Protected and History are the same thing to look at. A new lis
 - **Click:** opens one popup, the same on every tab: title and service links, then poster, details and reasons, then the buttons along the bottom.
 - **Card labels never wrap or clip**, down to a 390px phone. `scripts/capture.py` fails on one, and on a popup that does not open.
 - **Actions live in the popup**, never only on a card or row: Remove (safe items), Protect, Unprotect. History has none.
+- **Several at once (TV Shows, Movies):** Select turns posters into tick boxes, so the normal view stays clean. A bar holds the count, size, Keep selected and Review removal. Review is the single confirm: each title, its size, why, and Untick. Over `max_items` or `max_bytes` it is disabled; a selection is never split into several runs. The result popup stays until closed and lists removed, skipped and not removed.
 - **Every action has an owner:** Protect, Unprotect and Remove record who did it. Protected and History show the name on the card (its own line) and in the popup; an older record with none says "not recorded". Protected and History sit together in the menu.
 - **A removed title leaves at once:** its card drops out of the list and the counts as soon as Remove succeeds, and History shows it with its cover.
 - **Never claim more than was checked:** a History card says REMOVED only when the folder was seen to go and no recycle bin holds it (or predates the check); otherwise IN BIN, ON DISK or UNCONFIRMED. The popup's "Files" line says which.

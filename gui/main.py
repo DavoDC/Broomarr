@@ -34,6 +34,7 @@ from nicegui import run as nicegui_run
 
 from gui import access_log, actors, auth,chrome, clientlog, config, data, debug_handle, favicon, perflog, tray, guard, hot_reload, manifest, posters, status, tokens, view
 from gui import demo as demo_mod
+from gui import multiselect
 from gui import logstamp
 
 import reclaim  # noqa: E402
@@ -482,7 +483,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
-def _poster_tile(kind, item, open_popup):
+def _poster_tile(kind, item, open_popup, picked=None):
     """One grid cell: the poster (lazy, 2:3), a SAFE badge with the
     size; no title text (hover shows it) and no buttons. A click or
     Enter opens the popup, where Remove and Protect live."""
@@ -509,6 +510,11 @@ def _poster_tile(kind, item, open_popup):
     tile.on("click", lambda _: open_popup(item))
     tile.on("keydown.enter", lambda _: open_popup(item))
     tile.on("keydown.space", lambda _: open_popup(item))
+    if picked is not None:  # Select mode: the tile is a tick box
+        tile.props["role"] = "checkbox"
+        tile.props["aria-checked"] = "true" if picked else "false"
+        if picked:
+            tile.classes("bm-on")
     return tile
 
 
@@ -633,12 +639,73 @@ def _build_review_table(container, kind, safe_items, held,
                              label="Sort").props(
                 "dense outlined data-testid=sort-%s" % kind).style(
                 "min-width:200px;")
+            batch_popup, batch_body = _make_popup()
+            picker = multiselect.Picker(
+                kind, "Movie" if kind == "movie" else "TV Show",
+                batch_popup, batch_body, lambda: STORE.cfg or {},
+                lambda: render_rows(), lambda items: remove_picked(items),
+                lambda items: keep_picked(items))
+            if auth.is_admin():
+                picker.start_button()
+
+        async def remove_picked(items):
+            try:
+                auth.require_admin()
+            except PermissionError as exc:
+                _say(rows_container, str(exc), type="negative")
+                return
+            if not _execute_lock.acquire(blocking=False):
+                _say(rows_container, "A removal is already running - please "
+                     "wait for it to finish.", type="warning")
+                return
+            refresh = tab_state_for(_current_client_id()).get("refresh_nav")
+            actor = auth.username_for_record()
+            started = time.time()
+            out = None
+            try:
+                out = await nicegui_run.io_bound(
+                    STORE.remove_many, kind, items)
+            except broomarr.ServiceUnreachable as exc:
+                err = data.ServiceError.from_unreachable(exc)
+                _say(rows_container, "Run stopped: %s. %s"
+                     % (err.title, err.steps[0]), type="negative",
+                     timeout=0, close_button=True)
+            finally:
+                STORE.record_removal_actor(None, actor, since=started)
+                _execute_lock.release()
+            picker.picked.clear()
+            render_rows()
+            if refresh is not None:
+                refresh()
+            if out is not None:
+                picker.result(out)
+
+        def keep_picked(items):
+            def yes():
+                refresh = tab_state_for(
+                    _current_client_id()).get("refresh_nav")
+
+                def drop(gone):
+                    safe_items[:] = [i for i in safe_items
+                                     if i["id"] != gone["id"]]
+
+                for item_ in items:
+                    do_protect(kind, item_, container, drop)
+                render_rows()
+                if refresh is not None:
+                    refresh()
+
+            _ask(container, "Keep %d titles?" % len(items), view.KEEP_DETAIL,
+                 "Yes", yes)
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
         popup, popup_body = _make_popup()
 
         def open_popup(item_):
+            if picker.active:
+                picker.toggle(item_)
+                return
             with perflog.timed("popup-build"):
                 _item_popup(popup_body, popup, kind, item_,
                             item_["id"] in _removed_for(kind), do_remove, keep)
@@ -711,6 +778,7 @@ def _build_review_table(container, kind, safe_items, held,
 
         rows_container = ui.column().classes("w-full").props(
             "data-testid=table-%s" % kind)
+        picker.make_bar()
 
         def render_rows():
             rows_container.clear()
@@ -718,6 +786,7 @@ def _build_review_table(container, kind, safe_items, held,
             # tab or by the CLI leaves the list straight away.
             removed = _removed_for(kind)
             safe_items[:] = [i for i in safe_items if i["id"] not in removed]
+            picker.refresh(safe_items)
             chip_host.clear()
             with chip_host:
                 _summary_chips(view.summary_chips(status.dashboard_stats(
@@ -731,9 +800,12 @@ def _build_review_table(container, kind, safe_items, held,
                     return
                 shown, left = view.page(items, shown_limit[0])
                 with perflog.timed("render-rows", items=len(shown)):
-                    with ui.element("div").classes("bm-posters"):
+                    with ui.element("div").classes(
+                            "bm-posters bm-selecting" if picker.active
+                            else "bm-posters"):
                         for item in shown:
-                            _poster_tile(kind, item, open_popup)
+                            _poster_tile(kind, item, open_popup,
+                                         picker.state(item))
                 if left:
                     def more():
                         shown_limit[0] += view.BATCH
