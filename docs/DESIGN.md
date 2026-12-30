@@ -24,6 +24,15 @@ This is the entry point for the look and behavior of the web interface only. The
 
 A left sidebar with one large Scan button at the top, then the tabs (dividers set the write tabs apart), a content pane on the right, a build footer showing repo, short sha and commit date. Each tab is a deep link, `/?tab=<name>`, and carries `data-testid` handles on tabs, rows and actions.
 
+## One layout for every list of titles
+
+TV Shows, Movies, Protected and History are the same thing to look at. A new list of titles follows this too.
+
+- **Grid:** posters (2:3), columns at least 180px wide (150px on a phone). Never a table or a list of text rows.
+- **Card:** the poster, then one line: a state badge and one short figure. No title text (the art names it, and hover shows it). A title with no art gets a flat placeholder tile carrying its name.
+- **Click:** opens one popup, the same on every tab: title and service links, then poster, details and reasons, then the buttons along the bottom.
+- **Actions live in the popup**, never only on a card or row: Remove (safe items), Protect, Unprotect. History has none.
+
 ## Icon
 
 An upright broom on a tile in the health colour, authored on a 16px grid in `gui/favicon.py`; the tray draws the same shapes.
