@@ -223,6 +223,10 @@ class Queue:
         """Store what clearing Seerr did, like set_disk()."""
         self._note(item_id, "seerr", outcome)
 
+    def set_seerr_id(self, item_id, tmdb_id):
+        """Keep the Seerr page's id, so History can still link to it."""
+        self._note(item_id, "seerr_id", tmdb_id)
+
     def _note(self, item_id, key, outcome):
         self.items[item_id][key] = outcome
         self._dirty_ids.add(item_id)
@@ -629,6 +633,8 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
         if outcome:
             cleared[item_id] = (outcome, why)
             queue.set_seerr(item_id, outcome)
+            if outcome != "absent" and current.get("tmdbId"):
+                queue.set_seerr_id(item_id, current["tmdbId"])
             actionlog.log("seerr-clear", "failed" if why else "ok", actor, ip,
                           result=outcome, error=why,
                           **_removal_details(record))

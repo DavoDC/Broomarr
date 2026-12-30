@@ -1009,7 +1009,8 @@ def _build_history(container):
             links = view.service_links(
                 record.get("kind"),
                 {"title": record["title"],
-                 "rating_key": evidence.get("rating_key")}, STORE.cfg or {})
+                 "rating_key": evidence.get("rating_key"),
+                 "seerr_id": record.get("seerr_id")}, STORE.cfg or {})
             _record_popup(popup_body, popup, record["title"], src, links,
                           facts, lines)
             popup.open()

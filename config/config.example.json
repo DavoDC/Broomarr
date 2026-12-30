@@ -12,6 +12,7 @@
   "_comment_seerr": "Optional - set both seerr_url and seerr_api_key and every removal also clears the title in Seerr, so it can be requested again. The key is an admin key: use a local address (http) or https.",
   "seerr_url": "",
   "seerr_api_key": "",
+  "_comment_seerr_link": "Optional - seerr_link_url is the address the GUI's Seerr links open, when the browser is on another machine. Defaults to seerr_url.",
 
   "_comment_link_urls": "Optional - sonarr_link_url, radarr_link_url and tautulli_link_url are the addresses the GUI's links open, when the browser is on another machine. Each defaults to the matching _url.",
 

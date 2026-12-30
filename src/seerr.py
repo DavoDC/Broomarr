@@ -46,6 +46,41 @@ def address_problem(url):
     return "seerr_url must be https, or http to a local address"
 
 
+def requested(cfg, fetch=None):
+    """{(kind, tvdbId for tv or tmdbId for movie): tmdbId} for every requested title.
+
+    Only used to draw links, so it is empty when Seerr is unset, unsafe or not answering.
+    """
+    base = str(cfg.get("seerr_url") or "").rstrip("/")
+    key = cfg.get("seerr_api_key")
+    out, skip = {}, 0
+    if not base or not key or address_problem(base):
+        return out
+    try:
+        while True:
+            page = (fetch or http_get)("%s/api/v1/request?take=100&skip=%d" % (base, skip),
+                                       {"X-Api-Key": key})
+            for row in page["results"]:
+                kind, media = row.get("type"), row.get("media") or {}
+                ident = media.get("tvdbId" if kind == "tv" else "tmdbId")
+                if ident and type(media.get("tmdbId")) is int:
+                    out[(kind, ident)] = media["tmdbId"]
+            skip += 100
+            if not page["results"] or skip >= page["pageInfo"]["results"]:
+                return out
+    except Exception:  # links are a convenience; a scan never fails over them
+        return {}
+
+
+def mark(scan, found):
+    """Stamp "seerr_id" on every scanned item that was requested."""
+    for section, kind, field in (("tv", "tv", "tvdb_id"), ("movies", "movie", "tmdb_id")):
+        for name in ("safe", "blocked", "stale"):
+            for item in (scan.get(section) or {}).get(name, []):
+                if (kind, item.get(field)) in found:
+                    item["seerr_id"] = found[(kind, item.get(field))]
+
+
 def clear(cfg, kind, tmdb_id, tvdb_id=None, fetch=None, request=None):
     """Delete Seerr's media record (and its requests) for one removed title.
 

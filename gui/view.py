@@ -388,6 +388,10 @@ def service_links(kind, item, cfg):
     base = address(service)
     if base and ident:
         links.append((name, "%s/%s/%s" % (base, path, quote(str(ident)))))
+    base = address("seerr")
+    if base and item.get("seerr_id"):
+        links.append(("Seerr", "%s/%s/%s" % (
+            base, "tv" if kind == "tv" else "movie", quote(str(item["seerr_id"])))))
     base = address("tautulli")
     if base:
         links.append(("Tautulli", "%s/info?rating_key=%s" % (

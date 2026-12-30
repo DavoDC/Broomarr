@@ -19,6 +19,7 @@ import keeptag
 import protect
 import queue_cli
 import reclaim
+import seerr
 import stale
 
 from gui import actors, config, scan_reads
@@ -520,6 +521,8 @@ class Data:
             watcher_matched = any(lib.matches_watcher(n) for n in names)
         except broomarr.SERVICE_ERRORS:
             watcher_matched = None
+
+        seerr.mark({"tv": tv, "movies": movies}, seerr.requested(self.cfg or {}))
 
         self._backfill_protected()
 
