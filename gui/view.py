@@ -389,6 +389,33 @@ def evidence_verdict(evidence):
     return ["- %s" % reason for reason in evidence["reasons"]]
 
 
+# record["disk"] (reclaim.disk_outcome) -> (card badge, popup words). A record
+# from before the check has no value.
+DISK_WORDS = {
+    "freed": ("REMOVED", "Gone from disk"),
+    "recycled": ("IN BIN", "Moved to the recycle bin. Space is not freed "
+                           "until the bin is emptied"),
+    "left": ("ON DISK", "Still on disk. Delete the folder by hand"),
+    "unknown": ("UNCONFIRMED", "Not confirmed. Check the folder by hand"),
+    None: ("REMOVED", "Not checked"),
+}
+
+
+def removal_message(result):
+    """(text, notify type) for a finished removal; the worst outcome wins."""
+    count = "Removed %d item(s)." % len(result["removed"])
+    seen = set(result.get("disk", {}).values())
+    for outcome, tone in (("left", "negative"), ("recycled", "warning"),
+                          ("unknown", "warning")):
+        if outcome in seen:
+            return "%s %s." % (count, DISK_WORDS[outcome][1]), tone
+    return count + " Files are gone from disk.", "positive"
+
+
+def removed_badge(record):
+    return DISK_WORDS.get(record.get("disk"), DISK_WORDS["unknown"])[0]
+
+
 def history_detail(record, local_name=None):
     """(facts, lines) for a removed title's popup, from the record alone.
     A line is (met, text); met is None when there is no snapshot to judge,
@@ -406,6 +433,8 @@ def history_detail(record, local_name=None):
         # "local" is what a removal with login off records.
         facts.append(("Removed by",
                       local_name if by == "local" and local_name else by))
+    facts.append(("Files", DISK_WORDS.get(record.get("disk"),
+                                          DISK_WORDS["unknown"])[1]))
     facts += evidence_facts(kind, dict(evidence, size_gb=size_gb))
     complete = (isinstance(evidence.get("safe"), bool)
                 and isinstance(evidence.get("reasons"), list)

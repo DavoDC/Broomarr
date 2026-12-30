@@ -127,6 +127,7 @@ class DemoServices:
 
         def series(sid, title, ended, size_gb):
             return {"id": sid, "title": title, "ended": ended,
+                    "path": "/demo/tv/" + title,
                     "titleSlug": title.lower().replace(" ", "-"),
                     "status": "ended" if ended else "continuing",
                     "tvdbId": 9000 + sid,
@@ -178,6 +179,7 @@ class DemoServices:
 
         def movie(mid, title, year, size_gb, has_file, status="released"):
             return {"id": mid, "title": title, "year": year,
+                    "path": "/demo/movies/" + title,
                     "tmdbId": 8000 + mid,
                     "sizeOnDisk": int(size_gb * gb) if has_file else 0,
                     "hasFile": has_file, "status": status}
@@ -203,6 +205,7 @@ class DemoServices:
         sid = max(s["id"] for s in self.series) + 1
         self.series.append({
             "id": sid, "title": title, "ended": True, "status": "ended",
+            "path": "/demo/tv/" + title,
             "titleSlug": title.lower().replace(" ", "-"),
             "tvdbId": 9000 + sid,
             "statistics": {"sizeOnDisk": int(size_gb * 10 ** 9)}})
@@ -242,6 +245,7 @@ class DemoServices:
             year = 1950 + n % 70
             self.movies.append({
                 "id": mid, "title": title, "year": year,
+                "path": "/demo/movies/" + title,
                 "tmdbId": 8000 + mid, "sizeOnDisk": int((1.0 + n % 9) * 10 ** 9),
                 "hasFile": True, "status": "released"})
             if n % 3 != 0:
@@ -257,6 +261,14 @@ class DemoServices:
         host = parsed.netloc
         if host in self.down:
             raise urllib.error.URLError("connection refused")
+        if parsed.path == "/api/v3/config/mediamanagement":
+            return {"recycleBin": ""}
+        if parsed.path == "/api/v3/filesystem":
+            kind, rows = (("tv", self.series) if host == "demo-sonarr.invalid"
+                          else ("movie", self.movies))
+            return {"directories": [
+                {"path": row["path"] + "/"} for row in rows
+                if (kind, row["id"]) not in self.deleted]}
         if host == "demo-sonarr.invalid":
             if parsed.path == "/api/v3/series":
                 return [x for x in self.series

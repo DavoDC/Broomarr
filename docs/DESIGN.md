@@ -38,6 +38,7 @@ TV Shows, Movies, Protected and History are the same thing to look at. A new lis
 - **Actions live in the popup**, never only on a card or row: Remove (safe items), Protect, Unprotect. History has none.
 - **Every action has an owner:** Protect, Unprotect and Remove record who did it. Protected and History show the name on the card (its own line) and in the popup; an older record with none says "not recorded". Protected and History sit together in the menu.
 - **A removed title leaves at once:** its card drops out of the list and the counts as soon as Remove succeeds, and History shows it with its cover.
+- **Never claim more than was checked:** a History card says REMOVED only when the folder was seen to go and no recycle bin holds it (or predates the check); otherwise IN BIN, ON DISK or UNCONFIRMED. The popup's "Files" line says which.
 
 ## Icon
 

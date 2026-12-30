@@ -686,8 +686,10 @@ def _build_review_table(container, kind, safe_items, held,
                 # Off the event loop: the delete calls are network I/O.
                 result = await nicegui_run.io_bound(STORE.remove, kind_, item_)
                 if result["removed"]:
-                    say("Removed %d item(s)." % len(result["removed"]),
-                        type="positive")
+                    words, tone = view.removal_message(result)
+                    stay = ({} if tone == "positive"
+                            else {"timeout": 0, "close_button": True})
+                    say(words, type=tone, **stay)
                 else:
                     say("Nothing was removed - the item is no longer "
                         "safe to delete. Scan again to refresh.",
@@ -885,7 +887,7 @@ def _build_history(container):
                 by = actors.shown(record.get("removed_by"), local_name)
                 _record_tile(
                     "row-history-%s" % record.get("item_id"), record["title"],
-                    src, "REMOVED", when, by,
+                    src, view.removed_badge(record), when, by,
                     lambda r=record, s=src: open_popup(r, s))
 
 

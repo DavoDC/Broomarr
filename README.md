@@ -10,6 +10,7 @@
 
 - **Safe list:** only titles fully watched with nothing left to air.
 - **You delete, never a timer:** press Remove, read the checks, confirm. Everything is re-checked live first.
+- **Checks the space really came back:** after a removal, says if the files are still on disk or only in a recycle bin.
 - **Protect:** keep a favourite for good.
 - **Explains itself:** every blocked title says why.
 - **Web interface and command line.** `--demo` tries it on invented data.

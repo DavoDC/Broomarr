@@ -16,7 +16,9 @@ anywhere in this file.
 
 import json
 import os
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import broomarr
@@ -28,6 +30,8 @@ SECONDS_PER_DAY = broomarr.SECONDS_PER_DAY
 DEFAULT_MAX_SCAN_AGE_DAYS = 3
 DEFAULT_MAX_ITEMS = 10
 DEFAULT_MAX_BYTES = 250_000_000_000  # 250 GB
+# Both apps delete the files after answering the DELETE, so look again.
+DISK_CHECKS = 5
 
 
 class ReclaimError(Exception):
@@ -198,6 +202,19 @@ class Queue:
         self._dirty_ids.add(item_id)
         self._save()
 
+    def set_disk(self, item_id, outcome):
+        """Store what disk_outcome() saw on the record and its history line."""
+        self.items[item_id]["disk"] = outcome
+        self._dirty_ids.add(item_id)
+        self._save()
+        with open(self.history_path, encoding="utf-8") as fh:
+            history = json.load(fh)
+        for entry in reversed(history):
+            if entry.get("item_id") == item_id:
+                entry["disk"] = outcome
+                break
+        _atomic_write_json(self.history_path, history)
+
     def mark_removed(self, item_id):
         """Move one item to REMOVED and append it to history, immediately
         after its delete is confirmed - never batched to the end of the
@@ -358,6 +375,72 @@ def _reverify(lib, movie_lib, record):
     return movie_lib.verdict(movie, users)
 
 
+def _arr_get(lib, movie_lib, record, path):
+    """GET one path from the app that holds this record."""
+    if record["kind"] == "tv":
+        client, prefix = lib, "sonarr"
+    else:
+        client, prefix = movie_lib, "radarr"
+    url = client.cfg[prefix + "_url"].rstrip("/") + path
+    # arr-raw-ok: read-only checks beside the delete path; migration pending
+    headers = {"X-Api-Key": client.cfg[prefix + "_api_key"]}
+    return client.fetch(url, headers)
+
+
+def _folder_listed(lib, movie_lib, record, folder):
+    """True or False as the app itself lists the folder inside its parent,
+    None if it cannot say. Asks the app, not this machine's filesystem, so
+    it works when the app runs in a container or on another host. An
+    unreadable parent also lists as empty, so only a True before the delete
+    makes a later False mean anything.
+    """
+    folder = (folder or "").rstrip("/\\")
+    cut = max(folder.rfind("/"), folder.rfind("\\"))
+    if cut < 0:
+        return None
+    query = urllib.parse.urlencode({"path": folder[:cut + 1],
+                                    "includeFiles": "false"})
+    try:
+        listing = _arr_get(lib, movie_lib, record,
+                           "/api/v3/filesystem?" + query)
+        return any(entry["path"].rstrip("/\\") == folder
+                   for entry in listing["directories"])
+    except Exception:
+        # A failed check must never fail a removal; it reports "unknown".
+        return None
+
+
+def _recycle_bin(lib, movie_lib, record):
+    """The app's recycle bin path, "" if it has none, None if unreadable."""
+    try:
+        return _arr_get(lib, movie_lib, record,
+                        "/api/v3/config/mediamanagement")["recycleBin"] or ""
+    except Exception:
+        return None
+
+
+def disk_outcome(lib, movie_lib, record, folder, seen_before, sleep):
+    """What happened to the files of a title just deleted:
+    "left" - its folder is still there; "recycled" - the folder is gone but
+    the app moves deletions to a recycle bin, so no space is freed yet;
+    "freed" - gone, with no recycle bin; "unknown" - could not tell.
+    """
+    if not seen_before:
+        return "unknown"
+    for attempt in range(DISK_CHECKS):
+        if attempt:
+            sleep(1)
+        listed = _folder_listed(lib, movie_lib, record, folder)
+        if listed is not True:
+            break
+    if listed:
+        return "left"
+    recycle_bin = _recycle_bin(lib, movie_lib, record)
+    if listed is None or recycle_bin is None:
+        return "unknown"
+    return "recycled" if recycle_bin else "freed"
+
+
 def _delete_url_and_headers(cfg, record):
     if record["kind"] == "tv":
         url = ("%s/api/v3/series/%s?deleteFiles=true"
@@ -374,7 +457,8 @@ def _delete_url_and_headers(cfg, record):
     return url, headers
 
 
-def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
+def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
+            sleep=time.sleep):
     """Run every interlock, in order, then delete. Aborts the whole run
     - raises ReclaimError, deletes nothing - on any interlock failure
     except live re-verification, which instead leaves just the items that
@@ -383,7 +467,8 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
     present, is ignored.
 
     Returns {"removed": [item_id, ...]} - the ids actually deleted, in
-    the order they were deleted (canary first).
+    the order they were deleted (canary first) - and, when anything was
+    verified, "disk": {item_id: disk_outcome()} for the deleted ones.
     """
     max_scan_age_days = cfg.get("max_scan_age_days", DEFAULT_MAX_SCAN_AGE_DAYS)
     max_items = cfg.get("max_items", DEFAULT_MAX_ITEMS)
@@ -451,6 +536,7 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
                         key=lambda i: queue.items[i]["size_bytes"])
 
     removed = []
+    disk = {}
     for position, item_id in enumerate(ordered_ids):
         record = queue.items[item_id]
 
@@ -464,6 +550,9 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
         mismatch = _identity_mismatch(record, current)
         if mismatch:
             raise ReclaimError("refusing %r: %s" % (record["title"], mismatch))
+
+        folder = current.get("path")
+        seen_before = _folder_listed(lib, movie_lib, record, folder)
 
         url, headers = _delete_url_and_headers(cfg, record)
         try:
@@ -487,5 +576,8 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
         # a crash mid-run leaves a truthful account of what is already gone.
         queue.mark_removed(item_id)
         removed.append(item_id)
+        disk[item_id] = disk_outcome(lib, movie_lib, record, folder,
+                                     seen_before, sleep)
+        queue.set_disk(item_id, disk[item_id])
 
-    return {"removed": removed}
+    return {"removed": removed, "disk": disk}

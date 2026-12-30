@@ -48,6 +48,8 @@ The flag commands take titles from the last GUI scan's safe list. No command del
 
 Remove on a poster only opens the popup. Confirming re-verifies against live Sonarr, Radarr and Tautulli. Removing a show deletes its whole series folder, so the popup counts the unwatched specials. Only pending items are accepted, and each is re-read right before removal. There is no schedule or daemon. State lives in `state/` (queue and removal history).
 
+After a removal Broomarr asks Sonarr or Radarr whether the title's folder is still there, and never touches files itself. The popup message and History report one of: gone from disk; moved to the app's recycle bin (space is not freed until the bin is emptied); still on disk (delete the folder by hand); not confirmed (the app would not list the folder before or after, or its recycle bin setting could not be read). Removals made before this check show "Not checked".
+
 ## Web interface
 
 - Tabs: Dashboard, TV Shows, Movies, Protected, History, Settings. Deep links: `/?tab=tv` and so on (`dashboard`, `movies`, `protected`, `history`, `settings`).

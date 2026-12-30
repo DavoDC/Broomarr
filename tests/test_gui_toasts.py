@@ -37,7 +37,8 @@ def _notify_type(call):
 
 
 def test_success_toasts_are_positive():
-    wanted = {"Scan complete.": 0, "Removed %d item(s).": 0}
+    # The removal toast is worded by view.removal_message (test_disk_check).
+    wanted = {"Scan complete.": 0}
     for node in ast.walk(_tree()):
         if _is_notify(node):
             start = _message_start(node)
