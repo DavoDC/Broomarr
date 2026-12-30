@@ -548,10 +548,11 @@ def _ask(host, title, detail, yes_label, on_yes):
     """A small confirm popup: the question, then the yes button and Cancel."""
     with host:
         with ui.dialog().props("data-testid=confirm-popup") as dialog:
-            with ui.card().style("border-radius:6px;gap:10px;max-width:520px;"):
+            with ui.card().style("border-radius:6px;gap:10px;width:720px;"
+                                 "max-width:720px;"):
                 ui.label(title).classes("font-bold").style(
                     "overflow-wrap:anywhere;font-size:24px;")
-                ui.label(detail).classes("bm-nowrap").style(
+                ui.label(detail).style(
                     "color:var(--text-soft);font-size:17px;")
                 with ui.row().classes("w-full").style("gap:8px;"):
                     def yes():
