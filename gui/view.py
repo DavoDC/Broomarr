@@ -5,6 +5,7 @@ destructive action is still gated in reclaim.py.
 """
 import datetime
 import re
+from urllib.parse import quote
 
 
 # The popup's red button says exactly what one press does.
@@ -354,6 +355,26 @@ def evidence_facts(kind, item):
         facts.append(("Episodes", text))
     facts.append(("Size", "%.1f GB" % (item.get("size_gb") or 0)))
     return facts
+
+
+def service_links(kind, item, cfg):
+    """(name, url) for this item's page in Sonarr or Radarr and in Tautulli.
+    A service with no configured url, or no id to point at, is left out.
+    Tautulli falls back to its search when the scan has no rating key."""
+    links = []
+    name, key, path, ident = (
+        ("Sonarr", "sonarr_url", "series", item.get("title_slug"))
+        if kind == "tv" else
+        ("Radarr", "radarr_url", "movie", item.get("tmdb_id")))
+    base = (cfg.get(key) or "").rstrip("/")
+    if base and ident:
+        links.append((name, "%s/%s/%s" % (base, path, quote(str(ident)))))
+    base = (cfg.get("tautulli_url") or "").rstrip("/")
+    if base:
+        links.append(("Tautulli", "%s/info?rating_key=%s" % (
+            base, item["rating_key"]) if item.get("rating_key")
+            else "%s/search?query=%s" % (base, quote(item["title"], safe=""))))
+    return links
 
 
 def protected_id(entry):

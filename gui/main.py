@@ -365,8 +365,15 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     show_protect = view.can_protect(admin, removed)
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with body:
-        ui.label(title).classes("font-bold").style(
-            "overflow-wrap:anywhere;font-size:24px;")
+        with ui.element("div").classes("bm-title-row"):
+            ui.label(title).classes("font-bold").style(
+                "overflow-wrap:anywhere;font-size:24px;")
+            for name, url in view.service_links(kind, item, STORE.cfg or {}):
+                with ui.link(target=url, new_tab=True).classes(
+                        "bm-link").props(
+                        "data-testid=link-%s rel=noreferrer" % name.lower()):
+                    ui.label(name)
+                    ui.icon("open_in_new")
         with ui.element("div").classes("bm-detail"):
             ui.element("img").classes("bm-detail-poster").props(
                 'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"]))

@@ -99,7 +99,15 @@ def evaluate(lib):
         unwatched = sorted((on_disk_eps or set()) - watched_eps)
         last_ts = users[watcher]["last"] if watcher else None
 
+        # Display only (the popup's Tautulli link): a rating key is used
+        # only when one show and one key carry this title.
+        title_key = (series.get("title") or "").lower()
+        keys = getattr(index, "by_key", {}).get(title_key, {})
+        twins = sum((s.get("title") or "").lower() == title_key
+                    for s in all_series)
         item = {
+            "title_slug": series.get("titleSlug"),
+            "rating_key": next(iter(keys)) if len(keys) == twins == 1 else None,
             "id": series.get("id"),
             "title": series["title"],
             "tvdb_id": series.get("tvdbId"),

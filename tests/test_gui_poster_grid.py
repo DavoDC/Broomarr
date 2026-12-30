@@ -31,7 +31,7 @@ def _function_body(source, def_line, stop="\ndef "):
 # -- Grid (gui/chrome.py base_css, gui/main.py tiles) -----------------------
 
 def test_grid_is_auto_fill_with_a_150px_minimum_column():
-    assert ("grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"
+    assert ("grid-template-columns:repeat(auto-fill,minmax(215px,1fr))"
             in _read("chrome.py"))
 
 

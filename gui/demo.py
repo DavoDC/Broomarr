@@ -126,6 +126,7 @@ class DemoServices:
 
         def series(sid, title, ended, size_gb):
             return {"id": sid, "title": title, "ended": ended,
+                    "titleSlug": title.lower().replace(" ", "-"),
                     "status": "ended" if ended else "continuing",
                     "tvdbId": 9000 + sid,
                     "statistics": {"sizeOnDisk": int(size_gb * gb)}}
@@ -197,6 +198,7 @@ class DemoServices:
         sid = max(s["id"] for s in self.series) + 1
         self.series.append({
             "id": sid, "title": title, "ended": True, "status": "ended",
+            "titleSlug": title.lower().replace(" ", "-"),
             "tvdbId": 9000 + sid,
             "statistics": {"sizeOnDisk": int(size_gb * 10 ** 9)}})
         self.episodes[sid] = [{"seasonNumber": 1, "episodeNumber": 1,
