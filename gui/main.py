@@ -36,6 +36,7 @@ from gui import access_log, actors, auth,chrome, clientlog, config, data, debug_
 from gui import demo as demo_mod
 from gui import multiselect
 from gui import logstamp
+from gui.chrome import on_page
 
 import reclaim  # noqa: E402
 import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
@@ -257,6 +258,7 @@ def _build_dashboard(container):
             checked_label.set_text(view.health_time(at))
 
         async def do_check():
+            client = ui.context.client
             actor, ip = auth.username_for_record(), auth.client_ip()
             recheck_button.set_enabled(False)
             recheck_button.set_text("Checking...")
@@ -265,19 +267,22 @@ def _build_dashboard(container):
                     results = await nicegui_run.io_bound(
                         STORE.check_health, by=actor, ip=ip)
                 except data.ConfigError as exc:
-                    ui.notify(exc.title, type="negative", timeout=0,
-                              close_button=True)
+                    with on_page(client):
+                        ui.notify(exc.title, type="negative", timeout=0,
+                                  close_button=True)
                     return
                 except Exception as exc:
-                    ui.notify("Health check failed: %s" % exc,
-                              type="negative", timeout=0,
-                              close_button=True)
+                    with on_page(client):
+                        ui.notify("Health check failed: %s" % exc,
+                                  type="negative", timeout=0,
+                                  close_button=True)
                     return
                 _save_health(results, time.time())
                 # The tab may have changed while the check ran: keep the
                 # results for the next dashboard, paint only if still here.
-                if _still_shown(dots_row):
-                    paint_dots(results, _HEALTH["at"])
+                with on_page(client):
+                    if _still_shown(dots_row):
+                        paint_dots(results, _HEALTH["at"])
             finally:
                 if _still_shown(recheck_button):
                     recheck_button.set_text("Recheck")
@@ -767,26 +772,31 @@ def _build_review_table(container, kind, safe_items, held,
                 _say(rows_container, "A removal is already running - please "
                      "wait for it to finish.", type="warning")
                 return
+            client = ui.context.client
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
             started = time.time()
             out = None
+            notice = None  # (message, notify kwargs) shown after the await
             try:
                 out = await nicegui_run.io_bound(
                     STORE.remove_many, kind, items, by=actor, ip=ip)
             except broomarr.ServiceUnreachable as exc:
                 err = data.ServiceError.from_unreachable(exc)
-                _say(rows_container, "Run stopped: %s. %s"
-                     % (err.title, err.steps[0]), type="negative",
-                     timeout=0, close_button=True)
+                notice = ("Run stopped: %s. %s" % (err.title, err.steps[0]),
+                          {"type": "negative", "timeout": 0,
+                           "close_button": True})
             finally:
                 STORE.record_removal_actor(None, actor, since=started)
                 _execute_lock.release()
-            picker.picked.clear()
-            render_rows()
-            if refresh is not None:
-                refresh()
-            if out is not None:
-                picker.result(out)
+            with on_page(client):
+                if notice is not None:
+                    ui.notify(notice[0], **notice[1])
+                picker.picked.clear()
+                render_rows()
+                if refresh is not None:
+                    refresh()
+                if out is not None:
+                    picker.result(out)
 
         def keep_picked(items):
             def yes():
@@ -858,14 +868,23 @@ def _build_review_table(container, kind, safe_items, held,
                 return
             # Resolved before the await: render_rows() deletes the clicked
             # button and with it the slot context.
+            client = ui.context.client
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
             # The popup body is cleared when another poster opens mid-run,
             # so notifications go through the rows container, which stays.
+            # A re-render can delete the container too, so say() falls back
+            # to the page root (see on_page) in that case.
             host = rows_container
 
             def say(message, **kwargs):
-                with host:
-                    ui.notify(message, **kwargs)
+                if host.is_deleted:
+                    with client.layout:
+                        ui.notify(message, **kwargs)
+                else:
+                    with host:
+                        ui.notify(message, **kwargs)
+
+            notice = None  # (message, notify kwargs) shown after the await
 
             started = time.time()
             try:
@@ -877,27 +896,33 @@ def _build_review_table(container, kind, safe_items, held,
                         result, kinds=[kind_] * len(result["removed"]))
                     stay = ({} if tone == "positive"
                             else {"timeout": 0, "close_button": True})
-                    say(words, type=tone, **stay)
+                    notice = (words, dict(type=tone, **stay))
                 else:
-                    say("Nothing was removed - the item is no longer "
-                        "safe to delete. Scan again to refresh.",
-                        type="warning")
+                    notice = ("Nothing was removed - the item is no longer "
+                              "safe to delete. Scan again to refresh.",
+                              {"type": "warning"})
             except data.reclaim.ReclaimError as exc:
-                say("Run aborted: %s" % exc, type="negative")
+                notice = ("Run aborted: %s" % exc, {"type": "negative"})
             except broomarr.ServiceUnreachable as exc:
                 err = data.ServiceError.from_unreachable(exc)
-                say("Run stopped: %s. Anything already removed is in "
-                    "History. %s" % (err.title, err.steps[0]),
-                    type="negative", timeout=0, close_button=True)
+                notice = ("Run stopped: %s. Anything already removed is in "
+                          "History. %s" % (err.title, err.steps[0]),
+                          {"type": "negative", "timeout": 0,
+                           "close_button": True})
             finally:
                 # Also after an abort: whatever was removed has an owner.
                 STORE.record_removal_actor(None, actor, since=started)
                 _execute_lock.release()
-            render_rows()
-            if refresh is not None:
-                refresh()
+            # The page can be re-rendered during the run (tab switch, another
+            # poster), so the post-await UI goes through the live page root.
+            with on_page(client):
+                if notice is not None:
+                    say(notice[0], **notice[1])
+                render_rows()
+                if refresh is not None:
+                    refresh()
 
-        rows_container = ui.column().classes("w-full").props(
+        rows_container =ui.column().classes("w-full").props(
             "data-testid=table-%s" % kind)
 
         def render_rows():
@@ -1412,6 +1437,7 @@ def index(tab: str = "dashboard", title: str = ""):
             age_label = ui.label("").props("data-testid=scan-banner")
 
             async def do_rescan():
+                client = ui.context.client
                 actor, ip = auth.username_for_record(), auth.client_ip()
                 # Off the event loop: a full library scan can take minutes.
                 scan_button.set_enabled(False)
@@ -1421,18 +1447,23 @@ def index(tab: str = "dashboard", title: str = ""):
                         await nicegui_run.io_bound(STORE.run_scan,
                                                    by=actor, ip=ip)
                     _mark_health_stale()
-                    ui.notify("Scan complete.", type="positive")
+                    with on_page(client):
+                        ui.notify("Scan complete.", type="positive")
                 except data.ConfigError as exc:  # includes ServiceError
-                    ui.notify("%s. %s" % (exc.title, exc.steps[0]),
-                              type="negative", timeout=0, close_button=True)
+                    with on_page(client):
+                        ui.notify("%s. %s" % (exc.title, exc.steps[0]),
+                                  type="negative", timeout=0,
+                                  close_button=True)
                 except Exception as exc:
-                    ui.notify("Scan failed: %s" % exc, type="negative",
-                              timeout=0, close_button=True)
+                    with on_page(client):
+                        ui.notify("Scan failed: %s" % exc, type="negative",
+                                  timeout=0, close_button=True)
                 finally:
                     scan_button.set_text("Scan")
                     scan_button.set_enabled(True)
-                refresh_nav()
-                build_active_tab(client_id)
+                with on_page(client):
+                    refresh_nav()
+                    build_active_tab(client_id)
 
             scan_button.on_click(do_rescan)
 
