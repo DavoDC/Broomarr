@@ -75,10 +75,10 @@ SLATE_COLOR = "var(--slate)"
 RED_COLOR = "var(--red)"
 
 
-def _badge(text, color):
-    return ('<span style="background:%s;color:var(--on-accent);padding:1px 8px;'
-           'border-radius:10px;font-size:14px;font-weight:600;">%s</span>'
-           % (color, text))
+def _badge(text, color, pad="1px 8px", nowrap=""):
+    return ('<span style="background:%s;color:var(--on-accent);padding:%s;'
+           'border-radius:10px;font-size:14px;font-weight:600;%s">%s</span>'
+           % (color, pad, nowrap, text))
 
 
 # The tabs that show scan results, so carry the watcher and service warnings.
@@ -296,18 +296,20 @@ def _build_dashboard(container):
                     ).style("margin-top:10px;")
 
 
-def _reason_badge(safe, reasons):
-    if safe:
+def _reason_badge(kind, item):
+    """SAFE, CLOSE CALL (view.is_close_call, one line only) or BLOCKED."""
+    if item["safe"]:
         return _badge("SAFE", SAFE_COLOR)
-    if len(reasons) <= 1:
-        return _badge("CLOSE CALL", AMBER_COLOR)
+    if view.is_close_call(kind, item):
+        return _badge("CLOSE CALL", AMBER_COLOR, pad="1px 6px",
+                      nowrap="white-space:nowrap;")
     return _badge("BLOCKED", SLATE_COLOR)
 
 
-def _render_empty_state(kind, safe_items, blocked_items, scanned,
+def _render_empty_state(kind, safe_items, blocked_items, close_items, scanned,
                         show_blocked, query=""):
     state = view.empty_state(scanned, len(safe_items), len(blocked_items),
-                             show_blocked, query, 0)
+                             show_blocked, query, 0, n_close=len(close_items))
     key, message = state
     with ui.column().props("data-testid=empty-%s-%s" % (key, kind)).style(
             view._card_style("gap:4px;")):
@@ -370,7 +372,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"]))
             with ui.column().style("min-width:0;gap:6px;"):
                 if not item["safe"]:
-                    ui.html(_reason_badge(item["safe"], item["reasons"]))
+                    ui.html(_reason_badge(kind, item))
                 ui.label("Details").classes("font-bold").style(
                     "color:var(--text-secondary);font-size:17px;")
                 for label, value in view.evidence_facts(kind, item):
@@ -444,7 +446,7 @@ def _poster_tile(kind, item, is_removed, open_popup):
                 with ui.row().classes("items-center no-wrap").style(
                         "gap:6px;"):
                     ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
-                            else _reason_badge(item["safe"], item["reasons"]))
+                            else _reason_badge(kind, item))
                     ui.label("%.1f GB" % item["size_gb"]).style(
                         "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
@@ -578,7 +580,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 "text-xl font-bold")
             _summary_chips(chips)
         if not safe_items and not blocked_items:
-            _render_empty_state(kind, safe_items, blocked_items, scanned,
+            _render_empty_state(kind, safe_items, blocked_items, [], scanned,
                                 False)
             return
 
@@ -680,12 +682,17 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             # (or the CLI) shows as REMOVED straight away.
             removed = _removed_for(kind)
             with rows_container:
-                pool = safe_items + (blocked_items if show_all.value else [])
+                # Only close calls are listed from the blocked items; the
+                # rest are never shown in the grid.
+                close_items = [i for i in blocked_items
+                               if view.is_close_call(kind, i)]
+                pool = safe_items + (close_items if show_all.value else [])
                 query = (search.value or "").strip()
                 items = view.filter_sort(pool, query, sort.value)
                 if not items:
                     _render_empty_state(kind, safe_items, blocked_items,
-                                        scanned, show_all.value, query)
+                                        close_items, scanned, show_all.value,
+                                        query)
                     return
                 shown, left = view.page(items, shown_limit[0])
                 with perflog.timed("render-rows", items=len(shown)):

@@ -185,12 +185,16 @@ SETTINGS_CAPTION = ("Who must have watched something before it can be removed. "
                     "Change it in config/config.json.")
 
 
-def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
+def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible,
+                n_close=None):
     """Which kind of empty a review list is, as (key, message), or None when
     rows are visible. Four different situations that all render as an empty
     list must not look alike (docs/design/gui-design.md): never scanned,
     scanned with no candidates, scanned with nothing safe, everything
-    filtered out by the search box."""
+    filtered out by the search box. n_close is the close calls the list can
+    hold (None means all of n_blocked); only those are ever listed."""
+    if n_close is None:
+        n_close = n_blocked
     if n_visible:
         return None
     if not scanned:
@@ -206,10 +210,13 @@ def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible):
                 "Nothing matches \"%s\". Clear the search%s to see the "
                 "rest." % (query, "" if show_blocked
                            else " or tick Show close calls too"))
+    if not n_close:
+        return ("nothing-safe",
+                "The last scan found nothing safe to remove.")
     return ("nothing-safe",
             "The last scan found nothing safe to remove. "
             "%d close call(s) are hidden - tick Show close calls too "
-            "to see why each one is held back." % n_blocked)
+            "to see why each one is held back." % n_close)
 
 
 SORT_OPTIONS = {
@@ -281,6 +288,55 @@ def _watched_text(item):
     return when if days is None else "%s (%s)" % (when, how_long_ago(days))
 
 
+def watched_on_disk(item):
+    """Episodes on disk the watcher watched: the on-disk count less the
+    unwatched-on-disk list. None when the scan did not record either. The
+    scan's episodes_watched is not used: it also counts episodes no longer
+    on disk, so it can push a show over a threshold it has not reached."""
+    on_disk = item.get("episodes_on_disk")
+    unwatched = item.get("unwatched_on_disk")
+    if on_disk is None or unwatched is None:
+        return None
+    return on_disk - len(unwatched)
+
+
+# Scan reasons a close call may carry, per kind. Anything else (a keep tag, a
+# protected title, a doubtful identity, an unreadable value, a watch never
+# finished) is never a close call, so an unknown still blocks, and only blocks.
+CLOSE_CALL_REASONS = {
+    "tv": (r"^still airing", r"aired episode\(s\) never downloaded",
+           r"episode\(s\) not yet aired",
+           r"never watched \d+ episode\(s\) on disk",
+           r"^no last-view timestamp"),
+    "movie": (r"^not yet released",
+              r"^no last-view timestamp"),
+}
+
+
+def is_close_call(kind, item):
+    """True when a blocked item is a close call: exactly one scan reason, and
+    that reason is one CLOSE_CALL_REASONS allows. A TV show also needs at
+    least 80% of its on-disk episodes watched (whole-number arithmetic, so
+    no float edge). A movie needs the watcher to have finished it, which the
+    scan records as last_watched (set only for a finished watch). Display
+    only: this never changes safe or blocked."""
+    if item.get("safe"):
+        return False
+    reasons = list(item.get("reasons") or [])
+    if len(reasons) != 1:
+        return False
+    if not any(re.search(pattern, reasons[0])
+               for pattern in CLOSE_CALL_REASONS.get(kind, ())):
+        return False
+    if kind == "tv":
+        on_disk = item.get("episodes_on_disk")
+        watched = watched_on_disk(item)
+        if not on_disk or watched is None:
+            return False
+        return watched * 5 >= on_disk * 4
+    return bool(item.get("last_watched"))
+
+
 def evidence_facts(kind, item):
     """(label, value) pairs for the popup: only what the condition lines do
     not already say. A fact the scan did not record is left out, never
@@ -291,8 +347,11 @@ def evidence_facts(kind, item):
     if item.get("last_watched"):
         facts.append(("Last watched", _watched_text(item)))
     if kind == "tv" and item.get("episodes_on_disk") is not None:
-        facts.append(("Episodes", "%d on disk, %d watched" % (
-            item["episodes_on_disk"], item.get("episodes_watched", 0))))
+        text = "%d on disk" % item["episodes_on_disk"]
+        watched = watched_on_disk(item)
+        if watched is not None:
+            text += ", %d watched" % watched
+        facts.append(("Episodes", text))
     facts.append(("Size", "%.1f GB" % (item.get("size_gb") or 0)))
     return facts
 

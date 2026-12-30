@@ -35,16 +35,17 @@ def envelope(store, now=None):
 
 def build_status(store, tabs, demo=False, sha=None, build_id=None):
     """Counts per tab: dashboard = safe candidates (tv + movies), tv and
-    movies = items listed on the tab (safe + blocked), blocked = blocked
-    items across both, protected = titles kept by hand, history = removals.
+    movies = items listed on the tab (safe + close calls; the other blocked
+    items are never listed), blocked = every blocked item across both,
+    protected = titles kept by hand, history = removals.
     """
     scan = store.load_cached_scan() or {}
     tv = scan.get("tv") or {}
     movies = scan.get("movies") or {}
     counts = {
         "dashboard": len(tv.get("safe", [])) + len(movies.get("safe", [])),
-        "tv": len(tv.get("safe", [])) + len(tv.get("blocked", [])),
-        "movies": len(movies.get("safe", [])) + len(movies.get("blocked", [])),
+        "tv": _listed_count(scan, "tv"),
+        "movies": _listed_count(scan, "movies"),
         "blocked": len(tv.get("blocked", [])) + len(movies.get("blocked", [])),
         "protected": len(_protected(store)[0]),
         "history": len(store.history()),
@@ -85,10 +86,21 @@ def _row(kind_, item):
     }
 
 
-def _review_rows(scan, key, kind_):
+def _review_rows(scan, key, kind_, listed_only=True):
+    """A section's rows: every safe item, then its blocked items. With
+    listed_only (what a review tab paints) only the close calls among the
+    blocked; the Dashboard counts every blocked item, so it passes False."""
     section = (scan or {}).get(key) or {}
+    blocked = section.get("blocked", [])
+    if listed_only:
+        blocked = [i for i in blocked if view.is_close_call(kind_, i)]
     return ([_row(kind_, i) for i in section.get("safe", [])]
-            + [_row(kind_, i) for i in section.get("blocked", [])])
+            + [_row(kind_, i) for i in blocked])
+
+
+def _listed_count(scan, key):
+    """Items a review tab lists for one section: safe plus close calls."""
+    return len(_review_rows(scan, key, "tv" if key == "tv" else "movie"))
 
 
 def _count(rows, verdict):
@@ -154,10 +166,10 @@ def tab_state(store, tab, tab_labels):
         rows = _review_rows(scan, tab, "tv" if tab == "tv" else "movie")
         payload["rows"] = rows
         payload["counts"] = {"safe": _count(rows, "safe"),
-                             "blocked": _count(rows, "blocked")}
+                             "close_calls": _count(rows, "blocked")}
     elif tab == "dashboard":
-        tv = _review_rows(scan, "tv", "tv")
-        movies = _review_rows(scan, "movies", "movie")
+        tv = _review_rows(scan, "tv", "tv", listed_only=False)
+        movies = _review_rows(scan, "movies", "movie", listed_only=False)
         payload["counts"] = {
             "safe": _count(tv, "safe") + _count(movies, "safe"),
             "safe_tv": _count(tv, "safe"),

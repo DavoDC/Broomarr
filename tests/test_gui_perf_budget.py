@@ -11,9 +11,9 @@ def test_perf_450_is_a_registered_scenario():
     assert "perf-450" in demo.SCENARIOS
 
 
-def test_perf_450_has_450_movies_in_the_movies_tab(tmp_path):
+def test_perf_450_lists_the_300_watched_of_450_movies(tmp_path):
     st = demo.build(str(tmp_path), "perf-450")[0]
     state = status.tab_state(st, "movies", main.TAB_LABELS)
     fixture = [r for r in state["rows"] if r["title"].startswith("Fixture Film")]
-    assert len(fixture) == 450
-    assert len(state["rows"]) >= 450
+    assert len(fixture) == 300  # never-watched films are not close calls
+    assert len(state["rows"]) >= 300
