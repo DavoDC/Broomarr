@@ -4,6 +4,9 @@ Each test starts with a library that is safe, warms the clients the way a
 Scan does, changes ONE fact in Sonarr/Radarr/Tautulli, then presses Remove.
 The press must send no DELETE.
 """
+import json
+import re
+
 import pytest
 
 import reclaim
@@ -194,3 +197,18 @@ def test_no_metadata_lookup_for_a_show_that_cannot_be_safe():
     lib.fetch = recording
     lib.users_for(series, lib.watch_index(), [series])
     assert not [url for url in asked if "cmd=get_metadata" in url]
+
+
+def test_a_removal_record_says_which_build_deleted_it(tmp_path):
+    """Without it, nobody can tell afterwards which rules a delete ran."""
+    world = tv_world()
+    gone = set()
+    lib, movie_lib = make_libs(NOW, world["series"], {1: world["episodes"]},
+                               world["history"], removed_ids=gone)
+    queue = make_queue(tmp_path, NOW)
+    item = queue.flag("tv", 1, "A Show", 1000, make_evidence())
+    reclaim.execute(lib, movie_lib, queue, [item], lib.cfg,
+                    request=make_request(gone))
+    with open(queue.history_path, encoding="utf-8") as fh:
+        record = json.load(fh)[0]
+    assert re.fullmatch(r"[0-9a-f]{7,}(\+dirty)?", record["build"])

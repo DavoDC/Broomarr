@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 
 import broomarr
+import build
 
 SECONDS_PER_DAY = broomarr.SECONDS_PER_DAY
 
@@ -205,6 +206,7 @@ class Queue:
         record = self.items[item_id]
         record["state"] = "REMOVED"
         record["removed_at"] = self.now().timestamp()
+        record["build"] = build.STAMP
         self._dirty_ids.add(item_id)
         self._save()
         history = []
