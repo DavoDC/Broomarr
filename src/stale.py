@@ -13,6 +13,7 @@ against it. Anything unclear blocks.
 
 import collections
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 import functools
 import re
 
@@ -304,18 +305,23 @@ def _item(kind, record, facts):
     return item
 
 
+READS = 8
+
+
 def scan_list(lib, records, skip=()):
     """The stale items among `records` (the whole library), biggest first.
     `skip` holds ids the safe list already shows. Raises if the history
     cannot be read."""
     history = read_history(lib)
-    out = []
-    for record in records:
-        if record.get("id") in skip:
-            continue
-        ok, _, facts = stale_verdict(lib, record, history, records)
-        if ok:
-            out.append(_item(lib.KIND, record, facts))
+    wanted = [r for r in records if r.get("id") not in skip]
+    if lib.KIND == "movie" and wanted:
+        _unclaimed(lib, lib.movies(), history)  # once, before the threads
+    # Each title costs a request or two; overlapping them is most of the time.
+    with ThreadPoolExecutor(READS) as pool:
+        verdicts = list(pool.map(
+            lambda r: stale_verdict(lib, r, history, records), wanted))
+    out = [_item(lib.KIND, record, facts)
+           for record, (ok, _, facts) in zip(wanted, verdicts) if ok]
     return sorted(out, key=lambda i: -i["size_gb"])
 
 
