@@ -5,7 +5,7 @@ destructive action is still gated in reclaim.py.
 """
 import datetime
 import re
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import reclaim
 
@@ -416,12 +416,81 @@ def protected_rows(entries):
         except (OverflowError, OSError, ValueError):
             added = "unknown"
         row_id = protected_id(entry)
+        stable = entry.get("tvdbId" if entry["kind"] == "tv" else "tmdbId")
         rows.append({
             "kind": entry["kind"], "id": row_id, "title": entry["title"],
             "kind_label": "TV Show" if entry["kind"] == "tv" else "Movie",
             "added": added, "added_at": entry["added_at"],
+            "title_id": title_id(entry["kind"], {"tvdb_id": stable,
+                                                 "tmdb_id": stable}),
             "testid": "row-protected-%s-%s" % (entry["kind"], row_id)})
     return rows
+
+
+# Each title's own URL: ?tab=<tab>&title=<stable id>. The id is the tvdb id
+# for a show, the tmdb id for a movie, the history item id for History. Tabs
+# that mix shows and movies (Stale, Protected) name the kind too. The value
+# is only ever matched against known items; it is never echoed.
+MIXED_TITLE_TABS = ("stale", "protected")
+_TITLE_ID = r"[0-9]{1,12}"
+_MIXED_TITLE = re.compile(r"(tv|movie)-(%s)" % _TITLE_ID)
+_PLAIN_TITLE = re.compile(_TITLE_ID)
+
+
+def title_id(kind, item):
+    """The stable id a title's URL names as a string, or None. Only a
+    positive whole number (or a numeric history id) counts."""
+    if kind == "history":
+        value = item.get("item_id")
+        text = str(value) if isinstance(value, str) else ""
+        return text if _PLAIN_TITLE.fullmatch(text) else None
+    value = item.get("tvdb_id" if kind == "tv" else "tmdb_id")
+    if type(value) is int and value > 0:
+        return str(value)
+    return None
+
+
+def title_param(tab, kind, stable):
+    """The title= value for a popup on this tab, or None without a stable id."""
+    if stable in (None, ""):
+        return None
+    if tab in MIXED_TITLE_TABS:
+        return "%s-%s" % (kind, stable)
+    return str(stable)
+
+
+def title_url(tab, param=None):
+    """A relative URL for the tab, with its popup's title when one is given."""
+    query = [("tab", tab)] + ([("title", param)] if param else [])
+    return "/?" + urlencode(query)
+
+
+def parse_title(tab, raw):
+    """(kind, stable id) from a title= value for this tab, or None. The kind
+    is None on a tab that holds one kind only. Anything else is None."""
+    if not isinstance(raw, str):
+        return None
+    if tab in MIXED_TITLE_TABS:
+        match = _MIXED_TITLE.fullmatch(raw)
+        return (match.group(1), match.group(2)) if match else None
+    match = _PLAIN_TITLE.fullmatch(raw)
+    return (None, match.group(0)) if match else None
+
+
+def match_title(tab, raw, titles):
+    """The object whose (kind, stable id) the title= value names, from
+    `titles` as (kind, stable id, object) tuples, or None. A title no longer
+    in the list matches nothing, so the page just shows the tab."""
+    parsed = parse_title(tab, raw)
+    if parsed is None:
+        return None
+    kind, stable = parsed
+    for item_kind, item_stable, obj in titles:
+        if item_stable is None or item_stable != stable:
+            continue
+        if kind is None or kind == item_kind:
+            return obj
+    return None
 
 
 def page_title():

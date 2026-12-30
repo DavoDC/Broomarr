@@ -332,12 +332,43 @@ def _make_popup():
     """One dialog per list. Its body is rebuilt on each open by _fill_popup,
     so it always shows the item clicked and no state carries over."""
     dialog = ui.dialog().props("data-testid=item-popup")
+    client_id = _current_client_id()
+    # Closing any popup puts the plain tab URL back in the address bar.
+    dialog.on_value_change(
+        lambda e: None if e.value else _show_tab_url(client_id))
     with dialog:
         with ui.card().classes("bm-popup w-full").props(
                 "data-testid=item-popup-card").style(
                 "border-radius:6px;gap:10px;"):
             body = ui.column().classes("w-full").style("gap:10px;")
     return dialog, body
+
+
+def _replace_url(url):
+    """Swap the address bar's URL without a reload or a history entry."""
+    ui.run_javascript("history.replaceState(null, '', %s);" % json.dumps(url))
+
+
+def _link_title(kind, stable):
+    """While a title's popup is open its own URL is in the address bar."""
+    tab = tab_state_for(_current_client_id()).get("key")
+    param = view.title_param(tab, kind, stable)
+    if param is not None:
+        _replace_url(view.title_url(tab, param))
+
+
+def _show_tab_url(client_id):
+    key = tab_state_for(client_id).get("key")
+    if key:
+        _replace_url(view.title_url(key))
+
+
+def _pending_title(titles):
+    """The popup the page was opened on (?title=), matched on this tab against
+    `titles` as (kind, stable id, object); None when none matches. Reads only:
+    build_active_tab takes the value once, so a rebuild never reopens it."""
+    state = tab_state_for(_current_client_id())
+    return view.match_title(state.get("key"), state.get("open_title"), titles)
 
 
 def _popup_title(title, links):
@@ -753,7 +784,7 @@ def _build_review_table(container, kind, safe_items, held,
 
         visible = []  # the posters on screen, in reading order
 
-        def open_popup(item_, shift=False):
+        def open_popup(item_, shift=False, link=True):
             if picker.active:
                 picker.toggle(item_, visible, shift)
                 return
@@ -761,6 +792,8 @@ def _build_review_table(container, kind, safe_items, held,
                 _item_popup(popup_body, popup, kind, item_,
                             item_["id"] in _removed_for(kind), do_remove, keep)
             popup.open()
+            if link:  # on page load the URL already names it
+                _link_title(kind, view.title_id(kind, item_))
 
         def keep(kind_, item_):
             # Resolved before the redraw deletes the clicked button.
@@ -880,6 +913,10 @@ def _build_review_table(container, kind, safe_items, held,
         search.on_value_change(lambda _: fresh_list())
         sort.on_value_change(lambda _: fresh_list())
         render_rows()
+        match = _pending_title([(kind, view.title_id(kind, i), i)
+                                for i in safe_items])
+        if match is not None:
+            open_popup(match, link=False)
 
 
 def _build_tv(container):
@@ -963,7 +1000,7 @@ def _build_protected(container):
                                     row["title"]),
                 (STORE.cfg or {}).get("local_user_name"))
 
-        def open_popup(row, src):
+        def open_popup(row, src, link=True):
             kind = row["kind"]
             item = STORE.link_item(row)
             facts = [("Type", row["kind_label"]), ("Protected", row["added"]),
@@ -977,13 +1014,20 @@ def _build_protected(container):
                                              STORE.cfg or {}),
                           facts, [], action)
             popup.open()
+            if link:
+                _link_title(kind, row["title_id"])
 
+        rows = view.protected_rows(entries)
         with ui.element("div").classes("bm-posters"):
-            for row in view.protected_rows(entries):
+            for row in rows:
                 src = "/poster/%s/%s" % (row["kind"], row["id"])
                 _record_tile(row["testid"], row["title"], src, "KEPT",
                              row["added"], owner(row),
                              lambda r=row, s=src: open_popup(r, s))
+        match = _pending_title([(r["kind"], r["title_id"], r) for r in rows])
+        if match is not None:
+            open_popup(match, "/poster/%s/%s" % (match["kind"], match["id"]),
+                       link=False)
 
 
 def _build_history(container):
@@ -1002,7 +1046,7 @@ def _build_history(container):
             return
         popup, popup_body = _make_popup()
 
-        def open_popup(record, src):
+        def open_popup(record, src, link=True):
             facts, lines = view.history_detail(
                 record, (STORE.cfg or {}).get("local_user_name"))
             evidence = record.get("evidence") or {}
@@ -1015,6 +1059,8 @@ def _build_history(container):
             _record_popup(popup_body, popup, record["title"], src, links,
                           facts, lines)
             popup.open()
+            if link:
+                _link_title("history", view.title_id("history", record))
 
         with ui.element("div").classes("bm-posters"):
             for record in sorted(history,
@@ -1027,6 +1073,11 @@ def _build_history(container):
                     "row-history-%s" % record.get("item_id"), record["title"],
                     src, view.removed_badge(record), when, by,
                     lambda r=record, s=src: open_popup(r, s))
+        match = _pending_title([("history", view.title_id("history", r), r)
+                                for r in history])
+        if match is not None:
+            open_popup(match, "/poster-removed/%s" % match.get("item_id"),
+                       link=False)
 
 
 
@@ -1082,6 +1133,8 @@ def build_active_tab(client_id=None):
     if container is None or key is None:
         return
     container.clear()
+    # The ?title= the page opened with is used by the first build only.
+    state["open_title"] = state.pop("title", None)
     try:
         if key in REVIEW_KEYS:
             render_watcher_banner(container)
@@ -1091,6 +1144,7 @@ def build_active_tab(client_id=None):
     except data.ConfigError as exc:
         container.clear()
         render_config_error(exc, container)
+    state["open_title"] = None
     # Every queue change (flag, cancel, remove) ends in a rebuild, so the
     # sidebar count is refreshed here rather than only at page load.
     refresh_nav = state.get("refresh_nav")
@@ -1249,7 +1303,7 @@ app.add_api_route("/state/{tab}.json", tab_state_json, methods=["GET"])
 
 
 @ui.page("/")
-def index(tab: str = "dashboard"):
+def index(tab: str = "dashboard", title: str = ""):
     ui.add_head_html(tokens.style_block())
     ui.add_head_html(guard.token_meta())
     client = ui.context.client
@@ -1421,6 +1475,8 @@ def index(tab: str = "dashboard"):
                 tab_state_for(client_id)["container"] = content
 
     tab_state_for(client_id)["switch"] = switch
+    # Matched against the items by the tab's builder, never echoed.
+    tab_state_for(client_id)["title"] = title
     switch(tab, initial=True)
 
 

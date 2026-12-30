@@ -16,6 +16,7 @@
 - **Clear several at once:** press Select, tick posters (Shift-click for a whole range), check one summary, confirm once. It lists what went and what was skipped.
 - **Protect:** keep a favourite for good, tagged `keep` in Sonarr or Radarr so you can see it there.
 - **Explains itself:** every blocked title says why, and every change is logged with who made it (`data/logs/actions.log`).
+- **A link per title:** opening a title puts its own address in the browser bar, so pasting it or reloading opens that tab with the title's popup showing.
 - **Web interface and command line.** `--demo` tries it on invented data.
 
 ## What it checks
