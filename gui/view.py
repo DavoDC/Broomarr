@@ -483,19 +483,13 @@ def removed_badge(record):
     return DISK_WORDS.get(record.get("disk"), DISK_WORDS["unknown"])[0]
 
 
-# record["seerr"] (reclaim.set_seerr) -> (popup words, card badge). No value
-# when Seerr was not asked, so no row or badge.
+# record["seerr"] (reclaim.set_seerr) -> popup words. No value when Seerr was
+# not asked, so no row.
 SEERR_WORDS = {
-    "cleared": ("Cleared", "SEERR CLEARED"),
-    "absent": ("Not tracked there", "NOT IN SEERR"),
-    "failed": ("Not cleared, clear it by hand", "SEERR BY HAND"),
+    "cleared": "Cleared",
+    "absent": "Not tracked there",
+    "failed": "Not cleared, clear it by hand",
 }
-
-
-def seerr_badge(record):
-    """Card badge for the Seerr result, or None when there is none."""
-    words = SEERR_WORDS.get(record.get("seerr"))
-    return words[1] if words else None
 
 
 def history_detail(record, local_name=None):
@@ -518,7 +512,7 @@ def history_detail(record, local_name=None):
     facts.append(("Files", DISK_WORDS.get(record.get("disk"),
                                           DISK_WORDS["unknown"])[1]))
     if record.get("seerr") in SEERR_WORDS:
-        facts.append(("Seerr", SEERR_WORDS[record["seerr"]][0]))
+        facts.append(("Seerr", SEERR_WORDS[record["seerr"]]))
     facts += evidence_facts(kind, dict(evidence, size_gb=size_gb))
     complete = (isinstance(evidence.get("safe"), bool)
                 and isinstance(evidence.get("reasons"), list)

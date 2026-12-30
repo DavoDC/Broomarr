@@ -1,4 +1,4 @@
-"""History shows what happened in Seerr: a popup row beside Files, and a card badge."""
+"""History shows what happened in Seerr: a popup row beside Files."""
 import pytest
 
 from gui import view
@@ -19,14 +19,3 @@ def test_history_popup_has_a_seerr_row_beside_files(outcome, words):
 def test_history_popup_has_no_seerr_row_when_the_field_is_missing():
     facts = view.history_detail({"kind": "tv", "disk": "freed", "evidence": {}})[0]
     assert "Seerr" not in dict(facts)
-
-
-@pytest.mark.parametrize("outcome,badge", [
-    ("cleared", "SEERR CLEARED"), ("absent", "NOT IN SEERR"), ("failed", "SEERR BY HAND"),
-])
-def test_history_card_shows_the_seerr_status_too(outcome, badge):
-    assert view.seerr_badge({"seerr": outcome}) == badge
-
-
-def test_history_card_has_no_seerr_badge_when_the_field_is_missing():
-    assert view.seerr_badge({"disk": "freed"}) is None
