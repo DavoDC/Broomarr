@@ -16,6 +16,8 @@ anywhere in this file.
 
 import json
 import os
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -53,17 +55,42 @@ def _clear_seerr(cfg, record, live, disk, fetch, request, status):
                        request=request, status=status)
 
 
+# One lock for every read-merge-write of the queue and history files, shared
+# by all Queue objects in the process (the GUI makes a fresh one per call).
+_STORE_LOCK = threading.RLock()
+# Windows refuses os.replace while another handle holds the target open,
+# so a busy file gets a few short retries before the error is raised.
+_REPLACE_TRIES = 5
+
+
 def _atomic_write_json(path, data):
-    """Write JSON to path via a sibling temp file plus os.replace, so a
-    crash mid-write leaves either the old file or the new one, never a
-    half-written one. Never called with the target file open elsewhere.
+    """Write JSON to path via a uniquely named sibling temp file plus
+    os.replace, so a crash mid-write leaves either the old file or the new
+    one, never a half-written one. Each call gets its own temp name, so two
+    writers never share one file, and a PermissionError from os.replace is
+    retried briefly. The temp file is removed if the write never lands.
     """
     directory = os.path.dirname(path) or "."
     os.makedirs(directory, exist_ok=True)
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2)
-    os.replace(tmp_path, path)
+    fd, tmp_path = tempfile.mkstemp(prefix=os.path.basename(path) + ".",
+                                    suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        for attempt in range(1, _REPLACE_TRIES + 1):
+            try:
+                os.replace(tmp_path, path)
+                return
+            except PermissionError:
+                if attempt == _REPLACE_TRIES:
+                    raise
+                time.sleep(0.05 * attempt)
+    except BaseException:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def http_request(url, method, headers=None, payload=None):
@@ -136,31 +163,36 @@ class Queue:
         discarded. next_id only ever grows, so two instances flagging
         around the same time still land on distinct ids.
         """
-        on_disk_items, on_disk_next_id = {}, 1
-        if os.path.exists(self.path):
-            try:
-                with open(self.path, encoding="utf-8") as fh:
-                    on_disk = json.load(fh)
-                on_disk_items = on_disk.get("items", {})
-                on_disk_next_id = on_disk.get("next_id", 1)
-            except (json.JSONDecodeError, OSError):
-                # Same corrupt-file tolerance as _load() (audit finding): if the file
-                # on disk cannot be parsed, treat it as empty rather than letting a stale bad file block
-                # every future flag()/cancel()/mark_removed() forever.
-                # This instance's own in-memory items (self.items,
-                # self._next_id, both already validated at __init__ time)
-                # are what actually gets written below instead.
-                on_disk_items, on_disk_next_id = {}, self._next_id
+        with _STORE_LOCK:
+            on_disk_items, on_disk_next_id = {}, 1
+            if os.path.exists(self.path):
+                try:
+                    with open(self.path, encoding="utf-8") as fh:
+                        on_disk = json.load(fh)
+                    on_disk_items = on_disk.get("items", {})
+                    on_disk_next_id = on_disk.get("next_id", 1)
+                except json.JSONDecodeError:
+                    # Same corrupt-file tolerance as _load() (audit finding): a file
+                    # that cannot be parsed is treated as empty rather than letting a stale bad file block
+                    # every future flag()/cancel()/mark_removed() forever.
+                    # This instance's own in-memory items (self.items,
+                    # self._next_id, both already validated at __init__ time)
+                    # are what actually gets written below instead.
+                    # An unreadable file (OSError) is NOT treated as empty:
+                    # that would write back only this instance's items and
+                    # drop every other record, so the save raises instead.
+                    on_disk_items, on_disk_next_id = {}, self._next_id
 
-        merged_items = dict(on_disk_items)
-        for item_id in self._dirty_ids:
-            merged_items[item_id] = self.items[item_id]
-        merged_next_id = max(self._next_id, on_disk_next_id)
+            merged_items = dict(on_disk_items)
+            for item_id in self._dirty_ids:
+                merged_items[item_id] = self.items[item_id]
+            merged_next_id = max(self._next_id, on_disk_next_id)
 
-        _atomic_write_json(self.path,
-                           {"items": merged_items, "next_id": merged_next_id})
-        self.items = merged_items
-        self._next_id = merged_next_id
+            _atomic_write_json(self.path,
+                               {"items": merged_items,
+                                "next_id": merged_next_id})
+            self.items = merged_items
+            self._next_id = merged_next_id
 
     def flag(self, kind, service_id, title, size_bytes, evidence):
         """Add one item to the queue as PENDING. Writes no request to any
@@ -175,27 +207,45 @@ class Queue:
         delete already happened. Once that record is no longer PENDING
         (cancelled or removed), the same id is flaggable again.
         """
-        for existing_id, record in self.items.items():
-            if (record["state"] == "PENDING"
-                    and record["kind"] == kind
-                    and record["service_id"] == service_id):
-                return existing_id
+        with _STORE_LOCK:
+            # Another Queue may have flagged since this one loaded: take the
+            # file as truth before deduping and before choosing an id, or two
+            # Queues hand out the same id and one record overwrites the other.
+            self._reload_locked()
+            for existing_id, record in self.items.items():
+                if (record["state"] == "PENDING"
+                        and record["kind"] == kind
+                        and record["service_id"] == service_id):
+                    return existing_id
 
-        item_id = str(self._next_id)
-        self._next_id += 1
-        self.items[item_id] = {
-            "kind": kind,
-            "service_id": service_id,
-            "title": title,
-            "size_bytes": size_bytes,
-            "flagged_at": self.now().timestamp(),
-            "evidence": evidence,
-            "state": "PENDING",
-            "reason": None,
-        }
-        self._dirty_ids.add(item_id)
-        self._save()
-        return item_id
+            item_id = str(self._next_id)
+            self._next_id += 1
+            self.items[item_id] = {
+                "kind": kind,
+                "service_id": service_id,
+                "title": title,
+                "size_bytes": size_bytes,
+                "flagged_at": self.now().timestamp(),
+                "evidence": evidence,
+                "state": "PENDING",
+                "reason": None,
+            }
+            self._dirty_ids.add(item_id)
+            self._save()
+            return item_id
+
+    def _reload_locked(self):
+        """Adopt the on-disk items and next_id. Caller holds _STORE_LOCK.
+        A file that cannot be parsed leaves the in-memory view alone."""
+        if not os.path.exists(self.path):
+            return
+        try:
+            with open(self.path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except json.JSONDecodeError:
+            return
+        self.items = data.get("items", {})
+        self._next_id = max(self._next_id, data.get("next_id", 1))
 
     def cancel(self, item_id):
         """Mark a PENDING item CANCELLED without deleting anything. Always
@@ -228,34 +278,36 @@ class Queue:
         self._note(item_id, "seerr_id", tmdb_id)
 
     def _note(self, item_id, key, outcome):
-        self.items[item_id][key] = outcome
-        self._dirty_ids.add(item_id)
-        self._save()
-        with open(self.history_path, encoding="utf-8") as fh:
-            history = json.load(fh)
-        for entry in reversed(history):
-            if entry.get("item_id") == item_id:
-                entry[key] = outcome
-                break
-        _atomic_write_json(self.history_path, history)
+        with _STORE_LOCK:
+            self.items[item_id][key] = outcome
+            self._dirty_ids.add(item_id)
+            self._save()
+            with open(self.history_path, encoding="utf-8") as fh:
+                history = json.load(fh)
+            for entry in reversed(history):
+                if entry.get("item_id") == item_id:
+                    entry[key] = outcome
+                    break
+            _atomic_write_json(self.history_path, history)
 
     def mark_removed(self, item_id):
         """Move one item to REMOVED and append it to history, immediately
         after its delete is confirmed - never batched to the end of the
         run. See execute() interlock 7.
         """
-        record = self.items[item_id]
-        record["state"] = "REMOVED"
-        record["removed_at"] = self.now().timestamp()
-        record["build"] = build.STAMP
-        self._dirty_ids.add(item_id)
-        self._save()
-        history = []
-        if os.path.exists(self.history_path):
-            with open(self.history_path, encoding="utf-8") as fh:
-                history = json.load(fh)
-        history.append(dict(record, item_id=item_id))
-        _atomic_write_json(self.history_path, history)
+        with _STORE_LOCK:
+            record = self.items[item_id]
+            record["state"] = "REMOVED"
+            record["removed_at"] = self.now().timestamp()
+            record["build"] = build.STAMP
+            self._dirty_ids.add(item_id)
+            self._save()
+            history = []
+            if os.path.exists(self.history_path):
+                with open(self.history_path, encoding="utf-8") as fh:
+                    history = json.load(fh)
+            history.append(dict(record, item_id=item_id))
+            _atomic_write_json(self.history_path, history)
 
 
 def _fetch_single(lib, movie_lib, record):
@@ -518,6 +570,16 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
     max_bytes = cfg.get("max_bytes", DEFAULT_MAX_BYTES)
     now_ts = queue.now().timestamp()
 
+    def bookkeep(save, *args, record):
+        """One queue save after a real delete. A failure is logged here and
+        never raised: the delete already happened, so the run must go on."""
+        try:
+            save(*args)
+        except OSError as exc:
+            actionlog.log("bookkeeping", "failed", actor, ip,
+                          stage=save.__name__, error=str(exc),
+                          **_removal_details(record))
+
     # Interlock 1: scan freshness. A verdict computed before the watcher
     # started a rewatch must not be acted on days later.
     for item_id in item_ids:
@@ -621,11 +683,13 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
 
         # Interlock 7: record immediately, not at the end of the run, so
         # a crash mid-run leaves a truthful account of what is already gone.
-        queue.mark_removed(item_id)
+        # The delete has happened: a failed bookkeeping save below is logged
+        # and the run carries on, so the Seerr clear is never skipped.
+        bookkeep(queue.mark_removed, item_id, record=record)
         removed.append(item_id)
         disk[item_id] = disk_outcome(lib, movie_lib, record, folder,
                                      seen_before, sleep)
-        queue.set_disk(item_id, disk[item_id])
+        bookkeep(queue.set_disk, item_id, disk[item_id], record=record)
         actionlog.log("remove", "ok", actor, ip, result="removed",
                       **_removal_details(record))
 
@@ -633,9 +697,10 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
                                     seerr_fetch, request, seerr_status)
         if outcome:
             cleared[item_id] = (outcome, why)
-            queue.set_seerr(item_id, outcome)
+            bookkeep(queue.set_seerr, item_id, outcome, record=record)
             if outcome != "absent" and current.get("tmdbId"):
-                queue.set_seerr_id(item_id, current["tmdbId"])
+                bookkeep(queue.set_seerr_id, item_id, current["tmdbId"],
+                         record=record)
             actionlog.log("seerr-clear", "failed" if why else "ok", actor, ip,
                           result=outcome, error=why,
                           **_removal_details(record))
