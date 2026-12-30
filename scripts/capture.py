@@ -262,7 +262,10 @@ MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelect
               '[h,sd].forEach(function(r){if(!r)return;r.querySelectorAll("*").forEach(function(e){var cs=getComputedStyle(e);'
               'if(/auto|scroll/.test(cs.overflowX+cs.overflowY)&&(e.offsetWidth-e.clientWidth>1||e.offsetHeight-e.clientHeight>1))bad=true;});'
               'var cs=getComputedStyle(r);if(/auto|scroll/.test(cs.overflowX+cs.overflowY)&&r.scrollHeight>r.clientHeight+1)bad=true;});'
-              'var shortPage=c&&c.getBoundingClientRect().bottom+16<=innerHeight;'
+              # On a phone the footer flows under the content, so it counts.
+              'var f=document.querySelector(\'[data-testid="build-footer"]\');'
+              'var fh=f&&getComputedStyle(f).position==="static"?f.offsetHeight:0;'
+              'var shortPage=c&&c.getBoundingClientRect().bottom+16+fh<=innerHeight;'
               'if(shortPage&&d.scrollHeight>innerHeight+1)bad=true;'
               'd.setAttribute("data-chrome-scrollbar",bad?"yes":"no");'
               'var g=window.__debug,live=!!g&&["state","setTab","forceStatus","help"].every(function(m){return typeof g[m]==="function";});'

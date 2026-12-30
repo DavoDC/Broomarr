@@ -744,7 +744,7 @@ def _build_review_table(container, kind, safe_items, held,
         if top is not None:
             top()
         if stale and not safe_items:
-            noun = "movies" if kind == "movie" else "TV Shows"
+            noun = "Movies" if kind == "movie" else "TV Shows"
             ui.label("Could not build this list: %s" % stale_error
                      if stale_error else
                      "No unwatched %s." % noun if scanned else
