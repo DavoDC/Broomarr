@@ -551,8 +551,16 @@ def do_unprotect(row, host, after):
         after()
 
 
+def _summary_chips(chips):
+    """The count chips beside a review title (view.summary_chips)."""
+    with ui.row().classes("bm-chips").props("data-testid=summary-chips"):
+        for text, tone in chips:
+            ui.label(text).classes("bm-chip").style(
+                "background:%s;" % tokens.tone(tone))
+
+
 def _build_review_table(container, kind, safe_items, blocked_items,
-                        scanned=True):
+                        scanned=True, chips=()):
     # Per-build state: the checkbox below is the only thing that reads or
     # writes it, and every rebuild starts it unchecked.
     show_all_state = [False]
@@ -561,8 +569,10 @@ def _build_review_table(container, kind, safe_items, blocked_items,
     # Own copies: protecting a title drops it from these without a rebuild.
     safe_items, blocked_items = list(safe_items), list(blocked_items)
     with container:
-        ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
-            "text-xl font-bold")
+        with ui.row().classes("bm-title-row").props("data-testid=title-row"):
+            ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
+                "text-xl font-bold")
+            _summary_chips(chips)
         if not safe_items and not blocked_items:
             _render_empty_state(kind, safe_items, blocked_items, scanned,
                                 False)
@@ -704,7 +714,9 @@ def _build_tv(container):
     tv = (scan or {}).get("tv") or {}
     _build_review_table(container, "tv", tv.get("safe", []),
                         tv.get("blocked", []),
-                        scanned=scan is not None)
+                        scanned=scan is not None,
+                        chips=view.summary_chips(
+                            status.dashboard_stats(scan)["tv"]))
 
 
 def _build_movies(container):
@@ -720,7 +732,9 @@ def _build_movies(container):
                 return
     _build_review_table(container, "movie", (movies or {}).get("safe", []),
                         (movies or {}).get("blocked", []),
-                        scanned=scan is not None)
+                        scanned=scan is not None,
+                        chips=view.summary_chips(
+                            status.dashboard_stats(scan)["movies"]))
 
 
 def _build_protected(container):

@@ -414,6 +414,21 @@ def headline(scanned, safe, problem=None, in_flight=False):
     return ("Nothing needs you right now, %s." % ASSURANCE, "idle")
 
 
+def summary_chips(tiles):
+    """(text, tone) chips for the TV Shows and Movies title row, built from the
+    Dashboard's stat tiles for one kind (status.dashboard_stats). Empty when
+    nothing has been scanned, so no chip ever shows a number the Dashboard
+    does not show."""
+    by_name = {tile["id"].rsplit("-", 1)[1]: tile for tile in tiles or []}
+    if not by_name:
+        return []
+    total, safe, blocked, size = (by_name[n] for n in
+                                  ("total", "safe", "blocked", "reclaimable"))
+    return [("%s safe, %s" % (safe["value"], size["value"]), safe["tone"]),
+            ("%s %s" % (total["value"], total["label"]), total["tone"]),
+            ("%s blocked" % blocked["value"], blocked["tone"])]
+
+
 def health_time(at):
     """'checked 18:05' for the last Services check at epoch `at`; blank before any check."""
     if not at:
