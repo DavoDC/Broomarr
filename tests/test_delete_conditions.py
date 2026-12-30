@@ -130,3 +130,50 @@ def test_movie_fact_changed_since_the_scan_stops_the_delete(tmp_path, change,
 def test_movie_unchanged_is_deleted(tmp_path):
     result, calls, _ = press_movie(tmp_path, lambda w: None)
     assert result["removed"] and len(calls) == 1
+
+
+# One Sonarr series, but Tautulli history under its title also holds another
+# show (a remake, or one since removed from Sonarr).
+AIRED_2020 = 1577836800  # 2020-01-01, when episode() says they aired
+
+
+def keyed_row(ep, key, **fields):
+    return dict(history_row(ep=ep, **fields), grandparent_rating_key=key)
+
+
+def judge_tv(rows, guids, **series_fields):
+    """Verdict for a series whose two episodes are on disk. `guids` maps a
+    rating key to what Tautulli metadata lists; a missing key is unreadable."""
+    series = dict(series_row(), tvdbId=100, **series_fields)
+    lib, _ = make_libs(NOW, [series], {1: [episode(1, 1), episode(1, 2)]},
+                       rows)
+    fetch = lib.fetch
+
+    def with_metadata(url, headers=None):
+        if "cmd=get_metadata" not in url:
+            return fetch(url, headers)
+        key = int(url.split("rating_key=")[1].split("&")[0])
+        return {"response": {"result": "success",
+                             "data": {"guids": guids[key]}}}
+
+    lib.fetch = with_metadata
+    users = lib.users_for(series, lib.watch_index(), [series])
+    return lib.verdict(series, users)
+
+
+@pytest.mark.parametrize("rows,guids,safe", [
+    ([keyed_row(1, 7), keyed_row(2, 7)], {7: ["tvdb://100"]}, True),
+    ([keyed_row(1, 7), keyed_row(2, 7)], {7: ["tvdb://999"]}, False),
+    ([keyed_row(1, 7), keyed_row(2, 8)],
+     {7: ["tvdb://100"], 8: ["tvdb://999"]}, False),
+    ([keyed_row(1, 7), keyed_row(2, 7)], {}, True),
+    ([keyed_row(1, 7), keyed_row(2, 7)], {7: ["imdb://tt5"]}, True),
+    ([keyed_row(1, 7), keyed_row(2, 7, stopped=AIRED_2020 - 40 * 86400)],
+     {}, False),
+    ([keyed_row(1, 7), keyed_row(2, 7, stopped=AIRED_2020 - 3600)], {}, True),
+], ids=["same-show", "other-show", "one-episode-from-other-show",
+        "metadata-unreadable", "no-shared-id-kind", "watched-before-it-aired",
+        "within-a-day-of-air"])
+def test_only_this_shows_watches_count(rows, guids, safe):
+    got, reasons = judge_tv(rows, guids)
+    assert got is safe, reasons

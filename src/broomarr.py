@@ -135,7 +135,8 @@ class WatchIndex(dict):
     """watch_index() result: {title_lower: {user: {...}}}, plus `by_key`,
     the same history split by Tautulli grandparent rating key:
     {title_lower: {rating_key_or_None: {user: {...}}}}. by_key is what lets
-    users_for() tell two same-titled shows apart.
+    users_for() tell two same-titled shows apart. Each TV entry also has
+    "when": {(season, episode): latest watch epoch}.
     """
 
     def __init__(self, *args, **kwargs):
@@ -496,15 +497,17 @@ class Library(_ServiceClient):
             ep = _to_int(row.get("media_index"))
             if season is None or ep is None:
                 continue
-            user = index.setdefault(show.lower(), {}).setdefault(
-                row["friendly_name"], {"eps": set(), "last": 0})
-            user["eps"].add((season, ep))
-            user["last"] = max(user["last"], row.get("stopped") or 0)
-            keyed = index.by_key.setdefault(show.lower(), {}).setdefault(
-                row.get("grandparent_rating_key"), {}).setdefault(
-                row["friendly_name"], {"eps": set(), "last": 0})
-            keyed["eps"].add((season, ep))
-            keyed["last"] = max(keyed["last"], row.get("stopped") or 0)
+            stopped = row.get("stopped") or 0
+            for users in (
+                    index.setdefault(show.lower(), {}),
+                    index.by_key.setdefault(show.lower(), {}).setdefault(
+                        row.get("grandparent_rating_key"), {})):
+                user = users.setdefault(row["friendly_name"],
+                                        {"eps": set(), "last": 0, "when": {}})
+                user["eps"].add((season, ep))
+                user["last"] = max(user["last"], stopped)
+                user["when"][season, ep] = max(
+                    user["when"].get((season, ep), 0), stopped)
         return index
 
     def _guid_ids(self, rating_key):
@@ -540,9 +543,38 @@ class Library(_ServiceClient):
                 ids.add((kind, str(value).strip().lower()))
         return ids
 
+    def _without_other_shows(self, series, title, index):
+        """History under this title, minus rating keys whose ids positively
+        differ from the series: a shared id kind and no id in common. Keys
+        whose metadata cannot be read are kept.
+        """
+        by_key = getattr(index, "by_key", {}).get(title, {})
+        ids = self._series_ids(series)
+        kinds = {kind for kind, _ in ids}
+
+        def foreign(key):
+            found = self._guid_ids(key) if ids else None
+            return (bool(found) and not ids & found
+                    and any(kind in kinds for kind, _ in found))
+
+        kept = [users for key, users in by_key.items() if not foreign(key)]
+        if len(kept) == len(by_key):
+            return index.get(title, {})
+        merged = {}
+        for users in kept:
+            for name, data in users.items():
+                user = merged.setdefault(
+                    name, {"eps": set(), "last": 0, "when": {}})
+                user["eps"] |= data["eps"]
+                user["last"] = max(user["last"], data["last"])
+                for ep, stopped in data["when"].items():
+                    user["when"][ep] = max(user["when"].get(ep, 0), stopped)
+        return merged
+
     def users_for(self, series, index, all_series):
         """The watch history for ONE Sonarr series. A title that appears
-        once in Sonarr joins by lowercased title exactly as before. When two
+        once in Sonarr joins by lowercased title, dropping history whose ids
+        belong to a different show. When two
         or more Sonarr series share a title, title cannot tell their
         histories apart, so the join goes by id instead: the series own
         tvdb/tmdb/imdb id against the guids Tautulli metadata lists for
@@ -555,7 +587,8 @@ class Library(_ServiceClient):
         siblings = [s for s in all_series
                     if (s.get("title") or "").strip().lower() == title]
         if len(siblings) <= 1:
-            return index.get(series["title"].lower(), {})
+            return self._without_other_shows(
+                series, series["title"].lower(), index)
         by_key = getattr(index, "by_key", {}).get(title, {})
         if not by_key:
             return {}  # no history at all for this title: verdict blocks
@@ -613,6 +646,8 @@ class Library(_ServiceClient):
                 "Sonarr returned no episodes for series %s, which is not "
                 "a fact about the series" % series_id)
         missing, upcoming, on_disk_eps = [], [], set()
+        air_times = self.__dict__.setdefault("_air_times", {})
+        air_times[series_id] = {}
         for episode in response:
             season = _to_int(episode.get("seasonNumber"))
             if season is None:
@@ -621,12 +656,13 @@ class Library(_ServiceClient):
                     "series %s" % series_id)
             if season == 0:
                 continue
-            aired = False
+            aired, air_time = False, None
             air_date = episode.get("airDateUtc")
             if air_date:
                 try:
-                    aired = datetime.datetime.fromisoformat(
-                        air_date.replace("Z", "+00:00")) <= now
+                    air_time = datetime.datetime.fromisoformat(
+                        air_date.replace("Z", "+00:00"))
+                    aired = air_time <= now
                 except ValueError:
                     aired = False
             label = "S%02dE%02d" % (season, episode.get("episodeNumber", 0))
@@ -642,8 +678,9 @@ class Library(_ServiceClient):
             else:
                 # Sonarr already returns ints here; coerce anyway so both
                 # sides of the join in verdict() are guaranteed comparable.
-                on_disk_eps.add((_to_int(season),
-                                _to_int(episode.get("episodeNumber"))))
+                key = (season, _to_int(episode.get("episodeNumber")))
+                on_disk_eps.add(key)
+                air_times[series_id][key] = air_time.timestamp()
         return missing, upcoming, on_disk_eps
 
     def verdict(self, series, users, deep=True):
@@ -716,7 +753,16 @@ class Library(_ServiceClient):
                 reasons.append("no episodes with files found on disk, "
                                "nothing to verify against.")
             else:
-                unwatched = sorted(on_disk_eps - users[watcher]["eps"])
+                # A watch from before the episode aired was of something
+                # else with the same title. A day of slack covers air dates
+                # that are out by a timezone.
+                aired_at = self._air_times[series["id"]]
+                when = users[watcher].get("when", {})
+                watched = {
+                    ep for ep in users[watcher]["eps"]
+                    if not (when.get(ep) and ep in aired_at
+                            and when[ep] < aired_at[ep] - 86400)}
+                unwatched = sorted(on_disk_eps - watched)
                 if unwatched:
                     labels = ["S%02dE%02d" % (s, e) for s, e in unwatched]
                     reasons.append(
