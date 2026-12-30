@@ -549,6 +549,8 @@ class Library(_ServiceClient):
         whose metadata cannot be read are kept.
         """
         by_key = getattr(index, "by_key", {}).get(title, {})
+        if series.get("ended") is not True:
+            return index.get(title, {})  # blocked anyway: no lookups
         ids = self._series_ids(series)
         kinds = {kind for kind, _ in ids}
 

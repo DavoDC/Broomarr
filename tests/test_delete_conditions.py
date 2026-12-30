@@ -177,3 +177,20 @@ def judge_tv(rows, guids, **series_fields):
 def test_only_this_shows_watches_count(rows, guids, safe):
     got, reasons = judge_tv(rows, guids)
     assert got is safe, reasons
+
+
+def test_no_metadata_lookup_for_a_show_that_cannot_be_safe():
+    """A show that has not ended is blocked whatever its history says, so the
+    scan does not spend a Tautulli call telling its watches apart."""
+    series = dict(series_row(), tvdbId=100, ended=False, status="continuing")
+    lib, _ = make_libs(NOW, [series], {1: [episode(1, 1)]},
+                       [keyed_row(1, 7)])
+    fetch, asked = lib.fetch, []
+
+    def recording(url, headers=None):
+        asked.append(url)
+        return fetch(url, headers)
+
+    lib.fetch = recording
+    lib.users_for(series, lib.watch_index(), [series])
+    assert not [url for url in asked if "cmd=get_metadata" in url]
