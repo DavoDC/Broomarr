@@ -1092,8 +1092,8 @@ def poster(kind: str, item_id: str):
     if kind not in posters.KINDS or number is None:
         return Response("not found", status_code=404, media_type="text/plain")
     body, content_type = posters.fetch(STORE, kind, number)
-    return Response(body, media_type=content_type,
-                    headers={"Cache-Control": "private, max-age=300"})
+    return Response(body, media_type=content_type, headers={
+        "Cache-Control": posters.cache_control(content_type)})
 
 
 app.add_api_route("/poster/{kind}/{item_id}", poster, methods=["GET"])
@@ -1110,8 +1110,8 @@ def removed_poster(item_id: str):
     if record is None:
         return Response("not found", status_code=404, media_type="text/plain")
     body, content_type = posters.removed_cover(STORE, record)
-    return Response(body, media_type=content_type,
-                    headers={"Cache-Control": "private, max-age=300"})
+    return Response(body, media_type=content_type, headers={
+        "Cache-Control": posters.cache_control(content_type)})
 
 
 app.add_api_route("/poster-removed/{item_id}", removed_poster, methods=["GET"])

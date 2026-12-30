@@ -120,6 +120,13 @@ def placeholder(kind, item_id, title):
     return svg.encode("utf-8"), "image/svg+xml"
 
 
+def cache_control(content_type):
+    """Real art may be kept a few minutes; a placeholder (our only SVG) never,
+    so a fixed or recovered cover shows on the next load."""
+    return ("no-store" if content_type == "image/svg+xml"
+            else "private, max-age=300")
+
+
 def placeholder_uri(kind, item_id, title):
     """The placeholder tile as a data: URI, for a title with no cover left."""
     body, ctype = placeholder(kind, item_id, title)

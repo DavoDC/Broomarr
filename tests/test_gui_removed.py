@@ -95,6 +95,11 @@ def test_two_titles_of_one_name_are_told_apart_by_id(state, kind, key, field):
     assert calls[-1][0] == "https://art.example/old.jpg"
 
 
+def test_a_placeholder_is_never_cached_by_the_browser():
+    assert posters.cache_control("image/svg+xml") == "no-store"
+    assert "max-age=" in posters.cache_control("image/jpeg")
+
+
 def test_demo_never_looks_a_removed_cover_up(state, monkeypatch):
     monkeypatch.setattr(posters, "DEMO", True)
     calls = []
