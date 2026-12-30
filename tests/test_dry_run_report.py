@@ -32,7 +32,7 @@ CONFIG = {
 
 
 def episode(season, number, has_file=True, aired=True):
-    when = NOW - datetime.timedelta(days=30 if aired else -30)
+    when = NOW - datetime.timedelta(days=400 if aired else -30)
     return {
         "seasonNumber": season,
         "episodeNumber": number,
