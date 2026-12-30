@@ -33,7 +33,7 @@ def test_unknown_tab_is_none(seeded):
 def test_counts_agree_with_status_counts(seeded):
     counts = status.build_status(seeded, list(main.TAB_LABELS))["counts"]
     tv = status.tab_state(seeded, "tv", main.TAB_LABELS)
-    assert tv["counts"]["safe"] + tv["counts"]["close_calls"] == counts["tv"]
+    assert tv["counts"]["safe"] == counts["tv"]
     assert len(tv["rows"]) == counts["tv"]
     hist = status.tab_state(seeded, "history", main.TAB_LABELS)
     assert len(hist["rows"]) == counts["history"]

@@ -278,9 +278,9 @@ def _build_dashboard(container):
                 tiles = {t["id"]: t for t in state["stats"][key]}
                 if not tiles:
                     continue
-                total, safe, blocked, size = (
+                safe, size = (
                     tiles["%s-%s" % (key, n)] for n in
-                    ("total", "safe", "blocked", "reclaimable"))
+                    ("safe", "reclaimable"))
                 with ui.column().classes("bm-tile"):
                     ui.label(title).classes("bm-section")
                     ui.label(size["value"]).classes("bm-num").style(
@@ -288,31 +288,15 @@ def _build_dashboard(container):
                         "data-testid=stat-%s" % size["id"])
                     ui.label("%s %s" % (safe["value"], safe["label"])).props(
                         "data-testid=stat-%s" % safe["id"])
-                    with ui.row().classes("bm-cap").style("gap:16px;"):
-                        for tile in (total, blocked):
-                            ui.label("%s %s" % (tile["value"],
-                                                tile["label"])).props(
-                                "data-testid=stat-%s" % tile["id"])
                     ui.button(review, on_click=lambda _, k=key: (
                         ui.navigate.to("/?tab=%s" % k))).props(
                         "unelevated no-caps data-testid=review-%s" % key
                     ).style("margin-top:10px;")
 
 
-def _reason_badge(kind, item):
-    """SAFE, CLOSE CALL (view.is_close_call, one line only) or BLOCKED."""
-    if item["safe"]:
-        return _badge("SAFE", SAFE_COLOR)
-    if view.is_close_call(kind, item):
-        return _badge("CLOSE CALL", AMBER_COLOR, pad="1px 6px",
-                      nowrap="white-space:nowrap;")
-    return _badge("BLOCKED", SLATE_COLOR)
-
-
-def _render_empty_state(kind, safe_items, blocked_items, close_items, scanned,
-                        show_blocked, query=""):
-    state = view.empty_state(scanned, len(safe_items), len(blocked_items),
-                             show_blocked, query, 0, n_close=len(close_items))
+def _render_empty_state(kind, safe_items, held, scanned, query=""):
+    """`held` is how many items the scan held back; they are never listed."""
+    state = view.empty_state(scanned, len(safe_items), held, query, 0)
     key, message = state
     with ui.column().props("data-testid=empty-%s-%s" % (key, kind)).style(
             view._card_style("gap:4px;")):
@@ -431,8 +415,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     """The popup for one item in three columns: poster, scanned facts, one
     line per condition (view.condition_lines). No fact appears twice. The
     buttons sit along the bottom: Remove (only for a safe item, an admin, not
-    yet removed; this popup is the confirm step), Protect and Close.
-    `on_remove` is None for a close call (blocked item)."""
+    yet removed; this popup is the confirm step), Protect and Close."""
     body.clear()
     admin = auth.is_admin()
     show_remove = on_remove is not None and view.can_remove(
@@ -445,8 +428,6 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
             ui.element("img").classes("bm-detail-poster").props(
                 'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"]))
             with ui.column().style("min-width:0;gap:6px;"):
-                if not item["safe"]:
-                    ui.html(_reason_badge(kind, item))
                 _popup_facts(view.evidence_facts(kind, item))
                 if removed:
                     ui.label("Removed - scan to refresh").props(
@@ -486,7 +467,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
 
 
 def _poster_tile(kind, item, open_popup):
-    """One grid cell: the poster (lazy, 2:3), a safe or blocked badge with the
+    """One grid cell: the poster (lazy, 2:3), a SAFE badge with the
     size, and a round Handle button over the top right of the poster; no
     title text (hover shows it). The tile and Handle
     open the same popup; Remove and Protect live there, not on the card."""
@@ -506,7 +487,7 @@ def _poster_tile(kind, item, open_popup):
             with ui.column().style("padding:6px 8px;gap:2px;min-width:0;"):
                 with ui.row().classes("items-center no-wrap").style(
                         "gap:6px;"):
-                    ui.html(_reason_badge(kind, item))
+                    ui.html(_badge("SAFE", SAFE_COLOR))
                     ui.label("%.1f GB" % item["size_gb"]).style(
                         "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
@@ -622,15 +603,13 @@ def _summary_chips(chips):
                 "background:%s;" % tokens.tone(tone))
 
 
-def _build_review_table(container, kind, safe_items, blocked_items,
+def _build_review_table(container, kind, safe_items, held,
                         scanned=True, chips=()):
-    # Per-build state: the checkbox below is the only thing that reads or
-    # writes it, and every rebuild starts it unchecked.
-    show_all_state = [False]
     # How many posters are painted; 'Show more' raises it by one batch.
     shown_limit = [view.BATCH]
-    # Own copies: protecting a title drops it from these without a rebuild.
-    safe_items, blocked_items = list(safe_items), list(blocked_items)
+    # Own copy: protecting a title drops it from this without a rebuild.
+    # Only safe items are listed; `held` counts the rest (never shown).
+    safe_items = list(safe_items)
     with container:
         with ui.row().classes("bm-title-row").props("data-testid=title-row"):
             ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
@@ -638,9 +617,8 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             chip_host = ui.element("div")
             with chip_host:
                 _summary_chips(chips)
-        if not safe_items and not blocked_items:
-            _render_empty_state(kind, safe_items, blocked_items, [], scanned,
-                                False)
+        if not safe_items and not held:
+            _render_empty_state(kind, safe_items, held, scanned)
             return
 
         with ui.row().classes("w-full items-center"):
@@ -651,9 +629,6 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                              label="Sort").props(
                 "dense outlined data-testid=sort-%s" % kind).style(
                 "min-width:200px;")
-            show_all = ui.checkbox(
-                "Show close calls", value=show_all_state[0]).props(
-                "data-testid=show-close-calls-%s" % kind)
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
@@ -670,8 +645,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
 
             def kept(gone):
-                for pool in (safe_items, blocked_items):
-                    pool[:] = [i for i in pool if i["id"] != gone["id"]]
+                safe_items[:] = [i for i in safe_items if i["id"] != gone["id"]]
                 render_rows()
                 if refresh is not None:
                     refresh()
@@ -730,30 +704,21 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             "data-testid=table-%s" % kind)
 
         def render_rows():
-            show_all_state[0] = show_all.value
             rows_container.clear()
             # Re-read the queue fresh so an item removed here, from another
             # tab or by the CLI leaves the list straight away.
             removed = _removed_for(kind)
-            for listed in (safe_items, blocked_items):
-                listed[:] = [i for i in listed if i["id"] not in removed]
+            safe_items[:] = [i for i in safe_items if i["id"] not in removed]
             chip_host.clear()
             with chip_host:
                 _summary_chips(view.summary_chips(status.dashboard_stats(
                     STORE.load_cached_scan())[
                         "movies" if kind == "movie" else kind]))
             with rows_container:
-                # Only close calls are listed from the blocked items; the
-                # rest are never shown in the grid.
-                close_items = [i for i in blocked_items
-                               if view.is_close_call(kind, i)]
-                pool = safe_items + (close_items if show_all.value else [])
                 query = (search.value or "").strip()
-                items = view.filter_sort(pool, query, sort.value)
+                items = view.filter_sort(safe_items, query, sort.value)
                 if not items:
-                    _render_empty_state(kind, safe_items, blocked_items,
-                                        close_items, scanned, show_all.value,
-                                        query)
+                    _render_empty_state(kind, safe_items, held, scanned, query)
                     return
                 shown, left = view.page(items, shown_limit[0])
                 with perflog.timed("render-rows", items=len(shown)):
@@ -770,11 +735,10 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                         "outline no-caps data-testid=show-more-%s" % kind)
 
         def fresh_list():
-            # A new search, sort or close-calls tick starts from the first batch.
+            # A new search or sort starts from the first batch.
             shown_limit[0] = view.BATCH
             render_rows()
 
-        show_all.on_value_change(lambda _: fresh_list())
         search.on_value_change(lambda _: fresh_list())
         sort.on_value_change(lambda _: fresh_list())
         render_rows()
@@ -784,7 +748,7 @@ def _build_tv(container):
     scan = STORE.load_cached_scan()
     tv = (scan or {}).get("tv") or {}
     _build_review_table(container, "tv", tv.get("safe", []),
-                        tv.get("blocked", []),
+                        len(tv.get("blocked", [])),
                         scanned=scan is not None,
                         chips=view.summary_chips(
                             status.dashboard_stats(scan)["tv"]))
@@ -802,7 +766,7 @@ def _build_movies(container):
                         "radarr_api_key to enable this tab.")
                 return
     _build_review_table(container, "movie", (movies or {}).get("safe", []),
-                        (movies or {}).get("blocked", []),
+                        len((movies or {}).get("blocked", [])),
                         scanned=scan is not None,
                         chips=view.summary_chips(
                             status.dashboard_stats(scan)["movies"]))

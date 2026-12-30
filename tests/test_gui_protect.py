@@ -96,7 +96,9 @@ def test_counts_lists_and_reclaimable_drop_without_a_rescan(seeded):
     assert item["id"] not in [r["id"] for r in rows]
     now = status.tab_state(store, "dashboard", LABELS)
     assert now["counts"]["safe"] == stats["counts"]["safe"] - 1
-    assert now["stats"]["tv"][3] != stats["stats"]["tv"][3]
+    tile = {t["id"]: t["value"] for t in now["stats"]["tv"]}
+    old = {t["id"]: t["value"] for t in stats["stats"]["tv"]}
+    assert tile["tv-reclaimable"] != old["tv-reclaimable"]
 
 
 def test_a_protected_blocked_title_leaves_the_review_rows(seeded):
@@ -251,7 +253,7 @@ def test_popup_is_one_press_with_protect_and_close_and_no_tickbox():
 def test_popup_shows_size_once_and_no_safe_badge():
     body = _body(_read("main.py"), "def _item_popup(")
     assert "size_gb" not in body
-    assert 'if not item["safe"]:' in body
+    assert 'view.can_remove(' in body and 'item["safe"], admin, removed' in body
 
 
 def test_popup_is_about_1080px_in_three_columns_and_stacks_on_a_phone():

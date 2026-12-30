@@ -6,8 +6,8 @@ browser, and prints the median of three runs as a table. Each timing runs
 from the click or input until the change is on screen and one paint frame
 has passed, so it includes the server round trip the user feels.
 
-Actions: open the Movies tab, tick "Show close calls", type in search, change
-sort, open a poster popup. Writes nothing into captures/. Server-side timings
+Actions: open the Movies tab, type in search, change sort, open a poster
+popup. Writes nothing into captures/. Server-side timings
 go to data/logs/perf.jsonl (see gui/perflog.py).
 
 Usage: python scripts/perf_review.py [--runs 3]
@@ -24,8 +24,6 @@ import capture  # noqa: E402  (same browser and demo server as scripts/capture.p
 
 SCENARIO = "perf-450"
 ROWS = 'document.querySelectorAll(\'[data-testid^="row-movie-"]\')'
-NOTE_VISIBLE = ("(function(){var n=document.querySelector('[data-testid=\"close-calls-note\"]');"
-                "return !!n&&n.offsetParent!==null;})()")
 FIRST_ROW ='document.querySelector(\'[data-testid^="row-movie-"]\')'
 SET_VALUE = ("var box=document.querySelector('[data-testid=\"search-movie\"]');"
              "var el=box&&box.matches('input')?box:box.querySelector('input');"
@@ -39,10 +37,6 @@ STEPS = (
     ("open Movies tab", None,
      "document.querySelector('[data-testid=\"tab-movies\"]').click();",
      ROWS + ".length>0"),
-    ("tick Show close calls", None,
-     "window.__pc=" + ROWS + ".length;"
-     "document.querySelector('[data-testid=\"show-close-calls-movie\"]').click();",
-     NOTE_VISIBLE),
     ("type in search", None,
      "window.__pc=" + ROWS + ".length;" + (SET_VALUE % "'Fixture Film 04'"),
      ROWS + ".length!==window.__pc"),
@@ -72,10 +66,6 @@ TIMED_TEMPLATE = ("(async function(){var t=performance.now();try{%(body)s}"
                   "await new Promise(function(r){requestAnimationFrame(function(){setTimeout(r,0);});});"
                   "return performance.now()-t;})()")
 
-PREP_CLOSE_CALLS = ("(function(){var cb=document.querySelector('[data-testid=\"show-close-calls-movie\"]');"
-                    "return !!cb;})()")
-
-
 def run_js(session, expression, timeout=30.0):
     res = session.call("Runtime.evaluate", {"expression": expression, "awaitPromise": True,
                                             "returnByValue": True}, timeout=timeout)
@@ -97,8 +87,6 @@ def one_run(browser, base):
             run_js(session, prep)
         if label == "change sort":
             run_js(session, PREP_SORT_MENU)
-        if label == "tick Show close calls" and not session.evaluate(PREP_CLOSE_CALLS):
-            raise OSError("Show close calls checkbox is missing")
         value = run_js(session, TIMED_TEMPLATE % {"body": body, "cond": cond})
         if not isinstance(value, (int, float)):
             raise OSError("%s did not finish: %s" % (label, value))

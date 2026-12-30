@@ -197,38 +197,29 @@ SETTINGS_CAPTION = ("Who must have watched something before it can be removed. "
                     "Change it in config/config.json.")
 
 
-def empty_state(scanned, n_safe, n_blocked, show_blocked, query, n_visible,
-                n_close=None):
+def empty_state(scanned, n_safe, n_held, query, n_visible):
     """Which kind of empty a review list is, as (key, message), or None when
     rows are visible. Four different situations that all render as an empty
     list must not look alike (docs/design/gui-design.md): never scanned,
     scanned with no candidates, scanned with nothing safe, everything
-    filtered out by the search box. n_close is the close calls the list can
-    hold (None means all of n_blocked); only those are ever listed."""
-    if n_close is None:
-        n_close = n_blocked
+    filtered out by the search box. n_held is how many items the scan held
+    back; they are never listed, the count only tells 'no candidates' apart
+    from 'nothing safe'."""
     if n_visible:
         return None
     if not scanned:
         return ("never-scanned",
                 "This library has not been scanned yet. Open the Dashboard "
                 "and press Scan to run the first scan.")
-    if not n_safe and not n_blocked:
+    if not n_safe and not n_held:
         return ("no-candidates",
                 "The last scan found no candidates in this library, so "
                 "there is nothing to review.")
     if query:
         return ("filtered",
-                "Nothing matches \"%s\". Clear the search%s to see the "
-                "rest." % (query, "" if show_blocked
-                           else " or tick Show close calls too"))
-    if not n_close:
-        return ("nothing-safe",
-                "The last scan found nothing safe to remove.")
-    return ("nothing-safe",
-            "The last scan found nothing safe to remove. "
-            "%d close call(s) are hidden - tick Show close calls too "
-            "to see why each one is held back." % n_close)
+                "Nothing matches \"%s\". Clear the search to see the "
+                "rest." % query)
+    return ("nothing-safe", "The last scan found nothing safe to remove.")
 
 
 SORT_OPTIONS = {
@@ -310,43 +301,6 @@ def watched_on_disk(item):
     if on_disk is None or unwatched is None:
         return None
     return on_disk - len(unwatched)
-
-
-# Scan reasons a close call may carry, per kind. Anything else (a keep tag, a
-# protected title, a doubtful identity, an unreadable value, a watch never
-# finished) is never a close call, so an unknown still blocks, and only blocks.
-CLOSE_CALL_REASONS = {
-    "tv": (r"^still airing", r"aired episode\(s\) never downloaded",
-           r"episode\(s\) not yet aired",
-           r"never watched \d+ episode\(s\) on disk",
-           r"^no last-view timestamp"),
-    "movie": (r"^not yet released",
-              r"^no last-view timestamp"),
-}
-
-
-def is_close_call(kind, item):
-    """True when a blocked item is a close call: exactly one scan reason, and
-    that reason is one CLOSE_CALL_REASONS allows. A TV show also needs at
-    least 80% of its on-disk episodes watched (whole-number arithmetic, so
-    no float edge). A movie needs the watcher to have finished it, which the
-    scan records as last_watched (set only for a finished watch). Display
-    only: this never changes safe or blocked."""
-    if item.get("safe"):
-        return False
-    reasons = list(item.get("reasons") or [])
-    if len(reasons) != 1:
-        return False
-    if not any(re.search(pattern, reasons[0])
-               for pattern in CLOSE_CALL_REASONS.get(kind, ())):
-        return False
-    if kind == "tv":
-        on_disk = item.get("episodes_on_disk")
-        watched = watched_on_disk(item)
-        if not on_disk or watched is None:
-            return False
-        return watched * 5 >= on_disk * 4
-    return bool(item.get("last_watched"))
 
 
 def evidence_facts(kind, item):
@@ -535,17 +489,14 @@ def headline(scanned, safe, problem=None, in_flight=False):
 
 def summary_chips(tiles):
     """(text, tone) chips for the TV Shows and Movies title row, built from the
-    Dashboard's stat tiles for one kind (status.dashboard_stats). Empty when
-    nothing has been scanned, so no chip ever shows a number the Dashboard
-    does not show."""
+    Dashboard's stat tiles for one kind (status.dashboard_stats): the safe
+    count and its size. Empty when nothing has been scanned, so no chip ever
+    shows a number the Dashboard does not show."""
     by_name = {tile["id"].rsplit("-", 1)[1]: tile for tile in tiles or []}
     if not by_name:
         return []
-    total, safe, blocked, size = (by_name[n] for n in
-                                  ("total", "safe", "blocked", "reclaimable"))
-    return [("%s safe, %s" % (safe["value"], size["value"]), safe["tone"]),
-            ("%s %s" % (total["value"], total["label"]), total["tone"]),
-            ("%s blocked" % blocked["value"], blocked["tone"])]
+    safe, size = (by_name[n] for n in ("safe", "reclaimable"))
+    return [("%s safe, %s" % (safe["value"], size["value"]), safe["tone"])]
 
 
 def health_time(at):

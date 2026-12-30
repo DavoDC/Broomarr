@@ -430,15 +430,16 @@ class Data:
         self.ensure_libraries()
         results = []
         friendly_names = set()
+        # Reachability only: the library totals are not shown on the Services row.
         try:
-            count = len(self.lib.series())
-            results.append(("Sonarr", True, "%d series" % count))
+            self.lib.series()
+            results.append(("Sonarr", True, ""))
         except broomarr.SERVICE_ERRORS as exc:
             results.append(("Sonarr", False, str(exc)))
         if self.movie_lib is not None:
             try:
-                count = len(self.movie_lib.movies())
-                results.append(("Radarr", True, plural(count, "Movie")))
+                self.movie_lib.movies()
+                results.append(("Radarr", True, ""))
             except broomarr.SERVICE_ERRORS as exc:
                 results.append(("Radarr", False, str(exc)))
         try:
@@ -530,7 +531,7 @@ def watcher_mismatch(scan):
     if not scan or scan.get("watcher_matched") is not False:
         return None
     return ("The configured watcher %r matches no user in the Tautulli "
-            "watch history, so every TV Show and Movie is blocked. A result "
+            "watch history, so no TV Show or Movie is listed as safe. A result "
             "of \"0 safe\" here is untrustworthy: it does not mean nothing "
             "is watched, it means nobody was recognised. Fix `watcher` in "
             "config/config.json (it must equal a Tautulli "

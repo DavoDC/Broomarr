@@ -80,7 +80,7 @@ Grouping a flat tab list into labelled sections that separate write-capable tabs
 
 The group labels are rendered, not implied. The RECLAIM header carries a small warning-coloured rule above it so the boundary is visible rather than inferred from tab order.
 
-**Colour discipline:** red appears in exactly one place in the entire interface, the execute control in the Hold Queue. Nothing else is red, not a blocked badge, not a warning, not an error toast. Blocked uses slate, close calls use amber, safe uses the accent green. If a screenshot of this app contains red, something is about to be deleted.
+**Colour discipline:** red appears in exactly one place in the entire interface, the execute control in the Hold Queue. Nothing else is red, not a blocked badge, not a warning, not an error toast. Blocked uses slate, safe uses the accent green. If a screenshot of this app contains red, something is about to be deleted.
 
 ---
 
@@ -194,7 +194,7 @@ Every column sortable. The `On disk` column shows enumerated episodes with files
 
 ## Tab: Blocked (removed)
 
-Removed from the nav. Close calls now live behind the "Show close calls" box on TV Shows and Movies, with no extra note line, so the cards stay up. The text below is the old design, kept for the sort rule it records.
+Removed from the nav. Close calls are gone too: TV Shows and Movies list only safe items, with no "Show close calls" box, so the cards stay up. The text below is the old design, kept for the sort rule it records.
 
 No removal control: no checkboxes, no flag button, only Protect (keep for good). Everything that survived the cheap prefilter and was then blocked by the strict pass, each with its reasons listed. Sorted fewest-reasons-first, matching `dry_run_report.py`'s `blocked_sort_key`, because a show blocked by one thing is the one worth a second look and a show blocked six ways is not.
 
@@ -255,7 +255,7 @@ This is not a nicety. A possible auto-delete mode would want "a persisted record
 
 - **Dark by default**, single theme. No light mode, no toggle. The *arr suite is dark and so is every context this runs in.
 - **Type:** system sans stack. Tabular numerals for every size, count and day figure so columns align and a 9 cannot be mistaken for a 4 in a scanned column.
-- **Accent:** one green for safe, one amber for close-call and staleness, slate for blocked, red exclusively for execute. Four colours carrying meaning, no others.
+- **Accent:** one green for safe, one amber for staleness, slate for blocked, red exclusively for execute. Four colours carrying meaning, no others.
 - **Density:** compact. This is a table tool. Generous whitespace between sections, tight within them.
 - **Motion:** none beyond Quasar defaults. A pointer-tracking spotlight and mood-reactive theming are charming and belong in a music browser; they would be actively wrong in an interface whose job is to be believed about deletions.
 - **Empty states say which kind of empty they are.** "Nothing is safe to remove" and "the scan has not been run" and "the watcher matches nobody so everything blocked" are three completely different states that all render as an empty list, and conflating them recreates the exact failure `_warn_if_watcher_unmatched()` was written to prevent, in a prettier form. Each has its own distinct empty state with its own wording and, where relevant, its own remedy button.

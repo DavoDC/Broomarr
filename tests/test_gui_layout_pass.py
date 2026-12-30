@@ -1,5 +1,5 @@
-"""Layout pass: the Blocked tab is gone, the TV and Movies box is "Show close
-calls" with one note line, the toolbar reads Search, Sort, the box, all left
+"""Layout pass: the Blocked tab is gone, the TV and Movies lists show only safe
+items (no close-calls box), the toolbar reads Search, Sort, all left
 aligned; the header carries the app icon and a 30px title, the Scan button is
 normal size; each poster card has one Handle button in place of Remove and
 Protect.
@@ -44,17 +44,17 @@ def test_blocked_tab_has_no_label_builder_or_state_or_helper():
     assert 'tab == "blocked"' not in _read("status.py")
 
 
-def test_dashboard_still_counts_blocked_items():
-    assert '"blocked": _count(tv, "blocked") + _count(movies, "blocked")' \
-        in _read("status.py")
+def test_dashboard_counts_no_blocked_items():
+    assert "blocked" not in _body(_read("status.py"), "def dashboard_stats(")
 
 
-# -- 2. "Show close calls" ------------------------------------------------
+# -- 2. The "Show close calls" box is gone -------------------------------------
 
-def test_box_is_called_show_close_calls():
-    body = _body(_read("main.py"), "def _build_review_table(")
-    assert '"Show close calls"' in body
-    assert "Show blocked items too" not in _read("main.py")
+def test_close_calls_box_is_gone():
+    main_src = _read("main.py")
+    assert '"Show close calls"' not in main_src
+    assert "show-close-calls" not in main_src
+    assert "Show blocked items too" not in main_src
     assert "Show blocked items too" not in _read("view.py")
 
 
@@ -65,12 +65,12 @@ def test_no_note_line_pushes_the_cards_down():
 
 # -- 3. Toolbar order, all left aligned -------------------------------------
 
-def test_toolbar_reads_search_then_sort_then_close_calls():
+def test_toolbar_reads_search_then_sort():
     body = _body(_read("main.py"), "def _build_review_table(")
     search = body.index("search = ui.input(")
     sort = body.index("sort = ui.select(")
-    close = body.index("show_all = ui.checkbox(")
-    assert search < sort < close
+    assert search < sort
+    assert "show_all" not in body
 
 
 def test_toolbar_pushes_nothing_to_the_far_right():
@@ -126,7 +126,7 @@ def test_handle_button_opens_the_same_popup_as_the_poster():
     assert "open_popup(item)" in body[handle:]
 
 
-def test_protect_is_offered_to_an_admin_on_a_close_call():
+def test_protect_is_offered_to_an_admin_on_a_listed_item():
     assert view.can_protect(True, False) is True
     assert view.can_protect(False, False) is False
     body = _body(_read("main.py"), "def _build_review_table(")

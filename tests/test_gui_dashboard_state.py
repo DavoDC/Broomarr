@@ -27,7 +27,9 @@ def test_dashboard_state_has_headline_and_stats(seeded):
     assert len(p["stats"]["tv"]) == len(p["stats"]["movies"])
     tiles = {t["id"]: t for g in p["stats"].values() for t in g}
     assert tiles["tv-safe"]["tone"] == "safe"
-    assert tiles["tv-blocked"]["tone"] == "blocked"
+    # Declutter: no blocked tile and no library-total tile.
+    assert sorted(tiles) == ["movies-reclaimable", "movies-safe",
+                             "tv-reclaimable", "tv-safe"]
     assert "hold_preview" not in p
 
 

@@ -46,8 +46,8 @@ def _safe_rows(state):
 def _expected_ids(tab, state):
     rows = state.get("rows", [])
     if tab in ("tv", "movies"):
-        # Default view: safe rows only (blocked ones need the checkbox), and
-        # only the first batch; 'Show more' paints the rest (see compare_rows).
+        # Safe rows only (blocked ones are never listed), and only the first
+        # batch; 'Show more' paints the rest (see compare_rows).
         from gui import view
         kind = ROW_KINDS[tab][0]
         return {"row-%s-%s" % (kind, r["id"])

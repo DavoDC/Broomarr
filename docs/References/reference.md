@@ -50,7 +50,7 @@ Remove on a poster only opens the popup. Confirming re-verifies against live Son
 
 ## Web interface
 
-- Tabs: Dashboard, TV Shows, Movies, Protected, History, How it works (plain-words guide). Deep links: `/?tab=tv` and so on (`dashboard`, `movies`, `blocked`, `protected`, `history`, `howto`).
+- Tabs: Dashboard, TV Shows, Movies, Protected, History, How it works (plain-words guide). Deep links: `/?tab=tv` and so on (`dashboard`, `movies`, `protected`, `history`, `howto`).
 - Never scans on launch. Each Scan refetches Radarr's list.
 - Poster grid with search and sort. A poster or its broom button opens a popup: facts, each condition with a tick or the reason, then Remove, Protect, Close.
 - Removed titles leave at once. History shows the verdict recorded at removal; covers are kept in `state/covers`.

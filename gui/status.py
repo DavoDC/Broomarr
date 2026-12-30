@@ -35,9 +35,8 @@ def envelope(store, now=None):
 
 def build_status(store, tabs, demo=False, sha=None, build_id=None):
     """Counts per tab: dashboard = safe candidates (tv + movies), tv and
-    movies = items listed on the tab (safe + close calls; the other blocked
-    items are never listed), blocked = every blocked item across both,
-    protected = titles kept by hand, history = removals.
+    movies = the safe items listed on the tab, protected = titles kept by
+    hand, history = removals.
     """
     scan = store.load_cached_scan() or {}
     tv = scan.get("tv") or {}
@@ -46,7 +45,6 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "dashboard": len(tv.get("safe", [])) + len(movies.get("safe", [])),
         "tv": _listed_count(scan, "tv"),
         "movies": _listed_count(scan, "movies"),
-        "blocked": len(tv.get("blocked", [])) + len(movies.get("blocked", [])),
         "protected": len(_protected(store)[0]),
         "history": len(store.history()),
     }
@@ -65,7 +63,8 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
 
 
 # Outranks the rest: with no readable list, nothing is safe.
-PROTECTED_PROBLEM = "The protected list cannot be read, so every item is blocked"
+PROTECTED_PROBLEM = "The protected list cannot be read, so nothing is listed as safe"
+WATCHER_NOBODY = "The watcher matches nobody, so nothing is listed as safe"
 
 
 def _protected(store):
@@ -81,25 +80,19 @@ def _row(kind_, item):
         "title": item["title"],
         "year": item.get("year"),
         "size_gb": item.get("size_gb"),
-        "verdict": "safe" if item.get("safe") else "blocked",
+        "verdict": "safe",
         "reasons": list(item.get("reasons") or []),
     }
 
 
-def _review_rows(scan, key, kind_, listed_only=True):
-    """A section's rows: every safe item, then its blocked items. With
-    listed_only (what a review tab paints) only the close calls among the
-    blocked; the Dashboard counts every blocked item, so it passes False."""
+def _review_rows(scan, key, kind_):
+    """A section's rows: only the safe items. Blocked items are never listed."""
     section = (scan or {}).get(key) or {}
-    blocked = section.get("blocked", [])
-    if listed_only:
-        blocked = [i for i in blocked if view.is_close_call(kind_, i)]
-    return ([_row(kind_, i) for i in section.get("safe", [])]
-            + [_row(kind_, i) for i in blocked])
+    return [_row(kind_, i) for i in section.get("safe", [])]
 
 
 def _listed_count(scan, key):
-    """Items a review tab lists for one section: safe plus close calls."""
+    """Items a review tab lists: the safe ones."""
     return len(_review_rows(scan, key, "tv" if key == "tv" else "movie"))
 
 
@@ -112,21 +105,17 @@ def _gb(items):
 
 
 def dashboard_stats(scan):
-    """The stat tiles, TV and movies as two equal groups of four, each tile
-    {id, label, value, tone}. Empty groups when nothing has been scanned."""
+    """The stat tiles, TV and movies as two groups of two (safe, reclaimable),
+    each tile {id, label, value, tone}. Empty groups when nothing has been
+    scanned."""
     if not scan:
         return {"tv": [], "movies": []}
     out = {}
-    for key, label in (("tv", "series in Sonarr"), ("movies", "Movies in Radarr")):
-        section = scan.get(key) or {}
-        safe, blocked = section.get("safe", []), section.get("blocked", [])
+    for key in ("tv", "movies"):
+        safe = (scan.get(key) or {}).get("safe", [])
         out[key] = [
-            {"id": key + "-total", "label": label,
-             "value": str(section.get("total", 0)), "tone": "idle"},
             {"id": key + "-safe", "label": "safe to remove",
              "value": str(len(safe)), "tone": "safe"},
-            {"id": key + "-blocked", "label": "blocked",
-             "value": str(len(blocked)), "tone": "blocked"},
             {"id": key + "-reclaimable", "label": "reclaimable",
              "value": _gb(safe), "tone": "safe"},
         ]
@@ -144,16 +133,14 @@ def dashboard_problem(store, scan):
         return err.title
     mismatch = data.watcher_mismatch(scan) if scan else None
     if mismatch is not None:
-        return "The watcher matches nobody, so every item is blocked"
+        return WATCHER_NOBODY
     return None
 
 
 def tab_state(store, tab, tab_labels):
     """What one tab shows, as data: the rows its page paints (a review tab
-    paints safe rows by default and close calls once 'Show close calls' is
-    ticked; this lists both, tagged by verdict) and the counts around them.
-    Read-only: the cached scan, the queue and the history. None for an
-    unknown tab.
+    paints only the safe items) and the counts around them. Read-only: the
+    cached scan, the queue and the history. None for an unknown tab.
     """
     if tab not in tab_labels:
         return None
@@ -165,16 +152,14 @@ def tab_state(store, tab, tab_labels):
     if tab in ("tv", "movies"):
         rows = _review_rows(scan, tab, "tv" if tab == "tv" else "movie")
         payload["rows"] = rows
-        payload["counts"] = {"safe": _count(rows, "safe"),
-                             "close_calls": _count(rows, "blocked")}
+        payload["counts"] = {"safe": len(rows)}
     elif tab == "dashboard":
-        tv = _review_rows(scan, "tv", "tv", listed_only=False)
-        movies = _review_rows(scan, "movies", "movie", listed_only=False)
+        tv = _review_rows(scan, "tv", "tv")
+        movies = _review_rows(scan, "movies", "movie")
         payload["counts"] = {
-            "safe": _count(tv, "safe") + _count(movies, "safe"),
-            "safe_tv": _count(tv, "safe"),
-            "safe_movies": _count(movies, "safe"),
-            "blocked": _count(tv, "blocked") + _count(movies, "blocked"),
+            "safe": len(tv) + len(movies),
+            "safe_tv": len(tv),
+            "safe_movies": len(movies),
             "history": len(store.history())}
         payload["scan_age_days"] = store.scan_age_days()
         payload["stats"] = dashboard_stats(scan)
@@ -226,8 +211,7 @@ def health(store):
         notes.append("The last scan is old (%d days), so it cannot be acted on"
                      % int(age))
     if scan and data.watcher_mismatch(scan) is not None:
-        notes.append("The watcher matches nobody in Tautulli, so every item "
-                     "is blocked")
+        notes.append(WATCHER_NOBODY)
     if problems:
         return {"state": "problem", "reasons": problems + notes}
     if notes:
