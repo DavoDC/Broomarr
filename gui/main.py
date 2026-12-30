@@ -827,14 +827,14 @@ def _build_howto(container):
     with container:
         ui.label(view.HOWTO_PROMISE).classes("bm-headline").style(
             "border-left-color:var(--safe);")
-        with ui.element("div").classes("bm-flow").props(
+        ui.label(view.HOWTO_HEADINGS[0]).classes("bm-how-heading")
+        with ui.element("div").classes("bm-grid3").props(
                 "data-testid=howto-flow"):
             for number, (heading, tone, text) in enumerate(
                     view.HOWTO_STEPS, 1):
-                if number > 1:
-                    ui.icon("arrow_forward").classes("bm-how-arrow")
                 _howto_card(heading, tone, text, number)
-        with ui.element("div").classes("bm-flow"):
+        ui.label(view.HOWTO_HEADINGS[1]).classes("bm-how-heading")
+        with ui.element("div").classes("bm-grid3"):
             for heading, tone, text in view.HOWTO_NOTES:
                 _howto_card(heading, tone, text)
 

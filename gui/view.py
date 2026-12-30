@@ -371,10 +371,12 @@ HOWTO_NOTES = [
     ("Keep", "accent",
      "Protect anything you love. It is never removed."),
     ("Safe or blocked", "slate",
-     "Not sure means blocked. Open the poster to see why."),
+     "Not sure means blocked. Close calls show when Show close calls is "
+     "on; other blocked titles are not listed."),
     ("Something wrong?", "accent",
      "Tell whoever runs Broomarr for you."),
 ]
+HOWTO_HEADINGS = ("How to clear space", "Good to know")
 HOWTO_PROMISE = "Nothing is deleted until you press %s." % REMOVE_LABEL
 HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS + HOWTO_NOTES] + [
     ("The promise", [HOWTO_PROMISE])]
