@@ -353,7 +353,8 @@ def _popup_facts(facts):
         with ui.row().classes("w-full items-start no-wrap").style("gap:8px;"):
             ui.label(label).classes("bm-fact-k").style(
                 "color:var(--text-secondary);font-size:17px;flex:0 0 130px;")
-            ui.label(value).classes("bm-fact-v").style(
+            ui.label(value).classes("bm-fact-v").classes(
+                "bm-size" if label == "Size" else "").style(
                 "font-size:17px;min-width:0;")
 
 
@@ -456,7 +457,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 if note:
                     # a count is a warning about this delete; no count is a footnote
                     ui.label(note).props("data-testid=popup-specials-note").style(
-                        "font-size:17px;font-weight:600;"
+                        "font-size:17px;font-weight:600;color:var(--amber);"
                         if item.get("specials_unwatched") else
                         "color:var(--text-secondary);font-size:14px;")
         with ui.element("div").classes("bm-popup-foot"):
@@ -504,9 +505,9 @@ def _poster_tile(kind, item, open_popup, picked=None):
                 with ui.row().classes("items-center no-wrap").style(
                         "gap:6px;"):
                     ui.html(_badge("SAFE", SAFE_COLOR))
-                    ui.label("%.1f GB" % item["size_gb"]).style(
-                        "color:var(--text-secondary);font-size:14px;"
-                        "white-space:nowrap;")
+                    ui.label("%.1f GB" % item["size_gb"]).classes(
+                        "bm-size").style(
+                        "font-size:14px;font-weight:600;white-space:nowrap;")
     def press(e):
         if picked is None:
             open_popup(item)

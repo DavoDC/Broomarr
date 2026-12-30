@@ -18,10 +18,12 @@ def _row(title, lines, size=None, untick=None):
             ui.label(title).style(
                 "font-size:17px;font-weight:600;overflow-wrap:anywhere;")
             for line in lines:
-                ui.label(line).style(
-                    "font-size:15px;color:var(--text-secondary);")
+                text, tone = (line if isinstance(line, tuple)
+                              else (line, "text-secondary"))
+                ui.label(text).style("font-size:15px;color:var(--%s);" % tone)
         if size:
-            ui.label(size).style("font-size:17px;white-space:nowrap;")
+            ui.label(size).classes("bm-size").style(
+                "font-size:17px;font-weight:600;white-space:nowrap;")
 
 
 def _heading(text):
@@ -89,15 +91,23 @@ class Picker:
             return
         items = list(self.picked.values())
         over = view.selection_limit(items, self.cfg())
-        with self.bar:
-            ui.label(view.selection_words(items)
-                     + (" \u00b7 " + over if over else "")).style(
-                "font-size:17px;font-weight:600;")
-            keep = ui.button("Protect selected",
+        count, size = view.selection_words(items).split(" \u00b7 ")
+        with self.bar, ui.element("div").classes("bm-strip"):
+            ui.label(count).style("font-size:17px;font-weight:700;")
+            ui.label(size).classes("bm-size").style(
+                "font-size:17px;font-weight:700;")
+            if over:
+                ui.label(over).style(
+                    "font-size:15px;font-weight:600;color:var(--amber);")
+            keep = ui.button("Protect selected", icon="favorite_border",
+                             color=None,
                              on_click=lambda: self.keep(items)).props(
-                "outline no-caps data-testid=keep-selected")
-            review = ui.button("Review removal", on_click=self.review).props(
-                "unelevated no-caps data-testid=review-removal")
+                "outline no-caps data-testid=keep-selected").classes(
+                "bm-protect")
+            review = ui.button("Review removal", icon="delete_outline",
+                               color=None, on_click=self.review).props(
+                "unelevated no-caps data-testid=review-removal").classes(
+                "bm-review")
             keep.set_enabled(bool(items))
             review.set_enabled(bool(items) and not over)
 
@@ -114,17 +124,22 @@ class Picker:
             await self.remove(items)
 
         with self.body:
-            _heading("Remove %s \u00b7 %.1f GB" % (
-                view.plural(len(items), self.noun),
-                sum(i["size_gb"] for i in items)))
+            with ui.row().classes("items-baseline").style("gap:12px;"):
+                _heading("Remove %s" % view.plural(len(items), self.noun))
+                ui.label("%.1f GB" % sum(
+                    i["size_gb"] for i in items)).classes(
+                    "bm-size font-bold").style("font-size:24px;")
             for item in items:
-                lines = ["%s: %s" % fact
-                         for fact in view.evidence_facts(self.kind, item)
-                         if fact[0] in ("Last watched", "Episodes")]
+                tones = {"Last watched": "text-soft", "Episodes": "safe"}
+                lines = [("%s: %s" % (label, value), tones[label])
+                         for label, value in view.evidence_facts(
+                             self.kind, item)
+                         if label in tones]
                 note = (view.specials_note(item)
                         if self.kind == "tv" else None)
                 if note:
-                    lines.append(note)
+                    lines.append((note, "amber" if item.get(
+                        "specials_unwatched") else "text-secondary"))
                 _row(item["title"], lines, "%.1f GB" % item["size_gb"],
                      lambda _=None, i=item: self._untick(i))
             ui.label("Each title is checked again first. Any no longer safe "
@@ -153,11 +168,12 @@ class Picker:
             _heading("Removed %d of %d" % (len(out["removed"]), total))
             for title, disk in out["removed"]:
                 words = view.DISK_WORDS.get(disk, view.DISK_WORDS["unknown"])
-                _row(title, ["Removed: %s" % words[1]])
-            for label, key in (("Skipped", "skipped"),
-                               ("Not removed", "not_removed")):
+                _row(title, [("Removed: %s" % words[1],
+                              "safe" if disk == "freed" else "amber")])
+            for label, key, tone in (("Skipped", "skipped", "amber"),
+                                     ("Not removed", "not_removed", "red")):
                 for title, why in out[key]:
-                    _row(title, ["%s: %s" % (label, why)])
+                    _row(title, [("%s: %s" % (label, why), tone)])
             with ui.element("div").classes("bm-popup-foot"):
                 ui.button("Close", on_click=self.popup.close).props(
                     "flat no-caps data-testid=batch-close").style(
