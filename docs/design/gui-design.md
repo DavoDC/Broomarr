@@ -255,7 +255,7 @@ This is not a nicety. A possible auto-delete mode would want "a persisted record
 
 - **Dark by default**, single theme. No light mode, no toggle. The *arr suite is dark and so is every context this runs in.
 - **Type:** system sans stack. Tabular numerals for every size, count and day figure so columns align and a 9 cannot be mistaken for a 4 in a scanned column.
-- **Accent:** one green for safe, one amber for staleness, slate for blocked, red exclusively for execute, and the accent blue for every size on disk (never green).
+- **Accent:** one green for safe, one amber for staleness, slate for blocked, red exclusively for execute, and the logo's purple as the one accent, including every size on disk (never green).
 - **Density:** compact. This is a table tool. Generous whitespace between sections, tight within them.
 - **Motion:** none beyond Quasar defaults. A pointer-tracking spotlight and mood-reactive theming are charming and belong in a music browser; they would be actively wrong in an interface whose job is to be believed about deletions.
 - **Empty states say which kind of empty they are.** "Nothing is safe to remove" and "the scan has not been run" and "the watcher matches nobody so everything blocked" are three completely different states that all render as an empty list, and conflating them recreates the exact failure `_warn_if_watcher_unmatched()` was written to prevent, in a prettier form. Each has its own distinct empty state with its own wording and, where relevant, its own remedy button.

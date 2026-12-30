@@ -249,6 +249,10 @@ SIZE_JS = ('(function(){var p=document.createElement("i");p.style.color="var(--a
            '.map(function(n){return n.textContent;}).join("");'
            'if(!/\\d\\.\\d+ GB/.test(own))return;var cs=getComputedStyle(e);'
            'if(cs.color!==a&&cs.backgroundColor!==a)out.push(own.trim());});return out.slice(0,8);})()')
+# A filled button sits on the light accent, so its label must be the dark ink.
+BUTTON_JS = ('(function(){var p=document.createElement("i");p.style.color="var(--on-accent)";document.body.appendChild(p);'
+             'var a=getComputedStyle(p).color;p.remove();var out=[];document.querySelectorAll(".q-btn.bg-primary").forEach(function(e){'
+             'if(e.getClientRects().length&&getComputedStyle(e).color!==a)out.push(e.textContent.trim());});return out.slice(0,8);})()')
 READY_JS = ('document.readyState==="complete" &&!!document.querySelector(\'[data-testid="tab-content"]\')'
             ' && document.querySelector(\'[data-testid="tab-content"]\').innerText.trim().length>0')
 MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelector(\'[data-testid="tab-content"]\');'
@@ -314,6 +318,7 @@ class Browser:
         self.overflow = s.evaluate(OVERFLOW_JS) or []
         self.wrapped = s.evaluate(WRAP_JS) or []
         self.off_colour = s.evaluate(SIZE_JS) or []
+        self.pale = s.evaluate(BUTTON_JS) or []
         dom = s.evaluate("document.documentElement.outerHTML") or ""
         size = s.call("Page.getLayoutMetrics")["cssContentSize"]
         shot = s.call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
@@ -401,6 +406,8 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
                 problems.append("card label wraps or spills at %dpx: %s" % (width, ", ".join(browser.wrapped)))
             if browser.off_colour:
                 problems.append("size not in the size colour: %s" % ", ".join(browser.off_colour))
+            if browser.pale:
+                problems.append("filled button label not dark: %s" % ", ".join(browser.pale))
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
@@ -451,6 +458,8 @@ def capture_popups(browser, base, outdir, widths, scenario=None):
                 problems.append("popup has no %s" % link)
             if browser.off_colour:
                 problems.append("size not in the size colour: %s" % ", ".join(browser.off_colour))
+            if browser.pale:
+                problems.append("filled button label not dark: %s" % ", ".join(browser.pale))
             if browser.overflow:
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if not png.exists() or png.stat().st_size == 0:

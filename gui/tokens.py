@@ -13,7 +13,8 @@ PALETTE = {
     "bg-warn": "#3a2c00",
     "bg-error": "#3a1a1a",
     "border-card": "#3a3a3a",
-    "accent": "#35c5f4",
+    # The logo's purple, lightened so it reads as text on every dark surface
+    "accent": "#a78bfa",
     # The app icon only: one fixed colour, unlike the other apps' icons
     "brand": "#8b5cf6",
     "on-brand": "#fff",
@@ -69,7 +70,13 @@ def css_root():
 
 def style_block():
     """<style> declaring every token; add it to a page's head first."""
-    return "<style>%s</style>" % css_root()
+    # The framework paints buttons, links and ticks with its own blue unless
+    # told otherwise; filled buttons need dark text on the light accent.
+    return ("<style>%sbody{--q-primary:var(--accent) !important;}"
+            # Among !important rules the earliest cascade layer wins.
+            "@layer theme{.q-btn.bg-primary{color:var(--on-accent) !important;}}"
+            "</style>"
+            % css_root())
 
 
 def _channel(value):

@@ -16,7 +16,8 @@ This is the entry point for the look and behavior of the web interface only. The
 - **Theme:** dark, single theme, `color-scheme: dark` so native scrollbars and form controls match.
 - **Tokens:** every colour is a custom property declared once in `gui/tokens.py` and used as `var(--name)`. No hex values at call sites.
 - **Tones:** green means safe or up, slate means blocked or idle, amber means held or waiting on a person, red means a problem or the execute control and nothing else. A blocked item is working as intended, so it is never red.
-- **Sizes:** every GB figure is the accent blue (accent text, or dark text on an accent pill): totals, cards, badges, popups and toolbars. Never green, which is a verdict. `scripts/capture.py` fails on any other colour.
+- **Accent:** the logo's purple, lightened to read on dark surfaces. It is the only accent: buttons, links, tick boxes, the current menu item, focus rings and sizes. The framework's default blue is overridden in `tokens.style_block()`; filled buttons take dark text.
+- **Sizes:** every GB figure is the accent purple (accent text, or dark text on an accent pill): totals, cards, badges, popups and toolbars. Never green, which is a verdict. `scripts/capture.py` fails on any other colour.
 - **Listings:** TV Shows and Movies list only safe items. No blocked counts, no close-call box, and no library totals (series in Sonarr, movies in Radarr) appear anywhere.
 - **Type:** system sans stack, tabular numerals for every count and day figure.
 - **Density:** compact, tight within sections and generous between them.

@@ -1,5 +1,8 @@
 """UI-SONARR: nav labels are lowercase like Sonarr's, and the palette is
-Sonarr's (dark sidebar, blue accent, success/warning/danger status colours)."""
+Sonarr's (dark sidebar, success/warning/danger status colours) with the
+logo's purple as the one accent."""
+import colorsys
+
 import pytest
 
 pytest.importorskip("nicegui")
@@ -16,8 +19,23 @@ def test_header_breadcrumb_is_sentence_case():
     assert view.header_text("RECLAIM", "Hold queue") == "Reclaim / Hold queue"
 
 
-def test_palette_is_sonarr_like():
-    assert tokens.PALETTE["accent"] == "#35c5f4"
+def _hue(name):
+    digits = tokens.PALETTE[name].lstrip("#")
+    return colorsys.rgb_to_hls(*(int(digits[i:i + 2], 16) / 255
+                                 for i in (0, 2, 4)))[0] * 360
+
+
+def test_the_accent_is_the_logo_colour():
+    assert abs(_hue("accent") - _hue("brand")) < 10
+
+
+def test_framework_buttons_use_the_accent_not_their_default_blue():
+    block = tokens.style_block()
+    assert "--q-primary:var(--accent) !important" in block
+    assert ".q-btn.bg-primary{color:var(--on-accent) !important" in block
+
+
+def test_status_colours_are_sonarr_like():
     assert tokens.PALETTE["safe"] == "#27c24c"
     assert tokens.PALETTE["amber"] == "#ff902b"
     # Sonarr danger red, lightened a little to reach AA on the sidebar.
