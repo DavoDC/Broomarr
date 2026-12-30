@@ -10,6 +10,6 @@ def test_one_review_action_per_media_type(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
         _, body = get(port, "/")
     page = body.replace('\\"', '"')
-    for key, text in (("tv", "Review TV Shows"), ("movies", "Review movies")):
+    for key, text in (("tv", "Review TV Shows"), ("movies", "Review Movies")):
         assert page.count('"data-testid":"review-%s"' % key) == 1
         assert text in page

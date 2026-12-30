@@ -194,7 +194,7 @@ Every column sortable. The `On disk` column shows enumerated episodes with files
 
 ## Tab: Blocked (removed)
 
-Removed from the nav. Close calls now live behind the "Show close calls" box on TV Shows and Movies, with one visible line saying they are not safe to remove yet. The text below is the old design, kept for the sort rule it records.
+Removed from the nav. Close calls now live behind the "Show close calls" box on TV Shows and Movies, with no extra note line, so the cards stay up. The text below is the old design, kept for the sort rule it records.
 
 No removal control: no checkboxes, no flag button, only Protect (keep for good). Everything that survived the cheap prefilter and was then blocked by the strict pass, each with its reasons listed. Sorted fewest-reasons-first, matching `dry_run_report.py`'s `blocked_sort_key`, because a show blocked by one thing is the one worth a second look and a show blocked six ways is not.
 

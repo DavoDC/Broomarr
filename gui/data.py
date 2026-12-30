@@ -438,7 +438,7 @@ class Data:
         if self.movie_lib is not None:
             try:
                 count = len(self.movie_lib.movies())
-                results.append(("Radarr", True, plural(count, "movie")))
+                results.append(("Radarr", True, plural(count, "Movie")))
             except broomarr.SERVICE_ERRORS as exc:
                 results.append(("Radarr", False, str(exc)))
         try:
@@ -530,7 +530,7 @@ def watcher_mismatch(scan):
     if not scan or scan.get("watcher_matched") is not False:
         return None
     return ("The configured watcher %r matches no user in the Tautulli "
-            "watch history, so every show and movie is blocked. A result "
+            "watch history, so every TV Show and Movie is blocked. A result "
             "of \"0 safe\" here is untrustworthy: it does not mean nothing "
             "is watched, it means nobody was recognised. Fix `watcher` in "
             "config/config.json (it must equal a Tautulli "

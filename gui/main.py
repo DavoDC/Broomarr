@@ -272,7 +272,7 @@ def _build_dashboard(container):
         with ui.element("div").classes("bm-media"):
             for key, title, review in (
                     ("tv", "TV Shows", "Review TV Shows"),
-                    ("movies", "Movies", "Review movies")):
+                    ("movies", "Movies", "Review Movies")):
                 tiles = {t["id"]: t for t in state["stats"][key]}
                 if not tiles:
                     continue
@@ -652,11 +652,6 @@ def _build_review_table(container, kind, safe_items, blocked_items,
             show_all = ui.checkbox(
                 "Show close calls", value=show_all_state[0]).props(
                 "data-testid=show-close-calls-%s" % kind)
-        # Under the toolbar, only while "Show close calls" is ticked.
-        close_note = ui.label(view.CLOSE_CALLS_NOTE).props(
-            "data-testid=close-calls-note").style(
-            "color:var(--text-secondary);font-size:14px;")
-        close_note.bind_visibility_from(show_all, "value")
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
@@ -801,7 +796,7 @@ def _build_movies(container):
             ui.label(TAB_LABELS["movies"]).classes("text-lg font-bold")
             if STORE.ensure_libraries() and STORE.movie_lib is None:
                 ui.label("Radarr is not configured in config.json - "
-                        "movies are optional. Set radarr_url and "
+                        "Movies are optional. Set radarr_url and "
                         "radarr_api_key to enable this tab.")
                 return
     _build_review_table(container, "movie", (movies or {}).get("safe", []),
@@ -922,10 +917,6 @@ def _build_howto(container):
             for number, (heading, tone, text) in enumerate(
                     view.HOWTO_STEPS, 1):
                 _howto_card(heading, tone, text, number)
-        ui.label(view.HOWTO_HEADINGS[1]).classes("bm-how-heading")
-        with ui.element("div").classes("bm-grid3"):
-            for heading, tone, text in view.HOWTO_NOTES:
-                _howto_card(heading, tone, text)
 
 
 def _build_settings(container):

@@ -106,7 +106,7 @@ def placeholder(kind, item_id, title):
     """An original SVG tile: flat colour from the id, the title as text."""
     digest = hashlib.sha256(str(item_id).encode("utf-8")).digest()
     fill, ink = _TILES[digest[0] % len(_TILES)]
-    label = (title or "%s %d" % ("TV show" if kind == "tv" else "Movie",
+    label = (title or "%s %d" % ("TV Show" if kind == "tv" else "Movie",
                                  item_id))
     if len(label) > _TITLE_MAX:
         label = label[:_TITLE_MAX - 1] + "..."

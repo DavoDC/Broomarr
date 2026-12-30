@@ -24,11 +24,11 @@ def test_chips_are_safe_size_total_blocked_in_that_order():
 def test_movie_total_chip_names_radarr():
     movies = [{"id": "movies-" + tail, "label": label, "value": value,
                "tone": tone} for tail, label, value, tone in (
-        ("total", "movies in Radarr", "4", "idle"),
+        ("total", "Movies in Radarr", "4", "idle"),
         ("safe", "safe to remove", "1", "safe"),
         ("blocked", "blocked", "3", "blocked"),
         ("reclaimable", "reclaimable", "2.0 GB", "safe"))]
-    assert ("4 movies in Radarr", "idle") in view.summary_chips(movies)
+    assert ("4 Movies in Radarr", "idle") in view.summary_chips(movies)
 
 
 def test_no_scan_means_no_chips():

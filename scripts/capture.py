@@ -30,6 +30,8 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from gui import casing  # noqa: E402
 
 TABS = ("dashboard", "tv", "movies", "protected", "history", "howto", "settings")
 # missing-config is left out on purpose: that page is a single config error screen with no tabs.
@@ -369,6 +371,10 @@ def visits(tabs, widths):
             for width in (*widths, *(EXTRA_WIDTHS.get(tab, ()) if default else ()))]
 
 
+def wrong_case(dom):
+    return ["'%s' should be capitalised" % word for word in casing.page_problems(dom)]
+
+
 def capture(browser, base, outdir, tabs, widths, scenario=None):
     """Visit every tab at every width; returns {name: [problems]}."""
     outdir.mkdir(parents=True, exist_ok=True)
@@ -379,6 +385,7 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
             dom, console = browser.visit("%s/?tab=%s" % (base, tab), png, width)
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
             problems = verify_dom(tab, dom, console, width, scenario)
+            problems += wrong_case(dom)
             if browser.overflow:
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if browser.wrapped:
@@ -420,6 +427,7 @@ def capture_popups(browser, base, outdir, widths, scenario=None):
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
             shown = browser.session.evaluate(SHOWN_JS % marker)
             problems = [] if shown else ["%s did not open" % marker]
+            problems += wrong_case(dom)
             link = POPUP_LINKS.get(label)
             # With Sonarr down, a protected title outside the scan has no link to build.
             if scenario == "service-down" and label == "protected-popup":

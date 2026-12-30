@@ -68,8 +68,8 @@ _SHORT_REASONS = (
     (r"could not read episode list", lambda m: "Episode list unreadable"),
     (r"could not establish which episodes",
      lambda m: "Episodes on disk unknown"),
-    (r"share", lambda m: "Shares its title and year with another movie"),
-    (r"could not find this movie", lambda m: "Not in Radarr's current list"),
+    (r"share", lambda m: "Shares its title and year with another Movie"),
+    (r"could not find this Movie", lambda m: "Not in Radarr's current list"),
     (r"matches several Tautulli users",
      lambda m: "Watcher name matches several users"),
     (r"^unrecognised Radarr status", lambda m: "Radarr status not recognised"),
@@ -411,7 +411,7 @@ def protected_rows(entries):
         row_id = protected_id(entry)
         rows.append({
             "kind": entry["kind"], "id": row_id, "title": entry["title"],
-            "kind_label": "TV show" if entry["kind"] == "tv" else "Movie",
+            "kind_label": "TV Show" if entry["kind"] == "tv" else "Movie",
             "added": added, "added_at": entry["added_at"],
             "testid": "row-protected-%s-%s" % (entry["kind"], row_id)})
     return rows
@@ -482,7 +482,7 @@ TAB_ICONS = {
 
 # GUI-30: the in-app guide for someone who did not install this. Plain
 # words, no setup detail, nothing private. HOWTO_STEPS is the flow diagram,
-# (heading, tone, text); HOWTO_NOTES sit under it. Tones match the lists.
+# (heading, tone, text). Tones match the lists.
 HOWTO_STEPS = [
     ("Scan", "accent", "Broomarr finds what has been watched."),
     ("Open", "slate", "Click a poster marked safe. A window shows why it "
@@ -490,18 +490,9 @@ HOWTO_STEPS = [
     ("Remove", "safe", "Press Remove and delete from disk in that window, "
                        "or Close it."),
 ]
-HOWTO_NOTES = [
-    ("Keep", "accent",
-     "Protect anything you love. It is never removed."),
-    ("Safe or blocked", "slate",
-     "Not sure means blocked. Close calls show when Show close calls is "
-     "on; other blocked titles are not listed."),
-    ("Something wrong?", "accent",
-     "Tell whoever runs Broomarr for you."),
-]
-HOWTO_HEADINGS = ("How to clear space", "Good to know")
+HOWTO_HEADINGS = ("How to clear space",)
 HOWTO_PROMISE = "Nothing is deleted until you press %s." % REMOVE_LABEL
-HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS + HOWTO_NOTES] + [
+HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS] + [
     ("The promise", [HOWTO_PROMISE])]
 
 
@@ -521,10 +512,6 @@ def _items(n):
     return plural(n, "item")
 
 
-# Shown under the toolbar when "Show close calls" is ticked: the held-back
-# items are listed, but they are not safe to remove, so say so once.
-CLOSE_CALLS_NOTE = ("Close calls are not safe to remove yet. "
-                    "Open one to see why.")
 
 
 def headline(scanned, safe, problem=None, in_flight=False):

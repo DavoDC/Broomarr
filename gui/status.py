@@ -117,7 +117,7 @@ def dashboard_stats(scan):
     if not scan:
         return {"tv": [], "movies": []}
     out = {}
-    for key, label in (("tv", "series in Sonarr"), ("movies", "movies in Radarr")):
+    for key, label in (("tv", "series in Sonarr"), ("movies", "Movies in Radarr")):
         section = scan.get(key) or {}
         safe, blocked = section.get("safe", []), section.get("blocked", [])
         out[key] = [

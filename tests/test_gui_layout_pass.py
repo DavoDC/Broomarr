@@ -49,7 +49,7 @@ def test_dashboard_still_counts_blocked_items():
         in _read("status.py")
 
 
-# -- 2. "Show close calls" and its one note line ----------------------------
+# -- 2. "Show close calls" ------------------------------------------------
 
 def test_box_is_called_show_close_calls():
     body = _body(_read("main.py"), "def _build_review_table(")
@@ -58,16 +58,9 @@ def test_box_is_called_show_close_calls():
     assert "Show blocked items too" not in _read("view.py")
 
 
-def test_close_call_note_is_the_exact_line():
-    assert view.CLOSE_CALLS_NOTE == (
-        "Close calls are not safe to remove yet. Open one to see why.")
-
-
-def test_close_call_note_is_shown_under_the_toolbar_only_when_ticked():
-    body = _body(_read("main.py"), "def _build_review_table(")
-    note = body.index("view.CLOSE_CALLS_NOTE")
-    assert note > body.index("data-testid=sort-%s"), "note must follow the toolbar"
-    assert 'bind_visibility_from(show_all, "value")' in body[note:note + 200]
+def test_no_note_line_pushes_the_cards_down():
+    assert not hasattr(view, "CLOSE_CALLS_NOTE")
+    assert "close-calls-note" not in _read("main.py")
 
 
 # -- 3. Toolbar order, all left aligned -------------------------------------

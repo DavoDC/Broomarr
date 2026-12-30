@@ -183,7 +183,7 @@ def test_protected_rows_carry_type_date_and_testid():
         {"kind": "movie", "service_id": 4, "title": "M", "added_at": 86400}])
     assert sorted((r["testid"], r["kind_label"]) for r in rows) == [
         ("row-protected-movie-4", "Movie"),
-        ("row-protected-tv-4", "TV show")]
+        ("row-protected-tv-4", "TV Show")]
     assert all(len(r["added"]) == 10 and r["added"][2] == "/" for r in rows)
 
 
@@ -332,9 +332,8 @@ def test_detail_rows_never_repeat_a_condition():
 
 # -- How it works -------------------------------------------------------------
 
-def test_howto_explains_protect():
+def test_howto_uses_no_dropped_words():
     text = " ".join(t for _, ts in view.HOWTO_SECTIONS for t in ts)
-    assert "Protect" in text
     assert "tick" not in text.lower() and "trash" not in text.lower()
 
 

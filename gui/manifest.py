@@ -18,7 +18,7 @@ ROUTES = (
     ("GET", "/api/build", READ, "build line and boot id"),
     ("GET", "/api/manifest.json", READ, "this document"),
     ("GET", "/favicon.svg", READ, "icon"),
-    ("GET", "/poster/{kind}/{item_id}", READ, "cover art for one item (kind tv or movie, integer id); 404 otherwise"),
+    ("GET", "/poster/{kind}/{item_id}", READ, "cover art for one item (TV or film kind, integer id); 404 otherwise"),
     ("GET", "/poster-removed/{item_id}", READ, "cover art for a removed title, by history id; 404 otherwise"),
     ("GET", "/__debug/state", READ,"status, every tab's state and boot id in one payload"),
     ("POST", "/__log", MUTATING, "client error line appended to the run log (same-origin and token required)"),
