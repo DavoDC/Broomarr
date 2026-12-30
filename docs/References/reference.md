@@ -22,7 +22,7 @@ The six show conditions and the movie rule are in the [README](../../README.md#w
 | `local_user_name` | name History shows for removals with login off (default "local"); `python scripts/set_local_name.py NAME` |
 | `watcher` | Tautulli friendly name, whole name, case-insensitive; two matches block everything |
 | `max_scan_age_days` | removal refused on an older scan, default 3 |
-| `max_items` | per run, default 10; over it the whole run aborts |
+| `max_items` | per run, default 20; over it the whole run aborts |
 | `max_bytes` | per run, default 250000000000 (250 GB); same abort |
 
 **arrkit (optional, recommended if you run [arrkit](https://github.com/DavoDC/arrkit)):** use `sonarr_instance`, `radarr_instance` and `tautulli_instance` in place of url and key, never both. Resolved in memory at load. Found via `ARRKIT_ROOT` or a sibling `arrkit` folder; needs `API_VERSION` 1.2 or newer, major 1.

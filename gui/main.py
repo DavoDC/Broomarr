@@ -507,9 +507,15 @@ def _poster_tile(kind, item, open_popup, picked=None):
                     ui.label("%.1f GB" % item["size_gb"]).style(
                         "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
-    tile.on("click", lambda _: open_popup(item))
-    tile.on("keydown.enter", lambda _: open_popup(item))
-    tile.on("keydown.space", lambda _: open_popup(item))
+    def press(e):
+        if picked is None:
+            open_popup(item)
+        else:
+            open_popup(item, bool((e.args or {}).get("shiftKey")))
+
+    tile.on("click", press, ["shiftKey"])
+    tile.on("keydown.enter", press, ["shiftKey"])
+    tile.on("keydown.space", press, ["shiftKey"])
     if picked is not None:  # Select mode: the tile is a tick box
         tile.props["role"] = "checkbox"
         tile.props["aria-checked"] = "true" if picked else "false"
@@ -533,7 +539,7 @@ def _ask(host, title, detail, yes_label, on_yes):
                     "overflow-wrap:anywhere;font-size:24px;")
                 ui.label(detail).classes("bm-nowrap").style(
                     "color:var(--text-soft);font-size:17px;")
-                with ui.row().classes("w-full justify-end").style("gap:8px;"):
+                with ui.row().classes("w-full").style("gap:8px;"):
                     def yes():
                         dialog.close()
                         on_yes()
@@ -548,7 +554,7 @@ def _ask(host, title, detail, yes_label, on_yes):
 
 
 def _ask_keep(host, kind, item, after):
-    _ask(host, "Keep %s?" % item["title"], view.KEEP_DETAIL, "Yes",
+    _ask(host, "Protect %s?" % item["title"], view.KEEP_DETAIL, "Yes",
          lambda: do_protect(kind, item, host, after))
 
 
@@ -631,7 +637,7 @@ def _build_review_table(container, kind, safe_items, held,
             _render_empty_state(kind, safe_items, held, scanned)
             return
 
-        with ui.row().classes("w-full items-center"):
+        with ui.row().classes("w-full items-center bm-tools"):
             search = ui.input(placeholder="Search titles").props(
                 "dense outlined clearable aria-label=\"Search titles\" "
                 "data-testid=search-%s" % kind)
@@ -647,6 +653,7 @@ def _build_review_table(container, kind, safe_items, held,
                 lambda items: keep_picked(items))
             if auth.is_admin():
                 picker.start_button()
+            picker.make_bar()  # beside Select, so the eye stays put
 
         async def remove_picked(items):
             try:
@@ -695,16 +702,18 @@ def _build_review_table(container, kind, safe_items, held,
                 if refresh is not None:
                     refresh()
 
-            _ask(container, "Keep %d titles?" % len(items), view.KEEP_DETAIL,
+            _ask(container, "Protect %d titles?" % len(items), view.KEEP_DETAIL,
                  "Yes", yes)
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
         popup, popup_body = _make_popup()
 
-        def open_popup(item_):
+        visible = []  # the posters on screen, in reading order
+
+        def open_popup(item_, shift=False):
             if picker.active:
-                picker.toggle(item_)
+                picker.toggle(item_, visible, shift)
                 return
             with perflog.timed("popup-build"):
                 _item_popup(popup_body, popup, kind, item_,
@@ -778,7 +787,6 @@ def _build_review_table(container, kind, safe_items, held,
 
         rows_container = ui.column().classes("w-full").props(
             "data-testid=table-%s" % kind)
-        picker.make_bar()
 
         def render_rows():
             rows_container.clear()
@@ -799,6 +807,7 @@ def _build_review_table(container, kind, safe_items, held,
                     _render_empty_state(kind, safe_items, held, scanned, query)
                     return
                 shown, left = view.page(items, shown_limit[0])
+                visible[:] = shown
                 with perflog.timed("render-rows", items=len(shown)):
                     with ui.element("div").classes(
                             "bm-posters bm-selecting" if picker.active

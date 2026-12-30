@@ -2,7 +2,7 @@
 import pytest
 
 import reclaim
-from gui import config, demo, view
+from gui import config, demo, multiselect, view
 
 
 @pytest.fixture
@@ -79,4 +79,15 @@ def test_limit_message_appears_only_over_a_cap():
 def test_bar_words():
     assert view.selection_words([{"size_gb": 1.5}, {"size_gb": 2}]) == (
         "2 selected · 3.5 GB")
-    assert reclaim.DEFAULT_MAX_ITEMS == 10
+    assert reclaim.DEFAULT_MAX_ITEMS == 20
+
+
+def test_shift_click_ticks_the_whole_range_in_reading_order():
+    order = [{"id": n} for n in range(1, 8)]
+    picker = multiselect.Picker("tv", "TV Show", None, None, dict,
+                                lambda: None, None, None)
+    picker.toggle(order[1], order)
+    picker.toggle(order[4], order, shift=True)
+    assert sorted(picker.picked) == [2, 3, 4, 5]
+    picker.toggle(order[0], order, shift=True)  # backwards from the last
+    assert sorted(picker.picked) == [1, 2, 3, 4, 5]

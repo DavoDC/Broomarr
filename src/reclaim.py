@@ -28,7 +28,7 @@ SECONDS_PER_DAY = broomarr.SECONDS_PER_DAY
 
 # A hold_days key left in an existing config is ignored: there is no wait.
 DEFAULT_MAX_SCAN_AGE_DAYS = 3
-DEFAULT_MAX_ITEMS = 10
+DEFAULT_MAX_ITEMS = 20
 DEFAULT_MAX_BYTES = 250_000_000_000  # 250 GB
 # Both apps delete the files after answering the DELETE, so look again.
 DISK_CHECKS = 5

@@ -230,7 +230,7 @@ def test_protect_asks_first_with_yes_and_cancel():
     ask = _body(source, "def _ask(")
     assert '"Cancel"' in ask and "on_yes" in ask
     keep = _body(source, "def _ask_keep(")
-    assert '"Keep %s?"' in keep and '"Yes"' in keep and "do_protect(" in keep
+    assert '"Protect %s?"' in keep and '"Yes"' in keep and "do_protect(" in keep
 
 
 def test_unprotect_asks_first_and_mentions_a_new_scan():

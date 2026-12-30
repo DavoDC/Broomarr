@@ -28,7 +28,7 @@
 
   "_comment_reclaim": "Optional - all three have defaults and only matter when you press Remove in the GUI. max_scan_age_days refuses to act on evidence older than this; max_items/max_bytes cap a single removal run and abort it entirely rather than partially applying it. A hold_days or quiet_days key from an older config is ignored.",
   "max_scan_age_days": 3,
-  "max_items": 10,
+  "max_items": 20,
   "max_bytes": 250000000000,
 
   "_comment_tailnet_people": "Optional - add tailnet_people, a map of Tailscale login (or tailnet IP, for a tagged device) to display name, to let only those visitors act through tailscale serve. Without it any signed-in Tailscale account can act.",

@@ -11,6 +11,9 @@ from gui import view
 def _row(title, lines, size=None, untick=None):
     """One title in the combined confirm or the result popup."""
     with ui.element("div").classes("bm-pick"):
+        if untick:
+            ui.button("Untick", on_click=untick).props("flat no-caps").style(
+                "font-size:15px;")
         with ui.column().style("flex:1;min-width:0;gap:0;"):
             ui.label(title).style(
                 "font-size:17px;font-weight:600;overflow-wrap:anywhere;")
@@ -19,9 +22,6 @@ def _row(title, lines, size=None, untick=None):
                     "font-size:15px;color:var(--text-secondary);")
         if size:
             ui.label(size).style("font-size:17px;white-space:nowrap;")
-        if untick:
-            ui.button("Untick", on_click=untick).props("flat no-caps").style(
-                "font-size:15px;")
 
 
 def _heading(text):
@@ -41,6 +41,7 @@ class Picker:
         self.picked = {}  # id -> item, including ones a search hides
         self.button = None
         self.bar = None
+        self.anchor = None  # the last tile clicked without Shift
 
     def start_button(self):
         self.button = ui.button("Select", on_click=self.toggle_mode).props(
@@ -54,12 +55,21 @@ class Picker:
     def toggle_mode(self):
         self.active = not self.active
         self.picked.clear()
+        self.anchor = None
         self.button.set_text("Done selecting" if self.active else "Select")
         self.redraw()
 
-    def toggle(self, item):
-        if self.picked.pop(item["id"], None) is None:
-            self.picked[item["id"]] = item
+    def toggle(self, item, order=(), shift=False):
+        """Flip one tick. With Shift, tick everything from the last plain
+        click to here in `order`, the posters as they read on screen."""
+        ids = [i["id"] for i in order]
+        if shift and self.anchor in ids and item["id"] in ids:
+            a, b = sorted((ids.index(self.anchor), ids.index(item["id"])))
+            self.picked.update((i["id"], i) for i in order[a:b + 1])
+        else:
+            if self.picked.pop(item["id"], None) is None:
+                self.picked[item["id"]] = item
+            self.anchor = item["id"]
         self.redraw()
 
     def state(self, item):
@@ -82,8 +92,8 @@ class Picker:
         with self.bar:
             ui.label(view.selection_words(items)
                      + (" \u00b7 " + over if over else "")).style(
-                "font-size:17px;font-weight:600;flex:1;")
-            keep = ui.button("Keep selected",
+                "font-size:17px;font-weight:600;")
+            keep = ui.button("Protect selected",
                              on_click=lambda: self.keep(items)).props(
                 "outline no-caps data-testid=keep-selected")
             review = ui.button("Review removal", on_click=self.review).props(
@@ -128,6 +138,7 @@ class Picker:
                 ui.button("Cancel", on_click=self.popup.close).props(
                     "flat no-caps data-testid=batch-cancel").style(
                     "font-size:17px;")
+        self.body.parent_slot.parent.classes("bm-batch")
         self.popup.open()
 
     def _untick(self, item):

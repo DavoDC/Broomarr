@@ -16,6 +16,30 @@ def _capture():
     return mod
 
 
+def test_shift_click_selects_the_range(tmp_path):
+    cap = _capture()
+    chrome = cap.find_chrome()
+    if not chrome:
+        pytest.skip("no Chrome")
+    tile = ("document.querySelectorAll('[data-testid^=\"row-tv-\"]')[%d]"
+            ".dispatchEvent(new MouseEvent('click',"
+            "{bubbles:true,shiftKey:%s}))")
+    server = cap.DemoServer("default")
+    try:
+        browser = cap.Browser(chrome)
+        try:
+            dom, console = browser.visit(
+                server.base + "/?tab=tv", tmp_path / "range.png", 1280,
+                steps=("document.querySelector("
+                       "'[data-testid=\"select-tv\"]').click()",
+                       tile % (0, "false"), tile % (2, "true")))
+        finally:
+            browser.close()
+    finally:
+        server.stop()
+    assert "3 selected" in dom, console
+
+
 def test_confirm_all_removes_and_shows_the_result(tmp_path):
     cap = _capture()
     chrome = cap.find_chrome()

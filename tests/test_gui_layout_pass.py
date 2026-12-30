@@ -78,7 +78,7 @@ def test_toolbar_reads_search_then_sort():
 
 def test_toolbar_pushes_nothing_to_the_far_right():
     body = _body(_read("main.py"), "def _build_review_table(")
-    start = body.index('with ui.row().classes("w-full items-center")')
+    start = body.index('with ui.row().classes("w-full items-center bm-tools")')
     toolbar = body[start:body.index("# One popup per table")]
     for pushed in ("justify-between", "justify-end", "justify-around",
                    "ml-auto", "float-right"):
@@ -112,7 +112,7 @@ def test_scan_button_is_normal_size_not_a_big_block():
 def test_card_has_no_buttons_and_the_poster_opens_the_popup():
     body = _body(_read("main.py"), "def _poster_tile(")
     assert "ui.button" not in body
-    assert 'tile.on("click", lambda _: open_popup(item))' in body
+    assert 'tile.on("click", press' in body and "open_popup(item)" in body
     assert 'tile.on("keydown.enter"' in body
     assert "bm-handle" not in _read("chrome.py")
 
