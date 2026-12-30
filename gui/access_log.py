@@ -1,6 +1,6 @@
 """Access log (one JSON line per HTTP request) in data/logs/access.jsonl.
 
-Each line holds exactly: time (ISO 8601 with offset), ip, method, path (no
+Each line holds exactly: time (ISO 8601 with offset), sha (running build), ip, method, path (no
 query string), status, user_agent. Nothing else is read or written: no body,
 no cookies, no auth headers, no tokens, no query string. The client address
 is X-Forwarded-For's last entry only when the direct peer is loopback (the
@@ -15,6 +15,8 @@ import datetime
 import json
 import os
 import threading
+
+import build
 
 FILE_NAME = "access.jsonl"
 MAX_BYTES = 20 * 1024 * 1024
@@ -111,7 +113,7 @@ class AccessLogMiddleware:
             headers = {k.decode("latin-1").lower(): v.decode("latin-1")
                        for k, v in scope.get("headers", [])}
             peer = (scope.get("client") or ("", 0))[0]
-            row = {"time": now_iso(),
+            row = {"time": now_iso(), "sha": build.STAMP,
                    "ip": client_address(headers, peer),
                    "method": scope.get("method", ""),
                    "path": scope.get("path", ""),

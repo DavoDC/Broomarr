@@ -34,6 +34,7 @@ from nicegui import run as nicegui_run
 
 from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, perflog, tray, guard, hot_reload, manifest, posters, status, tokens, view
 from gui import demo as demo_mod
+from gui import logstamp
 
 import reclaim  # noqa: E402
 import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
@@ -1412,6 +1413,7 @@ def run():
 
 
 if __name__ in {"__main__", "__mp_main__"}:
+    logstamp.install()
     _args = parse_args(sys.argv[1:])
     if _args.demo:
         run_demo(_args.port, _args.demo_scenario)

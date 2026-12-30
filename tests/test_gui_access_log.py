@@ -97,7 +97,7 @@ def test_one_line_per_request_with_expected_fields(tmp_path):
     rows = _lines(tmp_path)
     assert len(rows) == 1
     row = rows[0]
-    assert set(row) == {"time", "ip", "method", "path", "status",
+    assert set(row) == {"time", "sha", "ip", "method", "path", "status",
                         "user_agent"}
     assert row["method"] == "GET" and row["path"] == "/x"
     assert row["status"] == 200 and row["ip"] == "127.0.0.1"

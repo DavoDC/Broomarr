@@ -11,11 +11,13 @@ import time
 
 from gui import config
 
+import build
+
 MAX_MESSAGE = 500
 BURST = 20  # accepted back to back; refills BURST per minute
 REFILL_PER_SECOND = BURST / 60.0
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
-_LINE = re.compile(r"^(\S+) \[app-error\] (.*)$")
+_LINE = re.compile(r"^(\S+) (?:\S+ )?\[app-error\] (.*)$")
 
 
 def default_dir():
@@ -58,8 +60,8 @@ class ClientLog:
         path = os.path.join(self.directory,
                             "client-%s.log" % stamp.strftime("%Y-%m-%d"))
         with open(path, "a", encoding="utf-8") as fh:
-            fh.write("%s [app-error] %s\n" % (
-                stamp.strftime("%Y-%m-%dT%H:%M:%S"), text))
+            fh.write("%s %s [app-error] %s\n" % (
+                stamp.strftime("%Y-%m-%dT%H:%M:%S"), build.STAMP, text))
         return True
 
 

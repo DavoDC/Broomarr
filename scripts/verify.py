@@ -16,6 +16,8 @@ import sys
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "src"))
+import build  # noqa: E402
 PY = sys.executable
 
 
@@ -79,7 +81,8 @@ def fingerprint(repo=REPO):
 def log_timing(seconds, verdict, path=os.path.join(REPO, "data", "logs", "verify-times.log")):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write("%s %.1fs %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), seconds, verdict))
+        handle.write("%s %s %.1fs %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), build.STAMP,
+                                           seconds, verdict))
 
 
 def main(argv=None):

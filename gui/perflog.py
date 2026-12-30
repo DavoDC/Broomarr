@@ -1,6 +1,6 @@
 """Perf log: one JSON line per timed action in data/logs/perf.jsonl.
 
-Each line holds exactly: time (ISO 8601 with offset), action (a fixed name
+Each line holds exactly: time (ISO 8601 with offset), sha (running build), action (a fixed name
 such as tab-build, render-rows, popup-build or scan), ms (elapsed, one
 decimal) and items (how many rows the action covered). Titles, names and
 paths are never written.
@@ -16,6 +16,8 @@ import json
 import os
 import threading
 import time
+
+import build
 
 FILE_NAME = "perf.jsonl"
 MAX_BYTES = 1000000
@@ -39,6 +41,7 @@ def record(action, ms, items=0, directory=None):
         line = json.dumps({
             "time": datetime.datetime.now().astimezone().isoformat(
                 timespec="seconds"),
+            "sha": build.STAMP,
             "action": str(action),
             "ms": round(float(ms), 1),
             "items": int(items),

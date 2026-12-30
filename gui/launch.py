@@ -41,6 +41,8 @@ import webbrowser
 from gui import config, data, guard
 from gui import demo as demo_mod
 
+import build
+
 DETACHED_PROCESS = 0x00000008
 READY_TIMEOUT_SECONDS = 40
 BIND_ATTEMPTS = 3  # a just-stopped server can hold the port for a moment
@@ -410,8 +412,8 @@ def _log_failure(text):
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "launch-failures.log"), "a",
                   encoding="utf-8") as fh:
-            fh.write("%s FAILED: %s\n" % (
-                time.strftime("%Y-%m-%d %H:%M:%S"), text))
+            fh.write("%s %s FAILED: %s\n" % (
+                time.strftime("%Y-%m-%d %H:%M:%S"), build.STAMP, text))
     except OSError:
         pass
 

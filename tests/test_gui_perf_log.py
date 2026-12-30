@@ -18,7 +18,7 @@ def test_record_writes_one_line_with_fixed_keys(tmp_path):
     perflog.record("tab-build", 12.345, 450, directory=str(tmp_path))
     rows = _rows(tmp_path)
     assert len(rows) == 1
-    assert set(rows[0]) == {"time", "action", "ms", "items"}
+    assert set(rows[0]) == {"time", "sha", "action", "ms", "items"}
     assert rows[0]["action"] == "tab-build"
     assert rows[0]["ms"] == 12.3
     assert rows[0]["items"] == 450
