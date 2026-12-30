@@ -8,6 +8,9 @@ Two ways a restart triggers:
   - Explicit: touch TRIGGER_PATH and the next poll restarts at once.
   - Passive: once the watched files have been quiet for DEBOUNCE_SECONDS.
 
+A passive change also waits until it is committed, so a half-built feature
+never reaches the running app; the trigger file skips that wait.
+
 Either way every watched .py file must compile first; a syntax error only
 logs a warning and keeps the old working process. A green syntax check does
 not prove the new code survives at runtime, so verify /status.json after a
@@ -119,6 +122,22 @@ def _restart():
         os._exit(0)
 
 
+def uncommitted(watch_dirs):
+    """True while git reports changes under the watched dirs. False when git
+    cannot say (not installed, not a checkout), so the reload still happens."""
+    for watch_dir in watch_dirs:
+        try:
+            result = subprocess.run(
+                ["git", "status", "--porcelain", "--", "."], cwd=watch_dir,
+                capture_output=True, text=True, timeout=10,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0 and result.stdout.strip():
+            return True
+    return False
+
+
 def safe_poll(watcher):
     """One tick that cannot kill the watcher thread; a failed restart is
     tried again on the next tick."""
@@ -134,11 +153,13 @@ class Watcher:
     injected `restart`)."""
 
     def __init__(self, watch_dirs=None, trigger_path=None,
-                 debounce_seconds=DEBOUNCE_SECONDS, restart=_restart):
+                 debounce_seconds=DEBOUNCE_SECONDS, restart=_restart,
+                 busy=uncommitted):
         self.watch_dirs = list(watch_dirs or WATCH_DIRS)
         self.trigger_path = trigger_path or TRIGGER_PATH
         self.debounce = debounce_seconds
         self.restart = restart
+        self.busy = busy
         self.baseline = snapshot(self.watch_dirs)
         self.previous = self.baseline
         self.stable_since = None
@@ -170,6 +191,8 @@ class Watcher:
         if (self.stable_since is None
                 or time.time() - self.stable_since < self.debounce):
             return False
+        if self.busy(self.watch_dirs):
+            return False  # asked again next tick, until it is committed
         ok, error = check_syntax(self.watch_dirs)
         if not ok:
             log.warning("Change detected but not restarting, "
