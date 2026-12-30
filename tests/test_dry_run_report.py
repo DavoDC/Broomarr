@@ -249,3 +249,17 @@ def test_evaluate_carries_exact_size_bytes_beside_size_gb():
     assert item["size_bytes"] == exact
     assert isinstance(item["size_bytes"], int)
     assert item["size_gb"] == pytest.approx(exact / 1e9)
+
+
+@pytest.mark.parametrize("watched_specials,expected", [(0, 2), (1, 1), (2, 0)])
+def test_evaluate_counts_unwatched_specials_on_disk(watched_specials,
+                                                    expected):
+    """Removing a show takes its specials too, so the popup has to say how
+    many of them nobody watched. It never changes the verdict."""
+    specials = [episode(0, 1), episode(0, 2), episode(0, 3, has_file=False)]
+    lib = full_library(
+        [series(1, "Finished Show")], {1: six_episodes() + specials},
+        watched_rows("Finished Show", 6)
+        + watched_rows("Finished Show", watched_specials, season=0))
+    safe_items, _, _, _ = report.evaluate(lib)
+    assert safe_items[0]["specials_unwatched"] == expected

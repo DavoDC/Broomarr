@@ -126,6 +126,9 @@ def evaluate(lib):
             "missing_episodes": missing,
             "upcoming_episodes": upcoming,
             "unwatched_on_disk": ["S%02dE%02d" % (s, e) for s, e in unwatched],
+            "specials_unwatched": (
+                len(lib.specials_on_disk(series.get("id")) - watched_eps)
+                if watcher and on_disk_eps is not None else None),
             "reasons": reasons,
             "safe": ok,
         }

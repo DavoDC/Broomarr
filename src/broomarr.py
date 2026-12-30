@@ -650,6 +650,9 @@ class Library(_ServiceClient):
         missing, upcoming, on_disk_eps = [], [], set()
         air_times = self.__dict__.setdefault("_air_times", {})
         air_times[series_id] = {}
+        # Display only: verdict() never looks at specials.
+        specials = self.__dict__.setdefault("_specials_on_disk", {})
+        specials[series_id] = set()
         for episode in response:
             season = _to_int(episode.get("seasonNumber"))
             if season is None:
@@ -657,6 +660,9 @@ class Library(_ServiceClient):
                     "Sonarr returned an episode with no season number for "
                     "series %s" % series_id)
             if season == 0:
+                if episode.get("hasFile"):
+                    specials[series_id].add(
+                        (0, _to_int(episode.get("episodeNumber"))))
                 continue
             aired, air_time = False, None
             air_date = episode.get("airDateUtc")
@@ -684,6 +690,12 @@ class Library(_ServiceClient):
                 on_disk_eps.add(key)
                 air_times[series_id][key] = air_time.timestamp()
         return missing, upcoming, on_disk_eps
+
+    def specials_on_disk(self, series_id):
+        """(0, episode) for each special with a file, as the last
+        episode_facts() call for this series found them.
+        """
+        return self.__dict__.get("_specials_on_disk", {}).get(series_id, set())
 
     def verdict(self, series, users, deep=True):
         """Is this show safe to delete? Returns (safe, [reasons it is not]).
