@@ -22,14 +22,25 @@ import build
 FILE_NAME = "perf.jsonl"
 MAX_BYTES = 1000000
 _lock = threading.Lock()
+_directory = None
+
+
+def set_directory(path):
+    """Where the log goes when BROOMARR_PERF_LOG_DIR is not set. The demo
+    points it at its temp state folder before its first timed action."""
+    global _directory
+    _directory = path
 
 
 def default_dir():
-    """BROOMARR_PERF_LOG_DIR when set (tests and subprocess servers),
-    else data/logs under the repo."""
+    """BROOMARR_PERF_LOG_DIR when set (tests and subprocess servers), else
+    the set_directory() folder (the demo's temp state folder), else
+    data/logs under the repo."""
     override = os.environ.get("BROOMARR_PERF_LOG_DIR")
     if override:
         return override
+    if _directory:
+        return _directory
     from gui import config
     return os.path.join(config.REPO_ROOT, "data", "logs")
 

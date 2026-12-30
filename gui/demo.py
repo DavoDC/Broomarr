@@ -21,7 +21,8 @@ import time
 import urllib.error
 import urllib.parse
 
-from gui import config, data
+from gui import access_log, config, data, perflog
+import actionlog
 import protect
 
 DEMO_PORT = 0  # D14: demo, fixture and test servers bind a free port and print it
@@ -425,6 +426,16 @@ SCENARIOS = ("watcher-mismatch", "missing-config", "never-scanned",
              "perf-450")
 
 
+def send_logs_to_state(state_dir):
+    """Action, access and perf rows of a demo go to its state folder, never
+    data/logs. Called before the first fixture scan: build() runs scans that
+    write action rows, so this cannot wait for the server to start."""
+    folder = os.path.join(state_dir, "logs")
+    actionlog.set_directory(folder)
+    access_log.set_directory(folder)
+    perflog.set_directory(folder)
+
+
 def build_missing_config(state_dir=None):
     """Scenario 'missing-config': a store whose config file does not exist,
     so every page shows the friendly config screen. No fixtures seeded."""
@@ -432,6 +443,7 @@ def build_missing_config(state_dir=None):
         state_dir = tempfile.mkdtemp(prefix="broomarr-demo-")
     os.makedirs(state_dir, exist_ok=True)
     config.set_state_dir(state_dir)
+    send_logs_to_state(state_dir)
     store = data.Data(config_path=os.path.join(state_dir, "no-config.json"))
     store.protected_file = os.path.join(state_dir, "protected.json")
     return store
@@ -457,6 +469,7 @@ def build(state_dir=None, scenario=None):
         state_dir = tempfile.mkdtemp(prefix="broomarr-demo-")
     os.makedirs(state_dir, exist_ok=True)
     config.set_state_dir(state_dir)
+    send_logs_to_state(state_dir)
 
     services = DemoServices()
     if scenario == "long-text":

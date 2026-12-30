@@ -47,12 +47,25 @@ def now_iso():
         timespec="seconds")
 
 
+_directory = None
+
+
+def set_directory(path):
+    """Where the log goes when BROOMARR_ACCESS_LOG_DIR is not set. The demo
+    points it at its temp state folder before its first request."""
+    global _directory
+    _directory = path
+
+
 def default_dir():
     """BROOMARR_ACCESS_LOG_DIR when set (tests point it at a temp folder,
-    subprocess servers inherit it), else data/logs under the repo."""
+    subprocess servers inherit it), else the set_directory() folder (the
+    demo's temp state folder), else data/logs under the repo."""
     override = os.environ.get("BROOMARR_ACCESS_LOG_DIR")
     if override:
         return override
+    if _directory:
+        return _directory
     from gui import config
     return os.path.join(config.REPO_ROOT, "data", "logs")
 
