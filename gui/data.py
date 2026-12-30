@@ -18,7 +18,7 @@ import protect
 import queue_cli
 import reclaim
 
-from gui import config, scan_reads
+from gui import actors, config, scan_reads
 from gui import view
 from gui.view import plural, protected_id
 
@@ -279,7 +279,7 @@ class Data:
                 "titleSlug" if kind == "tv" else "tmdbId")})
         return record
 
-    def protect_item(self, kind, item):
+    def protect_item(self, kind, item, by=None):
         """Keep a title forever. The ids come from the current scan entry,
         and only if it is still the title the person was asked about."""
         scan = self.load_cached_scan() or {}
@@ -301,6 +301,9 @@ class Data:
                 tmdb_id = external
         protect.add(path, kind, current["id"], current.get("title"),
                     tvdb_id, tmdb_id)
+        if by:
+            actors.log("protect", kind, current["id"], current.get("title"),
+                       by)
 
     def _writable_protected_path(self):
         """protected_path() for a change. A broken config may have moved
@@ -329,13 +332,15 @@ class Data:
                 "Its details could not be read. Scan again, then protect it.")
         return value
 
-    def unprotect_item(self, kind, row_id):
+    def unprotect_item(self, kind, row_id, by=None):
         """Drop the entry the Protected tab showed as (kind, row_id)."""
         path = self._writable_protected_path()
         for entry in protect.load(path):
             if entry["kind"] == kind and protected_id(entry) == row_id:
                 protect.remove(path, kind, entry.get("service_id"),
                                entry.get("tvdbId"), entry.get("tmdbId"))
+                if by:
+                    actors.log("unprotect", kind, row_id, entry["title"], by)
                 return
 
     def scan_age_days(self):
@@ -469,7 +474,7 @@ class Data:
         with open(config.HISTORY_PATH, encoding="utf-8") as fh:
             return json.load(fh)
 
-    def record_removal_actor(self, item_ids, username):
+    def record_removal_actor(self, item_ids, username, since=None):
         """Stamp "removed_by" onto the history records for the given item
         ids - called right after a successful reclaim.execute() so an
         attributed history stays a GUI-layer concern, not something
@@ -477,14 +482,18 @@ class Data:
         about. Only fills in records that don't already have one, so this
         is safe to call even if it somehow ran twice for the same ids.
         """
-        if not item_ids or not os.path.exists(config.HISTORY_PATH):
+        if (not item_ids and since is None) \
+                or not os.path.exists(config.HISTORY_PATH):
             return
         with open(config.HISTORY_PATH, encoding="utf-8") as fh:
             history = json.load(fh)
-        id_set = set(item_ids)
+        id_set = set(item_ids or ())
         changed = False
         for record in history:
-            if record.get("item_id") in id_set and "removed_by" not in record:
+            # `since` covers a run that stopped partway and returned no ids.
+            mine = (record.get("item_id") in id_set if since is None
+                    else record.get("removed_at", 0) >= since)
+            if mine and "removed_by" not in record:
                 record["removed_by"] = username
                 changed = True
         if changed:

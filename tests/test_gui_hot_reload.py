@@ -116,6 +116,38 @@ def test_trigger_file_restarts_at_once_and_is_consumed(tmp_path):
     assert rec.restarts == 1
 
 
+def test_a_failed_exec_falls_back_to_a_new_process(monkeypatch):
+    """Windows execv can raise OSError; the old process must still hand over."""
+    calls = []
+
+    def no_exec(*args):
+        raise OSError(12, "Not enough space")
+
+    monkeypatch.setattr(hot_reload.os, "execv", no_exec)
+    monkeypatch.setattr(hot_reload.subprocess, "Popen",
+                        lambda args, **kw: calls.append("spawn"))
+    monkeypatch.setattr(hot_reload.os, "_exit", lambda code: calls.append("exit"))
+    monkeypatch.setenv("BROOMARR_HOT_RELOAD_RESTART", "")
+    hot_reload._restart()
+    assert calls == ["spawn", "exit"]
+
+
+def test_a_failed_restart_is_retried_not_fatal(tmp_path):
+    attempts = []
+
+    def flaky():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise OSError(12, "Not enough space")
+
+    w = _watcher(_tree(tmp_path), tmp_path, flaky)
+    _bump(str(tmp_path / "gui" / "a.py"))
+    w.poll()
+    assert hot_reload.safe_poll(w) is False
+    assert hot_reload.safe_poll(w) is True
+    assert len(attempts) == 2
+
+
 def test_enabled_only_by_env(monkeypatch):
     monkeypatch.delenv(hot_reload.WATCH_ENV_VAR, raising=False)
     assert not hot_reload.watch_enabled()

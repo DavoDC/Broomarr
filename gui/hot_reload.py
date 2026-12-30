@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -108,7 +109,24 @@ def _restart():
     # orig_argv keeps `-m gui.main`; sys.argv[0] would be a bare file path.
     args = list(getattr(sys, "orig_argv", None)
                 or [sys.executable] + sys.argv)[1:]
-    os.execv(sys.executable, [sys.executable] + args)
+    try:
+        os.execv(sys.executable, [sys.executable] + args)
+    except OSError:
+        # Seen on Windows as ENOMEM; start the replacement ourselves.
+        log.warning("execv failed, starting a new process", exc_info=True)
+        subprocess.Popen([sys.executable] + args,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        os._exit(0)
+
+
+def safe_poll(watcher):
+    """One tick that cannot kill the watcher thread; a failed restart is
+    tried again on the next tick."""
+    try:
+        return watcher.poll()
+    except Exception:  # noqa: BLE001 - a dead watcher fails silently
+        log.warning("hot reload failed, will retry", exc_info=True)
+        return False
 
 
 class Watcher:
@@ -172,7 +190,7 @@ def start_watcher(poll_interval=POLL_SECONDS):
     def loop():
         while True:
             time.sleep(poll_interval)
-            watcher.poll()
+            safe_poll(watcher)
 
     thread = threading.Thread(target=loop, daemon=True)
     thread.start()

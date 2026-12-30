@@ -32,6 +32,7 @@ from nicegui import app, ui
 # this already) so this module's own `import broomarr` below works
 # regardless of which module a caller imports first.
 from gui import config as _gui_config  # noqa: F401  (sys.path side effect)
+from gui import actors
 import broomarr
 
 _ALGORITHM = "pbkdf2_sha256"
@@ -164,16 +165,37 @@ def log_out():
     app.storage.user.clear()
 
 
+_trust_identity = True
+
+
+def set_trust_identity(trusted):
+    """False when the GUI listens beyond loopback: anyone could then send
+    the Tailscale identity headers themselves."""
+    global _trust_identity
+    _trust_identity = trusted
+
+
+def _visitor():
+    """Who opened this page (actors.identity). With no page request at all
+    (a script or a test) there is no visitor to doubt."""
+    try:
+        request = ui.context.client.request
+        headers = request.headers
+    except (RuntimeError, AttributeError):
+        return "local"
+    client = request.client.host if request.client else ""
+    return actors.identity(headers, client, _trust_identity)
+
+
 def is_admin():
     """Whether the current session may perform a mutating action.
 
-    True when auth is off entirely - a single-user localhost install with
-    no gui_users configured behaves exactly as it always did, with no
-    role distinction, since nobody ever logged in to have a role. Once
-    gui_users is non-empty, only a logged-in "admin" account qualifies.
+    With no gui_users configured, anyone Broomarr can name: this computer,
+    or a Tailscale account. Once gui_users is non-empty, only a logged-in
+    "admin" account qualifies.
     """
     if not is_enabled():
-        return True
+        return _visitor() is not None
     user = current_user()
     return user is not None and user["role"] == "admin"
 
@@ -192,12 +214,11 @@ def require_admin():
 
 def username_for_record():
     """The name to attribute a mutating action to, for state/reclaim-
-    history.json. "local" when auth is off (there is no account to name);
-    the logged-in account's name otherwise. Never None, so a history
-    record always carries a value.
+    history.json: the logged-in account, else "local" or the Tailscale
+    name. Never None, so a history record always carries a value.
     """
     if not is_enabled():
-        return "local"
+        return _visitor() or "unknown"
     user = current_user()
     return user["name"] if user is not None else "unknown"
 

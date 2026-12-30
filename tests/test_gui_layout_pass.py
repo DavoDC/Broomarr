@@ -28,6 +28,10 @@ def _body(source, def_line):
     return source[start:end if end != -1 else len(source)]
 
 
+def test_protected_sits_with_history_in_the_menu():
+    assert ["protected", "history"] in [keys for _, keys in main.NAV_GROUPS]
+
+
 # -- 1. The Blocked tab is gone ---------------------------------------------
 
 def test_nav_has_no_blocked_tab_and_keeps_protected():

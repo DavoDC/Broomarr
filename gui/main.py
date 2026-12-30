@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 from nicegui import app, ui
 from nicegui import run as nicegui_run
 
-from gui import access_log, auth, chrome, clientlog, config, data, debug_handle, favicon, perflog, tray, guard, hot_reload, manifest, posters, status, tokens, view
+from gui import access_log, actors, auth,chrome, clientlog, config, data, debug_handle, favicon, perflog, tray, guard, hot_reload, manifest, posters, status, tokens, view
 from gui import demo as demo_mod
 from gui import logstamp
 
@@ -52,8 +52,8 @@ DEMO = False
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
-    ("REVIEW", ["dashboard", "tv", "movies", "protected"]),
-    ("RECLAIM", ["history"]),
+    ("REVIEW", ["dashboard", "tv", "movies"]),
+    ("RECLAIM", ["protected", "history"]),
     ("HELP", ["howto", "settings"]),
 ]
 
@@ -84,7 +84,7 @@ def _badge(text, color, pad="1px 8px", nowrap=""):
 
 # The tabs that show scan results, so carry the watcher and service warnings.
 # Protected lists a local file, not the scan.
-REVIEW_KEYS = [key for key in NAV_GROUPS[0][1] if key != "protected"]
+REVIEW_KEYS = list(NAV_GROUPS[0][1])
 
 
 def render_watcher_banner(container):
@@ -402,7 +402,7 @@ def _record_popup(body, dialog, title, src, links, facts, lines, action=None):
                 "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
-def _record_tile(testid, title, src, badge, figure, open_popup):
+def _record_tile(testid, title, src, badge, figure, by, open_popup):
     """A poster card for a title on Protected or History, as _poster_tile."""
     with ui.element("div").classes("bm-card"):
         with ui.element("div").classes("bm-poster").props(
@@ -418,6 +418,11 @@ def _record_tile(testid, title, src, badge, figure, open_popup):
                 ui.label(figure).style(
                     "color:var(--text-secondary);font-size:14px;"
                     "white-space:nowrap;")
+            if by:  # its own line: date and name do not fit a narrow card
+                ui.label("by %s" % by).style(
+                    "color:var(--text-secondary);font-size:14px;"
+                    "white-space:nowrap;overflow:hidden;"
+                    "text-overflow:ellipsis;padding:0 8px 6px;")
     tile.on("click", lambda _: open_popup())
     tile.on("keydown.enter", lambda _: open_popup())
     tile.on("keydown.space", lambda _: open_popup())
@@ -570,7 +575,7 @@ def do_protect(kind, item, host, after):
              type="warning")
         return
     try:
-        STORE.protect_item(kind, item)
+        STORE.protect_item(kind, item, auth.username_for_record())
     except (protect.ProtectedFileError, OSError) as exc:
         _say(host, "Could not protect it: %s" % exc, type="negative",
              timeout=0, close_button=True)
@@ -595,7 +600,8 @@ def do_unprotect(row, host, after):
              type="warning")
         return
     try:
-        STORE.unprotect_item(row["kind"], row["id"])
+        STORE.unprotect_item(row["kind"], row["id"],
+                             auth.username_for_record())
     except (protect.ProtectedFileError, OSError) as exc:
         _say(host, "Could not unprotect it: %s" % exc, type="negative",
              timeout=0, close_button=True)
@@ -688,11 +694,12 @@ def _build_review_table(container, kind, safe_items, held,
                 with host:
                     ui.notify(message, **kwargs)
 
+            # Named before the await, which loses the page context.
+            actor = auth.username_for_record()
+            started = time.time()
             try:
                 # Off the event loop: the delete calls are network I/O.
                 result = await nicegui_run.io_bound(STORE.remove, kind_, item_)
-                STORE.record_removal_actor(result["removed"],
-                                           auth.username_for_record())
                 if result["removed"]:
                     say("Removed %d item(s)." % len(result["removed"]),
                         type="positive")
@@ -708,6 +715,8 @@ def _build_review_table(container, kind, safe_items, held,
                     "History. %s" % (err.title, err.steps[0]),
                     type="negative", timeout=0, close_button=True)
             finally:
+                # Also after an abort: whatever was removed has an owner.
+                STORE.record_removal_actor(None, actor, since=started)
                 _execute_lock.release()
             render_rows()
             if refresh is not None:
@@ -811,11 +820,19 @@ def _build_protected(container):
                                       lambda: build_active_tab(client_id)))
 
         popup, popup_body = _make_popup()
+        events = actors.read()
+
+        def owner(row):
+            return actors.shown(
+                actors.protected_by(events, row["kind"], row["id"],
+                                    row["title"]),
+                (STORE.cfg or {}).get("local_user_name"))
 
         def open_popup(row, src):
             kind = row["kind"]
             item = STORE.link_item(row)
-            facts = [("Type", row["kind_label"]), ("Protected", row["added"])]
+            facts = [("Type", row["kind_label"]), ("Protected", row["added"]),
+                     ("Protected by", owner(row) or "not recorded")]
             if "size_gb" in item:  # a scanned title, not just the link ids
                 facts += view.evidence_facts(kind, item)
             action = ("Unprotect", "unprotect-%s-%s" % (kind, row["id"]),
@@ -830,7 +847,7 @@ def _build_protected(container):
             for row in view.protected_rows(entries):
                 src = "/poster/%s/%s" % (row["kind"], row["id"])
                 _record_tile(row["testid"], row["title"], src, "KEPT",
-                             row["added"],
+                             row["added"], owner(row),
                              lambda r=row, s=src: open_popup(r, s))
 
 
@@ -840,15 +857,26 @@ def _build_history(container):
         ui.label("Everything Broomarr has removed. "
                 "Read-only.").style("color:var(--text-secondary);")
         history = STORE.history()
-        if not history:
-            ui.label("Nothing has been removed yet.")
-            return
-        popup, popup_body = _make_popup()
-
+        stopped = actors.unprotected(actors.read())
         try:
             STORE.ensure_libraries()
         except data.ConfigError:
             pass  # History still lists; it just has no links or name.
+        local_name = (STORE.cfg or {}).get("local_user_name")
+        if stopped:
+            with ui.column().props("data-testid=stopped-protecting").style(
+                    "gap:2px;"):
+                ui.label("Stopped protecting").classes("bm-section")
+                for event in stopped[:20]:
+                    ui.label("%s by %s, %s" % (
+                        event["title"],
+                        actors.shown(event.get("by"), local_name),
+                        datetime.datetime.fromtimestamp(
+                            event["at"]).strftime("%d/%m/%Y")))
+        if not history:
+            ui.label("Nothing has been removed yet.")
+            return
+        popup, popup_body = _make_popup()
 
         def open_popup(record, src):
             facts, lines = view.history_detail(
@@ -869,9 +897,10 @@ def _build_history(container):
                 src = "/poster-removed/%s" % record.get("item_id")
                 when = datetime.datetime.fromtimestamp(
                     record.get("removed_at", 0)).strftime("%d/%m/%Y")
+                by = actors.shown(record.get("removed_by"), local_name)
                 _record_tile(
                     "row-history-%s" % record.get("item_id"), record["title"],
-                    src, "REMOVED", when,
+                    src, "REMOVED", when, by,
                     lambda r=record, s=src: open_popup(r, s))
 
 
@@ -1354,6 +1383,7 @@ def run():
                            cfg.get("gui_allow_non_loopback"))
     port = config.gui_port(cfg)
     storage_secret = cfg.get("gui_storage_secret")
+    auth.set_trust_identity(host == "127.0.0.1")
 
     if auth.is_enabled(cfg):
         if not storage_secret:
