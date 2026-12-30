@@ -6,6 +6,7 @@ This is the entry point for the look and behavior of the web interface only. The
 
 - **Believed about deletions.** The interface exists so a person can trust what it says before anything is removed. Copy is derived from state, never written beside it, and a test checks the headline and sidebar against the counts for every demo scenario.
 - **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies) only read. The one delete control is the Remove button in a safe item's popup, and it is the only red on the screen.
+- **"Movie" and "TV Show" are always capitalised** (`gui/casing.py`), checked on the source text, on words handed to `plural()` and on every captured page. No explaining line or card for what the screen already says.
 - **Empty states say which kind of empty.** Never scanned, nothing is safe, the watcher matches nobody and a service being down are four different screens.
 - **Local only.** Loopback bind, Host allowlist, same-origin writes and a per-launch token (see the Request guard section of `CLAUDE.md`). No external fonts, scripts, styles or images: the page loads nothing from the internet, and a test enforces it.
 

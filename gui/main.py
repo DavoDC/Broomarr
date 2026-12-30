@@ -169,6 +169,8 @@ def _restore_health():
 
 
 def _save_health(results, at):
+    if results is None:  # io_bound gives None when the check is cancelled
+        return
     _HEALTH.update(at=at, results=results)
     data._atomic_write_json(config.HEALTH_PATH, {"at": at, "results": results})
 

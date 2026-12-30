@@ -65,3 +65,12 @@ def test_first_ever_run_has_no_results_so_a_check_starts(health_file):
 
 def test_checked_time_is_blank_before_any_check():
     assert view.health_time(0.0) == ""
+
+
+def test_an_empty_check_keeps_the_last_good_results(tmp_path, monkeypatch):
+    """io_bound hands back None when the check is cancelled."""
+    monkeypatch.setattr(config, "HEALTH_PATH", str(tmp_path / "health.json"))
+    main._save_health(RESULTS, 1000.0)
+    main._save_health(None, 2000.0)
+    assert main._HEALTH["results"] == RESULTS
+    assert main._HEALTH["at"] == 1000.0
