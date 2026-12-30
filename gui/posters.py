@@ -134,7 +134,8 @@ def removed_cover(store, record, get=None):
     """(bytes, content_type) for a removed title's cover, or the placeholder.
 
     The service no longer holds the title, so it is looked up by name and only
-    a single exact match counts (the old id may be reused). The image comes
+    a single match counts: on the TVDB or TMDB id recorded at removal, else on
+    the exact title (the old service id may be reused). The image comes
     from the https address that lookup gives, without the API key, and is kept
     in the state folder so it is fetched once.
     """
@@ -142,9 +143,14 @@ def removed_cover(store, record, get=None):
     none = placeholder(kind, record.get("service_id") or 1, title)
     if DEMO or kind not in KINDS or not title:
         return none
+    key, field = (("tvdb_id", "tvdbId") if kind == "tv"
+                  else ("tmdb_id", "tmdbId"))
+    wanted = (record.get("evidence") or {}).get(key)
     stem = os.path.join(
         os.path.dirname(config.HISTORY_PATH), "covers",
-        "%s-%s" % (kind, hashlib.sha256(title.encode("utf-8")).hexdigest()[:16]))
+        "%s-%s" % (kind, hashlib.sha256(
+            ("%s|%s" % (title, wanted) if wanted else title).encode("utf-8")
+        ).hexdigest()[:16]))
     for ctype, extension in _EXTENSIONS.items():
         if os.path.exists(stem + extension):
             with open(stem + extension, "rb") as fh:
@@ -157,7 +163,9 @@ def removed_cover(store, record, get=None):
             cfg[service + "_url"].rstrip("/"),
             "series" if kind == "tv" else "movie", quote(title, safe="")),
             {"X-Api-Key": cfg[service + "_api_key"]})
-        match, = [f for f in json.loads(found) if f.get("title") == title]
+        match, = [f for f in json.loads(found)
+                  if (f.get(field) == wanted if wanted
+                      else f.get("title") == title)]
         url = next(i.get("remoteUrl") for i in match.get("images", [])
                    if i.get("coverType") == "poster")
         if not url.startswith("https://"):

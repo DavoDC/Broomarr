@@ -76,6 +76,25 @@ def test_a_doubtful_removed_cover_is_the_placeholder(state, results):
     assert ctype == "image/svg+xml"
 
 
+@pytest.mark.parametrize("kind,key,field", [
+    ("movie", "tmdb_id", "tmdbId"), ("tv", "tvdb_id", "tvdbId")])
+def test_two_titles_of_one_name_are_told_apart_by_id(state, kind, key, field):
+    older = dict(_found(url="https://art.example/old.jpg"), **{field: 1})
+    wanted = dict(_found(), **{field: 2})
+    calls = []
+    store = _Store()
+    store.ensure_libraries = lambda: dict(
+        CFG, radarr_url="http://localhost:7878", radarr_api_key="k")
+    record = dict(RECORD, kind=kind, evidence={key: 2})
+    assert posters.removed_cover(store, record,
+                                 get=_service([older, wanted], calls)) == JPEG
+    assert calls[1][0] == "https://art.example/p.jpg"
+    # The other title of the same name does not get this cached cover.
+    other = dict(record, evidence={key: 1})
+    posters.removed_cover(store, other, get=_service([older, wanted], calls))
+    assert calls[-1][0] == "https://art.example/old.jpg"
+
+
 def test_demo_never_looks_a_removed_cover_up(state, monkeypatch):
     monkeypatch.setattr(posters, "DEMO", True)
     calls = []
