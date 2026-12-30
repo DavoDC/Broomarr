@@ -190,7 +190,7 @@ def removed_cover(store, record, get=None):
         found, _ = get("%s/api/v3/%s/lookup?term=%s" % (
             cfg[service + "_url"].rstrip("/"),
             "series" if kind == "tv" else "movie", quote(title, safe="")),
-            {"X-Api-Key": cfg[service + "_api_key"]})
+            {"X-Api-Key": cfg[service + "_api_key"]})  # arr-raw-ok: read-only artwork GET, no arr client here
         match, = [f for f in json.loads(found)
                   if (f.get(field) == wanted if wanted
                       else f.get("title") == title)]
@@ -227,7 +227,7 @@ def fetch(store, kind, item_id, get=None):
         service = KINDS[kind]
         url = "%s/api/v3/MediaCover/%d/poster-250.jpg" % (
             cfg[service + "_url"].rstrip("/"), item_id)
-        headers = {"X-Api-Key": cfg[service + "_api_key"]}
+        headers = {"X-Api-Key": cfg[service + "_api_key"]}  # arr-raw-ok: read-only artwork GET, no arr client here
         body, ctype = (get or _get_bytes)(url, headers)
         if not body or ctype not in ALLOWED_TYPES:
             raise ValueError("not a relayed image type")
