@@ -926,22 +926,11 @@ def _build_history(container):
         ui.label("Everything Broomarr has removed. "
                 "Read-only.").style("color:var(--text-secondary);")
         history = STORE.history()
-        stopped = actors.unprotected(actors.read())
         try:
             STORE.ensure_libraries()
         except data.ConfigError:
             pass  # History still lists; it just has no links or name.
         local_name = (STORE.cfg or {}).get("local_user_name")
-        if stopped:
-            with ui.column().props("data-testid=stopped-protecting").style(
-                    "gap:2px;"):
-                ui.label("Stopped protecting").classes("bm-section")
-                for event in stopped[:20]:
-                    ui.label("%s by %s, %s" % (
-                        event["title"],
-                        actors.shown(event.get("by"), local_name),
-                        datetime.datetime.fromtimestamp(
-                            event["at"]).strftime("%d/%m/%Y")))
         if not history:
             ui.label("Nothing has been removed yet.")
             return

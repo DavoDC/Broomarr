@@ -218,6 +218,10 @@ def test_can_protect(admin, removed, expected):
 
 # -- cards and popups ---------------------------------------------------------
 
+def test_history_lists_removals_only():
+    body = _body(_read("main.py"), "def _build_history(")
+    assert "Stopped protecting" not in body and "actors.read" not in body
+
 def test_cards_carry_no_remove_or_protect():
     body = _body(_read("main.py"), "def _poster_tile(")
     assert "open_popup(item)" in body

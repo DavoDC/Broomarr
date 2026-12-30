@@ -94,9 +94,3 @@ def protected_by(events, kind, row_id, title):
                 event.get("title")) == ("protect", kind, row_id, title):
             return event.get("by")
     return None
-
-
-def unprotected(events):
-    """The stop-protecting events, newest first."""
-    return sorted((e for e in events if e.get("action") == "unprotect"),
-                  key=lambda e: -e["at"])

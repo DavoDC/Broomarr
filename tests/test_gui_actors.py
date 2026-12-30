@@ -101,8 +101,8 @@ def test_the_log_names_who_protected_and_who_stopped(tmp_path, monkeypatch):
     assert actors.protected_by(actors.read(), "tv", 7, "Show") == "Sam"
     assert actors.protected_by(actors.read(), "movie", 7, "Show") is None
     actors.log("unprotect", "tv", 7, "Show", "local")
-    events = actors.unprotected(actors.read())
-    assert [(e["title"], e["by"]) for e in events] == [("Show", "local")]
+    last = actors.read()[-1]
+    assert (last["action"], last["by"]) == ("unprotect", "local")
 
 
 def test_a_broken_log_line_is_skipped(tmp_path, monkeypatch):
