@@ -42,9 +42,10 @@ def test_title_chips_keep_only_safe_and_size():
         {"id": "tv-safe", "label": "safe to remove", "value": "3",
          "tone": "safe"},
         {"id": "tv-reclaimable", "label": "reclaimable", "value": "41.5 GB",
-         "tone": "safe"},
+         "tone": "size"},
     ]
-    assert view.summary_chips(tiles) == [("3 safe, 41.5 GB", "safe")]
+    assert view.summary_chips(tiles) == [("3 safe", "safe"),
+                                         ("41.5 GB", "size")]
 
 
 def test_close_call_code_is_gone():

@@ -58,7 +58,7 @@ def base_css():
         "@media (min-width:800px){.bm-nowrap{white-space:nowrap;}}"
         ".bm-dash{width:100%;max-width:1200px;gap:12px;}"
         ".bm-total{font-size:64px;font-weight:700;line-height:1.1;"
-        "color:var(--safe);font-variant-numeric:tabular-nums;}"
+        "color:var(--accent);font-variant-numeric:tabular-nums;}"
         ".bm-media{display:grid;width:100%;gap:12px;"
         "grid-template-columns:repeat(auto-fit,minmax(260px,1fr));}"
         ".bm-dot{display:inline-block;width:10px;height:10px;"

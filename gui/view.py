@@ -531,7 +531,8 @@ def summary_chips(tiles):
     if not by_name:
         return []
     safe, size = (by_name[n] for n in ("safe", "reclaimable"))
-    return [("%s safe, %s" % (safe["value"], size["value"]), safe["tone"])]
+    return [("%s safe" % safe["value"], safe["tone"]),
+            (size["value"], size["tone"])]
 
 
 def health_time(at):

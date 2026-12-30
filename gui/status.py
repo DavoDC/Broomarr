@@ -124,7 +124,7 @@ def dashboard_stats(scan):
             {"id": key + "-safe", "label": "safe to remove",
              "value": str(len(safe)), "tone": "safe"},
             {"id": key + "-reclaimable", "label": "reclaimable",
-             "value": _gb(safe), "tone": "safe"},
+             "value": _gb(safe), "tone": "size"},
         ]
     return out
 

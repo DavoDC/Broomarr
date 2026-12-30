@@ -65,7 +65,7 @@ Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; protected `
 
 ## Tone vocabulary
 
-One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot). The `hold` tone is a leftover palette entry with no screen using it.
+One vocabulary for every colour, defined once in `gui/tokens.py` (`TONES`): `safe` is green (safe to remove, service up), `blocked` is slate (held back by a rule, working as intended, never red), `problem` is red (a service is down, the page errored), `idle` is grey (nothing to say, or not checked yet, drawn as a hollow dot), `size` is the accent blue (every GB figure). The `hold` tone is a leftover palette entry with no screen using it.
 
 ## window.__debug
 

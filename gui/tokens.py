@@ -43,6 +43,8 @@ TONES = {
     "hold": "amber",
     "problem": "red",
     "idle": "text-secondary",
+    # A size on disk, everywhere it appears: not a verdict, so not green.
+    "size": "accent",
 }
 
 

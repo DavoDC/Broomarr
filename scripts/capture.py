@@ -241,6 +241,14 @@ WRAP_JS = ('(function(){var out=[];'
            'if(e.closest(".q-img"))return;'
            'if(r.height>f*2.2||r.right>c.right+0.5)out.push(e.textContent.trim());'
            '});});return out.slice(0,8);})()')
+# Every size on screen is one colour: accent text, or dark text on an accent pill.
+SIZE_JS = ('(function(){var p=document.createElement("i");p.style.color="var(--accent)";document.body.appendChild(p);'
+           'var a=getComputedStyle(p).color;p.remove();var out=[];document.body.querySelectorAll("*").forEach(function(e){'
+           'if(e.tagName==="SCRIPT"||e.tagName==="STYLE"||!e.getClientRects().length)return;'
+           'var own=[].filter.call(e.childNodes,function(n){return n.nodeType===3;})'
+           '.map(function(n){return n.textContent;}).join("");'
+           'if(!/\\d\\.\\d+ GB/.test(own))return;var cs=getComputedStyle(e);'
+           'if(cs.color!==a&&cs.backgroundColor!==a)out.push(own.trim());});return out.slice(0,8);})()')
 READY_JS = ('document.readyState==="complete" &&!!document.querySelector(\'[data-testid="tab-content"]\')'
             ' && document.querySelector(\'[data-testid="tab-content"]\').innerText.trim().length>0')
 MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelector(\'[data-testid="tab-content"]\');'
@@ -305,6 +313,7 @@ class Browser:
         s.evaluate(MEASURE_JS)
         self.overflow = s.evaluate(OVERFLOW_JS) or []
         self.wrapped = s.evaluate(WRAP_JS) or []
+        self.off_colour = s.evaluate(SIZE_JS) or []
         dom = s.evaluate("document.documentElement.outerHTML") or ""
         size = s.call("Page.getLayoutMetrics")["cssContentSize"]
         shot = s.call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
@@ -390,6 +399,8 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if browser.wrapped:
                 problems.append("card label wraps or spills at %dpx: %s" % (width, ", ".join(browser.wrapped)))
+            if browser.off_colour:
+                problems.append("size not in the size colour: %s" % ", ".join(browser.off_colour))
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
@@ -438,6 +449,8 @@ def capture_popups(browser, base, outdir, widths, scenario=None):
                 link = None
             if link and not browser.session.evaluate(SHOWN_JS % link):
                 problems.append("popup has no %s" % link)
+            if browser.off_colour:
+                problems.append("size not in the size colour: %s" % ", ".join(browser.off_colour))
             if browser.overflow:
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if not png.exists() or png.stat().st_size == 0:
