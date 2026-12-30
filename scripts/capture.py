@@ -227,7 +227,10 @@ OVERFLOW_JS = ('(function(){var w=document.documentElement.clientWidth,out=[];'
                'if(r.width>0&&r.right>w+0.5)out.push(e.getAttribute("data-testid"));});'
                'return out.slice(0,8);})()')
 # A poster card's labels stay on one line and inside the card.
-WRAP_JS = ('(function(){var out=[];document.querySelectorAll(".bm-posters .bm-card").forEach(function(card){'
+WRAP_JS = ('(function(){var out=[];'
+           # a check that measured nothing must not pass
+           'if(document.querySelector(".bm-posters > *")&&!document.querySelector(".bm-posters .bm-card"))'
+           'out.push("no card was measured");document.querySelectorAll(".bm-posters .bm-card").forEach(function(card){'
            'var c=card.getBoundingClientRect();card.querySelectorAll("*").forEach(function(e){'
            'if(e.children.length||!e.textContent.trim()||!e.offsetParent)return;'
            'var r=e.getBoundingClientRect(),f=parseFloat(getComputedStyle(e).fontSize);'
