@@ -428,11 +428,25 @@ def removal_message(result):
     """(text, notify type) for a finished removal; the worst outcome wins."""
     count = "Removed %d item(s)." % len(result["removed"])
     seen = set(result.get("disk", {}).values())
+    note, failed = seerr_words(result.get("seerr", {}).values())
     for outcome, tone in (("left", "negative"), ("recycled", "warning"),
                           ("unknown", "warning")):
         if outcome in seen:
-            return "%s %s." % (count, DISK_WORDS[outcome][1]), tone
-    return count + " Files are gone from disk.", "positive"
+            return "%s %s.%s" % (count, DISK_WORDS[outcome][1], note), tone
+    return (count + " Files are gone from disk." + note,
+            "warning" if failed else "positive")
+
+
+def seerr_words(results):
+    """(sentence to append, whether any failed) from (outcome, why) pairs."""
+    results = list(results)
+    whys = sorted({why for outcome, why in results if outcome == "failed"})
+    if whys:
+        return (" Not cleared in Seerr, clear it there by hand: %s."
+                % "; ".join(whys), True)
+    if any(outcome == "cleared" for outcome, _ in results):
+        return " Cleared from Seerr.", False
+    return "", False
 
 
 def removed_badge(record):

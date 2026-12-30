@@ -677,6 +677,7 @@ class Data:
         queue = self.queue()
         out = {"removed": [], "skipped": [], "not_removed": []}
         ids = []
+        done = {}
         for item in items:
             try:
                 ids.append(self._flag_current(queue, scan, kind, item))
@@ -687,8 +688,9 @@ class Data:
         stopped, caught = None, None
         if ids:
             try:
-                reclaim.execute(self.lib, self.movie_lib, queue, ids, cfg,
-                                request=self.request, actor=by, ip=ip)
+                done = reclaim.execute(self.lib, self.movie_lib, queue, ids,
+                                       cfg, request=self.request, actor=by,
+                                       ip=ip)
             except (reclaim.ReclaimError,
                     broomarr.ServiceUnreachable) as exc:
                 stopped, caught = str(exc), exc
@@ -704,6 +706,9 @@ class Data:
         if ids:
             log_run_end("remove", by, ip, kind, len(ids), caught,
                         removed=len(out["removed"]))
+        if done.get("seerr"):
+            out["seerr"] = [(queue.items[i]["title"], outcome, why)
+                            for i, (outcome, why) in done["seerr"].items()]
         return out
 
 

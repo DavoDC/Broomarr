@@ -163,13 +163,17 @@ class Picker:
     def result(self, out):
         """Removed, skipped and not removed, each title with its reason."""
         self.body.clear()
-        total = sum(len(v) for v in out.values())
+        total = sum(len(out[k])
+                    for k in ("removed", "skipped", "not_removed"))
         with self.body:
             _heading("Removed %d of %d" % (len(out["removed"]), total))
             for title, disk in out["removed"]:
                 words = view.DISK_WORDS.get(disk, view.DISK_WORDS["unknown"])
                 _row(title, [("Removed: %s" % words[1],
                               "safe" if disk == "freed" else "amber")])
+            for title, outcome, why in out.get("seerr", []):
+                if outcome == "failed":
+                    _row(title, [("Not cleared in Seerr: %s" % why, "amber")])
             for label, key, tone in (("Skipped", "skipped", "amber"),
                                      ("Not removed", "not_removed", "red")):
                 for title, why in out[key]:

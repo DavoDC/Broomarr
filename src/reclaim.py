@@ -24,6 +24,7 @@ import urllib.request
 import actionlog
 import broomarr
 import build
+import seerr
 
 SECONDS_PER_DAY = broomarr.SECONDS_PER_DAY
 
@@ -39,6 +40,16 @@ class ReclaimError(Exception):
     """Raised to abort an entire execute() run. Every raise site names
     which interlock refused and why - see execute() below.
     """
+
+
+def _clear_seerr(cfg, record, live, disk, fetch, request):
+    """(outcome, why) from seerr.clear(), or (None, None). Only once the files
+    are gone: Seerr must not offer a title that is still on disk."""
+    if disk == "left":
+        return None, None
+    return seerr.clear(cfg, record["kind"], live.get("tmdbId"),
+                       tvdb_id=live.get("tvdbId"), fetch=fetch,
+                       request=request)
 
 
 def _atomic_write_json(path, data):
@@ -205,14 +216,21 @@ class Queue:
 
     def set_disk(self, item_id, outcome):
         """Store what disk_outcome() saw on the record and its history line."""
-        self.items[item_id]["disk"] = outcome
+        self._note(item_id, "disk", outcome)
+
+    def set_seerr(self, item_id, outcome):
+        """Store what clearing Seerr did, like set_disk()."""
+        self._note(item_id, "seerr", outcome)
+
+    def _note(self, item_id, key, outcome):
+        self.items[item_id][key] = outcome
         self._dirty_ids.add(item_id)
         self._save()
         with open(self.history_path, encoding="utf-8") as fh:
             history = json.load(fh)
         for entry in reversed(history):
             if entry.get("item_id") == item_id:
-                entry["disk"] = outcome
+                entry[key] = outcome
                 break
         _atomic_write_json(self.history_path, history)
 
@@ -465,7 +483,7 @@ def _removal_details(record):
 
 
 def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
-            sleep=time.sleep, actor=None, ip=None):
+            sleep=time.sleep, actor=None, ip=None, seerr_fetch=None):
     """Run every interlock, in order, then delete. Aborts the whole run
     - raises ReclaimError, deletes nothing - on any interlock failure
     except live re-verification, which instead leaves just the items that
@@ -544,6 +562,7 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
 
     removed = []
     disk = {}
+    cleared = {}
     for position, item_id in enumerate(ordered_ids):
         record = queue.items[item_id]
 
@@ -592,4 +611,13 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
         actionlog.log("remove", "ok", actor, ip, result="removed",
                       **_removal_details(record))
 
-    return {"removed": removed, "disk": disk}
+        outcome, why = _clear_seerr(cfg, record, current, disk[item_id],
+                                    seerr_fetch, request)
+        if outcome:
+            cleared[item_id] = (outcome, why)
+            queue.set_seerr(item_id, outcome)
+            actionlog.log("seerr-clear", "failed" if why else "ok", actor, ip,
+                          result=outcome, error=why,
+                          **_removal_details(record))
+
+    return {"removed": removed, "disk": disk, "seerr": cleared}

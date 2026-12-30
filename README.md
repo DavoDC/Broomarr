@@ -10,6 +10,7 @@
 
 - **Safe list:** only titles fully watched with nothing left to air.
 - **You delete, never a timer:** press Remove, read the checks, confirm. Everything is re-checked live first.
+- **Clears Seerr too (optional):** a removed title stops showing as available there, so it can be requested again.
 - **Checks the space really came back:** after a removal, says if the files are still on disk or only in a recycle bin.
 - **Clear several at once:** press Select, tick posters (Shift-click for a whole range), check one summary, confirm once. It lists what went and what was skipped.
 - **Protect:** keep a favourite for good, tagged `keep` in Sonarr or Radarr so you can see it there.
