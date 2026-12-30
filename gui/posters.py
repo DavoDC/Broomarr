@@ -21,7 +21,7 @@ import broomarr
 from gui import config, tokens
 
 KINDS = {"tv": "sonarr", "movie": "radarr"}
-MAX_BYTES = 2000000
+MAX_BYTES = 8000000
 TIMEOUT = 30
 
 # Set by gui/main.py run_demo, the same way chrome.set_demo is. Demo never
@@ -198,6 +198,9 @@ def removed_cover(store, record, get=None):
                    if i.get("coverType") == "poster")
         if not url.startswith("https://"):
             return none
+        # TMDB serves sizes by path; "original" runs to megabytes for a card.
+        url = url.replace("//image.tmdb.org/t/p/original/",
+                          "//image.tmdb.org/t/p/w342/")
         body, ctype = get(url, {})
         if not body or ctype not in ALLOWED_TYPES:
             return none

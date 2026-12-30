@@ -121,3 +121,13 @@ def test_set_local_name_writes_only_that_key(tmp_path):
     set_local_name.apply(str(path), "Sam")
     assert json.loads(path.read_text(encoding="utf-8")) == {
         "watcher": "x", "local_user_name": "Sam"}
+
+
+def test_a_tmdb_cover_is_asked_for_at_card_size(state):
+    calls = []
+    big = _found(url="https://image.tmdb.org/t/p/original/a.jpg")
+    assert posters.removed_cover(_Store(), RECORD,
+                                 get=_service([big], calls)) == JPEG
+    assert calls[1][0] == "https://image.tmdb.org/t/p/w342/a.jpg"
+    # Other sources have no sizes: the limit must fit a full-size poster.
+    assert posters.MAX_BYTES >= 8000000
