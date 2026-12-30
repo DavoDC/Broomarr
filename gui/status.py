@@ -104,6 +104,13 @@ def _gb(items):
     return "%.1f GB" % sum(i["size_gb"] for i in items)
 
 
+def total_reclaimable(scan):
+    """TV Shows plus Movies, for the top card; None when nothing is safe."""
+    safe = [item for key in ("tv", "movies")
+            for item in ((scan or {}).get(key) or {}).get("safe", [])]
+    return _gb(safe) if safe else None
+
+
 def dashboard_stats(scan):
     """The stat tiles, TV and movies as two groups of two (safe, reclaimable),
     each tile {id, label, value, tone}. Empty groups when nothing has been

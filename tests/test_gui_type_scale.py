@@ -1,5 +1,5 @@
 """Type scale and layout at 100% zoom: bigger text, a 240px sidebar, the
-dashboard capped at 1100px, the sidebar status box gone, neutral dividers.
+dashboard capped at 1200px, the sidebar status box gone, neutral dividers.
 
 The page is a NiceGUI closure, so the layout rules are read from the CSS
 string (chrome.base_css) and the source text (the style of
@@ -88,10 +88,11 @@ def test_phone_nav_buttons_match_the_desktop_nav_size():
 
 # -- 2. Dashboard cap --------------------------------------------------------
 
-def test_dashboard_media_cards_are_capped_at_1100_pixels():
-    rule = _rule(".bm-media")
-    assert "max-width:1100px" in rule
+def test_dashboard_column_is_capped_at_1200_pixels():
+    rule = _rule(".bm-dash")
+    assert "max-width:1200px" in rule
     assert "width:100%" in rule
+    assert "width:100%" in _rule(".bm-media")
 
 
 # -- 3. Sidebar: no status box, neutral dividers ----------------------------

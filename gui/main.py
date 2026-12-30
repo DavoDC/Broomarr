@@ -206,22 +206,35 @@ def _build_dashboard(container):
         scan = STORE.load_cached_scan()
         client_id = _current_client_id()
 
-        ui.label(state["headline"]["text"]).classes("bm-headline").props(
-            "data-testid=status-line role=status aria-live=polite").style(
-            "border-left-color:%s;"
-            % tokens.tone(state["headline"]["tone"]))
-
-        # Services: one dot each, filled in on load, Recheck to refresh.
-        with ui.row().classes("w-full items-center").style(
-                "gap:20px;").props("data-testid=services"):
-            ui.label("Services").classes("bm-section")
-            dots_row = ui.row().classes("items-center").style("gap:20px;")
-            recheck_button = ui.button("Recheck").props(
-                "outline dense no-caps data-testid=health-button")
-            recheck_button.tooltip(
-                "Tests that Sonarr, Radarr and Tautulli answer. Does not scan.")
-            checked_label = ui.label("").props("data-testid=health-checked").style(
-                "color:var(--text-secondary);font-size:14px;")
+        # Three bands, top down: the total, the two halves, then Services.
+        dash = ui.column().classes("bm-dash")
+        with dash:
+            with ui.column().classes("bm-tile w-full"):
+                total = status.total_reclaimable(scan)
+                if total:
+                    ui.label(total).classes("bm-total").props(
+                        "data-testid=stat-total")
+                ui.label(state["headline"]["text"]).classes(
+                    "bm-headline").props(
+                    "data-testid=status-line role=status aria-live=polite"
+                ).style("border-left-color:%s;"
+                        % tokens.tone(state["headline"]["tone"]))
+            sections = ui.column().classes("w-full").props(
+                "data-testid=sections")
+            with ui.column().classes("bm-tile w-full").style(
+                    "gap:10px;").props("data-testid=services"):
+                with ui.row().classes("w-full items-center"):
+                    ui.label("Services").classes("bm-section")
+                    ui.space()
+                    checked_label = ui.label("").props(
+                        "data-testid=health-checked").style(
+                        "color:var(--text-secondary);font-size:14px;")
+                    recheck_button = ui.button("Recheck").props(
+                        "outline dense no-caps data-testid=health-button")
+                    recheck_button.tooltip(
+                        "Tests that Sonarr, Radarr and Tautulli answer. "
+                        "Does not scan.")
+                dots_row = ui.row().classes("items-center").style("gap:32px;")
 
         def paint_dots(results, at=0.0):
             dots_row.clear()
@@ -266,12 +279,12 @@ def _build_dashboard(container):
             ui.timer(0.2, do_check, once=True)
 
         if not scan:
-            with ui.column().style(view._card_style()):
+            with sections, ui.column().style(view._card_style()):
                 ui.label("The library has not been scanned yet in this "
                         "install. Click Scan to run the first one.")
             return
 
-        with ui.element("div").classes("bm-media"):
+        with sections, ui.element("div").classes("bm-media"):
             for key, title, review in (
                     ("tv", "TV Shows", "Review TV Shows"),
                     ("movies", "Movies", "Review Movies")):
