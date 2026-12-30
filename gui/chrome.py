@@ -25,6 +25,23 @@ def render_footer():
         "z-index:1000;")
 
 
+def tip_button(label, tip, tip_props="", **kwargs):
+    """A button with its tooltip. The tip says in plain words what a press
+    does. Every GUI button is built here, so none can ship without one."""
+    button = ui.button(label, **kwargs)
+    with button:
+        ui.tooltip(tip).props("delay=400 " + tip_props)
+    return button
+
+
+def tip_link(target, tip, **kwargs):
+    """A link with its tooltip, built the same way as tip_button."""
+    link = ui.link(target=target, **kwargs)
+    with link:
+        ui.tooltip(tip).props("delay=400")
+    return link
+
+
 def base_css():
     """The page-wide stylesheet, built only from tokens. Focus is always
     visible, motion is switched off for anyone who asks for less of it, and
@@ -39,6 +56,7 @@ def base_css():
         "body.body--dark,.q-page,.q-layout{background:var(--bg-page) !important;}"
         "*:focus-visible{outline:2px solid var(--accent) !important;"
         "outline-offset:2px;}"
+        ".q-tooltip{font-size:15px !important;max-width:380px;line-height:1.35;}"
         ".bm-content{min-width:0;overflow-wrap:anywhere;}"
         ".bm-section{font-size:17px;font-weight:600;color:var(--text-soft);"
         "margin:0;}"

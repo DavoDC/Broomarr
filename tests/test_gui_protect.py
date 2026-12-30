@@ -248,7 +248,8 @@ def test_popup_is_one_press_with_protect_and_close_and_no_tickbox():
     assert "ui.checkbox" not in body
     assert "Delete this from disk" not in _read("main.py")
     assert "view.REMOVE_LABEL" in body
-    assert 'ui.button("Protect"' in body and 'ui.button("Close"' in body
+    assert 'chrome.tip_button(\n                    "Protect"' in body
+    assert '"Close", "Closes this window.' in body
     assert 'icon="close"' not in body
     assert "bm-detail" in body
 

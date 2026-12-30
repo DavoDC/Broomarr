@@ -5,14 +5,16 @@ from __future__ import annotations
 
 from nicegui import ui
 
-from gui import view
+from gui import chrome, view
 
 
 def _row(title, lines, size=None, untick=None):
     """One title in the combined confirm or the result popup."""
     with ui.element("div").classes("bm-pick"):
         if untick:
-            ui.button("Untick", on_click=untick).props("flat no-caps").style(
+            chrome.tip_button(
+                "Untick", "Takes this title out of the batch. Nothing is "
+                "removed yet.", on_click=untick).props("flat no-caps").style(
                 "font-size:15px;")
         with ui.column().style("flex:1;min-width:0;gap:0;"):
             ui.label(title).style(
@@ -46,7 +48,10 @@ class Picker:
         self.anchor = None  # the last tile clicked without Shift
 
     def start_button(self):
-        self.button = ui.button("Select", on_click=self.toggle_mode).props(
+        self.button = chrome.tip_button(
+            "Select", "Turns on select mode: click titles to pick several "
+            "at once, then protect or remove them together.",
+            on_click=self.toggle_mode).props(
             "outline no-caps data-testid=select-%s" % self.kind)
 
     def make_bar(self):
@@ -99,13 +104,20 @@ class Picker:
             if over:
                 ui.label(over).style(
                     "font-size:15px;font-weight:600;color:var(--amber);")
-            keep = ui.button("Protect selected", icon="favorite_border",
-                             color=None,
-                             on_click=lambda: self.keep(items)).props(
+            keep = chrome.tip_button(
+                "Protect selected",
+                "Keeps every picked title for good and tags each one keep in "
+                "Sonarr or Radarr. None is removed.",
+                icon="favorite_border", color=None,
+                on_click=lambda: self.keep(items)).props(
                 "outline no-caps data-testid=keep-selected").classes(
                 "bm-protect")
-            review = ui.button("Review removal", icon="delete_outline",
-                               color=None, on_click=self.review).props(
+            review = chrome.tip_button(
+                "Review removal",
+                "Lists the picked titles for one last check before anything "
+                "is removed.",
+                icon="delete_outline", color=None,
+                on_click=self.review).props(
                 "unelevated no-caps data-testid=review-removal").classes(
                 "bm-review")
             keep.set_enabled(bool(items))
@@ -148,11 +160,18 @@ class Picker:
                      "is skipped and listed.").style(
                 "font-size:15px;color:var(--text-secondary);")
             with ui.element("div").classes("bm-popup-foot"):
-                ui.button("Remove and delete %d from disk" % len(items),
-                          on_click=confirm).props(
+                chrome.tip_button(
+                    "Remove and delete %d from disk" % len(items),
+                    "Deletes these %d titles from disk, removes them from "
+                    "Sonarr or Radarr, and clears them in Seerr where it is "
+                    "set up. Each is checked again first; any no longer safe "
+                    "is skipped and listed." % len(items),
+                    on_click=confirm).props(
                     "unelevated no-caps color=negative "
                     "data-testid=batch-remove").style("font-size:17px;")
-                ui.button("Cancel", on_click=self.popup.close).props(
+                chrome.tip_button(
+                    "Cancel", "Closes this list. Nothing is removed.",
+                    on_click=self.popup.close).props(
                     "flat no-caps data-testid=batch-cancel").style(
                     "font-size:17px;")
         self.body.parent_slot.parent.classes("bm-batch")
@@ -184,7 +203,9 @@ class Picker:
                 for title, why in out[key]:
                     _row(title, [("%s: %s" % (label, why), tone)])
             with ui.element("div").classes("bm-popup-foot"):
-                ui.button("Close", on_click=self.popup.close).props(
+                chrome.tip_button(
+                    "Close", "Closes this list.",
+                    on_click=self.popup.close).props(
                     "flat no-caps data-testid=batch-close").style(
                     "font-size:17px;")
         self.popup.open()

@@ -102,7 +102,7 @@ def test_title_is_thirty_two_pixels_and_the_largest_text():
 
 def test_scan_button_is_normal_size_not_a_big_block():
     body = _body(_read("main.py"), "def index(")
-    assert "font-size:16px" in body[body.index('ui.button("Scan")'):]
+    assert "font-size:16px" in body[body.index('chrome.tip_button(\n                "Scan"'):]
     assert "height:56px" not in body
     assert "font-size:18px;font-weight:700" not in body
 
@@ -129,7 +129,7 @@ def test_recheck_sits_bottom_left_of_services_with_its_time():
     source = _read("main.py")
     panel = source[source.index("data-testid=services"):
                    source.index("def paint_dots(")]
-    button = panel.index('ui.button("Recheck")')
+    button = panel.index('"Recheck"')
     assert panel.index("dots_row =") < button
     assert button < panel.index("checked_label =")
     assert "ui.space()" not in panel

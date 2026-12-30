@@ -70,6 +70,17 @@ TAB_LABELS = {
     "settings": "Settings",
 }
 
+# Each tab button's tooltip, in plain words (what the tab shows, nothing more).
+TAB_TIPS = {
+    "dashboard": "Shows what the last scan found and how much space it could free.",
+    "tv": "TV Shows the last scan checked, one card each.",
+    "movies": "Movies the last scan checked, one card each.",
+    "stale": "Titles the last scan offers for removal because they are stale. TV Shows and Movies together.",
+    "protected": "Titles you protected. They are kept for good and never offered for removal.",
+    "history": "Lists everything Broomarr has removed. Read-only.",
+    "settings": "The one setting that decides removals. Read-only; change it in config.json.",
+}
+
 # Colour discipline (docs/design/gui-design.md "Visual system"): red marks
 # only the popup's Remove button and its not-met crosses; the posters are
 # the colour on the page.
@@ -229,11 +240,10 @@ def _build_dashboard(container):
                 ui.label("Services").classes("bm-section")
                 dots_row = ui.row().classes("items-center").style("gap:32px;")
                 with ui.row().classes("items-center").style("gap:12px;"):
-                    recheck_button = ui.button("Recheck").props(
+                    recheck_button = chrome.tip_button(
+                        "Recheck", "Tests that Sonarr, Radarr and Tautulli "
+                        "answer. Does not scan.").props(
                         "outline dense no-caps data-testid=health-button")
-                    recheck_button.tooltip(
-                        "Tests that Sonarr, Radarr and Tautulli answer. "
-                        "Does not scan.")
                     checked_label = ui.label("").props(
                         "data-testid=health-checked").style(
                         "color:var(--text-secondary);font-size:14px;")
@@ -305,7 +315,9 @@ def _build_dashboard(container):
                         "data-testid=stat-%s" % size["id"])
                     ui.label("%s %s" % (safe["value"], safe["label"])).props(
                         "data-testid=stat-%s" % safe["id"])
-                    ui.button(review, on_click=lambda _, k=key: (
+                    chrome.tip_button(
+                        review, "Opens the %s tab to go through its titles." % title,
+                        on_click=lambda _, k=key: (
                         ui.navigate.to("/?tab=%s" % k))).props(
                         "unelevated no-caps data-testid=review-%s" % key
                     ).style("margin-top:10px;")
@@ -376,7 +388,9 @@ def _popup_title(title, links):
         ui.label(title).classes("font-bold").style(
             "overflow-wrap:anywhere;font-size:24px;")
         for name, url in links:
-            with ui.link(target=url, new_tab=True).classes("bm-link").props(
+            with chrome.tip_link(
+                    url, "Opens this title in %s in a new tab." % name,
+                    new_tab=True).classes("bm-link").props(
                     "data-testid=link-%s rel=noreferrer" % name.lower()):
                 ui.label(name)
                 ui.icon("open_in_new")
@@ -425,16 +439,18 @@ def _record_popup(body, dialog, title, src, links, facts, lines, action=None):
                     _popup_lines(lines)
         with ui.element("div").classes("bm-popup-foot"):
             if action:
-                label, testid, handler = action
+                label, testid, handler, tip = action
 
                 def press():
                     dialog.close()
                     handler()
 
-                ui.button(label, on_click=press).props(
+                chrome.tip_button(label, tip, on_click=press).props(
                     "outline no-caps data-testid=%s" % testid).style(
                     "font-size:17px;")
-            ui.button("Close", on_click=dialog.close).props(
+            chrome.tip_button(
+                "Close", "Closes this window. Nothing is changed.",
+                on_click=dialog.close).props(
                 "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
@@ -502,26 +518,29 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                     dialog.close()
                     await on_remove(kind, item)
 
-                remove_button = ui.button(
-                    view.REMOVE_LABEL, icon="delete_outline",
-                    on_click=press).props(
+                chrome.tip_button(
+                    view.REMOVE_LABEL,
+                    view.remove_tooltip(
+                        kind, view.seerr_configured(STORE.cfg or {})),
+                    icon="delete_outline", on_click=press).props(
                     "color=negative unelevated no-caps "
                     "data-testid=remove-%s-%s" % (kind, item["id"])).style(
                     "font-size:17px;")
-                with remove_button:
-                    ui.tooltip(view.remove_tooltip(
-                        kind, view.seerr_configured(STORE.cfg or {}))).props(
-                        'max-width=300px delay=400')
             if show_protect:
                 def keep():
                     dialog.close()
                     on_protect(kind, item)
 
-                ui.button("Protect", icon="favorite_border",
-                          on_click=keep).props(
+                chrome.tip_button(
+                    "Protect",
+                    "Keeps this title for good and tags it keep in Sonarr or "
+                    "Radarr, so it is never offered for removal.",
+                    icon="favorite_border", on_click=keep).props(
                     "outline no-caps data-testid=popup-protect-%s-%s"
                     % (kind, item["id"])).style("font-size:17px;")
-            ui.button("Close", on_click=dialog.close).props(
+            chrome.tip_button(
+                "Close", "Closes this window. Nothing is changed.",
+                on_click=dialog.close).props(
                 "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
@@ -580,7 +599,7 @@ def _say(host, message, **kwargs):
         ui.notify(message, **kwargs)
 
 
-def _ask(host, title, detail, yes_label, on_yes):
+def _ask(host, title, detail, yes_label, yes_tip, on_yes):
     """A small confirm popup: the question, then the yes button and Cancel."""
     with host:
         with ui.dialog().props("data-testid=confirm-popup") as dialog:
@@ -595,10 +614,12 @@ def _ask(host, title, detail, yes_label, on_yes):
                         dialog.close()
                         on_yes()
 
-                    ui.button(yes_label, on_click=yes).props(
+                    chrome.tip_button(yes_label, yes_tip, on_click=yes).props(
                         "unelevated no-caps data-testid=confirm-yes").style(
                         "font-size:17px;")
-                    ui.button("Cancel", on_click=dialog.close).props(
+                    chrome.tip_button(
+                        "Cancel", "Closes this question. Nothing is changed.",
+                        on_click=dialog.close).props(
                         "flat no-caps data-testid=confirm-cancel").style(
                         "font-size:17px;")
     dialog.open()
@@ -606,6 +627,8 @@ def _ask(host, title, detail, yes_label, on_yes):
 
 def _ask_keep(host, kind, item, after):
     _ask(host, "Protect %s?" % item["title"], view.KEEP_DETAIL, "Yes",
+         "Keeps this title for good and tags it keep in Sonarr or Radarr, "
+         "so it is never offered for removal.",
          lambda: do_protect(kind, item, host, after))
 
 
@@ -781,7 +804,9 @@ def _build_review_table(container, kind, safe_items, held,
                     refresh()
 
             _ask(container, "Protect %d titles?" % len(items), view.KEEP_DETAIL,
-                 "Yes", yes)
+                 "Yes",
+                 "Keeps these titles for good and tags each one keep in Sonarr "
+                 "or Radarr. None is removed.", yes)
 
         # One popup per table, rebuilt on each open (see _item_popup). Its
         # Remove button calls do_remove directly: no second dialog.
@@ -907,8 +932,11 @@ def _build_review_table(container, kind, safe_items, held,
                         shown_limit[0] += view.BATCH
                         render_rows()
 
-                    ui.button("Show %d more" % min(view.BATCH, left),
-                              on_click=more).props(
+                    chrome.tip_button(
+                        "Show %d more" % min(view.BATCH, left),
+                        "Shows the next %d titles in this list. Nothing is "
+                        "removed." % min(view.BATCH, left),
+                        on_click=more).props(
                         "outline no-caps data-testid=show-more-%s" % kind)
 
         def fresh_list():
@@ -994,6 +1022,8 @@ def _build_protected(container):
         def ask_unprotect(row):
             _ask(container, "Stop protecting %s?" % row["title"],
                  "It goes back to the normal checks.", "Unprotect",
+                 "Stops protecting this title, removes its keep tag in Sonarr "
+                 "or Radarr, and puts it back in the normal checks.",
                  lambda: do_unprotect(row, container,
                                       lambda: build_active_tab(client_id)))
 
@@ -1014,7 +1044,10 @@ def _build_protected(container):
             if "size_gb" in item:  # a scanned title, not just the link ids
                 facts += view.evidence_facts(kind, item)
             action = ("Unprotect", "unprotect-%s-%s" % (kind, row["id"]),
-                      lambda: ask_unprotect(row)) if admin else None
+                      lambda: ask_unprotect(row),
+                      "Stops protecting this title and puts it back in the "
+                      "normal checks. Its keep tag is removed in Sonarr or Radarr.",
+                      ) if admin else None
             _record_popup(popup_body, popup, row["title"], src,
                           view.service_links(kind, item,
                                              STORE.cfg or {}),
@@ -1364,17 +1397,15 @@ def index(tab: str = "dashboard", title: str = ""):
                     "padding:1px 8px;border-radius:3px;font-size:14px;"
                     "font-weight:700;width:fit-content;"
                     % (AMBER_COLOR, AMBER_COLOR))
-            scan_button = ui.button("Scan").props(
+            # The tooltip sits beside the button, so it never covers the menu.
+            scan_button = chrome.tip_button(
+                "Scan", "Reads your libraries and watch history to find what "
+                "is safe to remove. Deletes nothing.",
+                tip_props='anchor="center right" self="center left"').props(
                 "unelevated no-caps icon=refresh "
                 "data-testid=rescan-button").style(
                 "margin:8px 16px 0;width:calc(100% - 32px);"
                 "font-size:16px;font-weight:600;").classes("bm-scan")
-            # Beside the button, so it never covers the menu under it.
-            with scan_button:
-                ui.tooltip(
-                    "Reads your libraries and watch history to find what "
-                    "is safe to remove. Deletes nothing.").props(
-                    'anchor="center right" self="center left" max-width=260px delay=600')
             if STORE.scan_in_flight:
                 scan_button.set_text("Scanning...")
                 scan_button.props("disable")
@@ -1420,7 +1451,9 @@ def index(tab: str = "dashboard", title: str = ""):
                             ui.notify("Logged out.", type="positive")
                             ui.navigate.to("/login")
 
-                        ui.button("Log out", on_click=do_logout).props(
+                        chrome.tip_button(
+                            "Log out", "Signs you out of Broomarr on this browser.",
+                            on_click=do_logout).props(
                             "flat dense no-caps size=sm")
 
             def switch(key, initial=False):
@@ -1449,8 +1482,9 @@ def index(tab: str = "dashboard", title: str = ""):
                     ui.separator().classes("bm-group").style(
                         "margin:6px 0;background:var(--border-card);")
                 for key in keys:
-                    nav_buttons[key] = ui.button(
-                        TAB_LABELS[key], on_click=lambda _, k=key: switch(k)
+                    nav_buttons[key] = chrome.tip_button(
+                        TAB_LABELS[key], TAB_TIPS[key],
+                        on_click=lambda _, k=key: switch(k)
                     ).props("flat no-caps align=left icon=%s data-testid=tab-%s "
                             "role=tab aria-selected=false"
                             % (view.TAB_ICONS[key], key)).style(

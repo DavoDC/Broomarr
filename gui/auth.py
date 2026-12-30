@@ -32,7 +32,7 @@ from nicegui import app, ui
 # this already) so this module's own `import broomarr` below works
 # regardless of which module a caller imports first.
 from gui import config as _gui_config  # noqa: F401  (sys.path side effect)
-from gui import access_log, actors
+from gui import access_log, actors, chrome
 import actionlog
 import broomarr
 
@@ -318,4 +318,6 @@ def login_page():
                 ui.navigate.to("/")
 
             form.on("submit.prevent", do_login)
-            ui.button("Log in").props("type=submit")
+            chrome.tip_button(
+                "Log in", "Signs you in to Broomarr with your name and "
+                "password.").props("type=submit")
