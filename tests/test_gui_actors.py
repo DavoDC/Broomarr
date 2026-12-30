@@ -40,6 +40,51 @@ def test_identity_headers_are_ignored_off_loopback():
     assert actors.identity(SERVED, "100.64.0.2", trust_headers=False) is None
 
 
+TAGGED = {"host": "box.example.ts.net", "x-forwarded-for": "100.64.0.9"}
+PEOPLE = {"sam@example.com": "Sammy", "100.64.0.9": "Robin"}
+
+
+def test_listed_people_get_their_configured_name():
+    assert actors.identity(SERVED, "127.0.0.1", people=PEOPLE) == "Sammy"
+    # a tagged device sends no login, so serve's forwarded address names it
+    assert actors.identity(TAGGED, "127.0.0.1", people=PEOPLE) == "Robin"
+
+
+@pytest.mark.parametrize("headers, client, trusted", [
+    (dict(SERVED, **{"tailscale-user-login": "eve@example.com"}),
+     "127.0.0.1", True),
+    (dict(TAGGED, **{"x-forwarded-for": "100.64.0.8"}), "127.0.0.1", True),
+    (dict(TAGGED, **{"x-forwarded-for": "100.64.0.9, 100.64.0.8"}),
+     "127.0.0.1", True),
+    (TAGGED, "127.0.0.1", False),
+    # a login is never overridden by the address it came from
+    (dict(TAGGED, **{"tailscale-user-login": "eve@example.com"}),
+     "127.0.0.1", True),
+])
+def test_anyone_not_listed_is_nobody(headers, client, trusted):
+    assert actors.identity(headers, client, trusted, PEOPLE) is None
+
+
+def test_an_empty_list_lets_no_visitor_act():
+    assert actors.identity(SERVED, "127.0.0.1", people={}) is None
+
+
+def test_the_page_uses_the_configured_list(monkeypatch):
+    class Client:
+        host = "127.0.0.1"
+
+    class Request:
+        headers = TAGGED
+        client = Client()
+
+    context = type("C", (), {"client": type("P", (), {"request": Request()})})
+    monkeypatch.setattr(auth.ui, "context", context, raising=False)
+    monkeypatch.setattr(auth, "_load_cfg",
+                        lambda: {"tailnet_people": PEOPLE})
+    assert auth.is_admin() is True
+    assert auth.username_for_record() == "Robin"
+
+
 def test_an_unnamed_visitor_cannot_act(monkeypatch):
     monkeypatch.setattr(auth, "is_enabled", lambda cfg=None: False)
     monkeypatch.setattr(auth, "_visitor", lambda: None)

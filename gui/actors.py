@@ -3,7 +3,9 @@
 A visit on this computer is "local". A visit through `tailscale serve`
 carries the Tailscale account's name in headers that serve sets itself, so
 they are trusted only while the GUI listens on loopback. Anyone else has no
-name and may look but not change anything. No NiceGUI import.
+name and may look but not change anything. With `tailnet_people` configured,
+only those listed are named: by login, or for a device that sends no login (a
+tagged one) by the address serve forwards. No NiceGUI import.
 """
 import json
 import os
@@ -23,12 +25,17 @@ def _decoded(value):
         return ""
 
 
-def identity(headers, client_ip, trust_headers=True):
+def identity(headers, client_ip, trust_headers=True, people=None):
     """The visitor's name, "local" for this computer, or None."""
     found = {str(k).lower(): str(v) for k, v in headers.items()}
     if trust_headers:
         login = _decoded(found.get("tailscale-user-login", ""))
-        if login:
+        if people is not None:
+            # serve replaces X-Forwarded-For; the last entry is the one it set
+            key = login or found.get("x-forwarded-for", "").split(",")[-1]
+            if key.strip() in people:
+                return people[key.strip()]
+        elif login:
             return _decoded(found.get("tailscale-user-name", "")) or login
     try:
         host = urlsplit("//" + found.get("host", "")).hostname

@@ -184,7 +184,8 @@ def _visitor():
     except (RuntimeError, AttributeError):
         return "local"
     client = request.client.host if request.client else ""
-    return actors.identity(headers, client, _trust_identity)
+    return actors.identity(headers, client, _trust_identity,
+                           _load_cfg().get("tailnet_people"))
 
 
 def is_admin():

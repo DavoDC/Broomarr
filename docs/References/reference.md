@@ -68,7 +68,7 @@ After a removal Broomarr asks Sonarr or Radarr whether the title's folder is sti
 
 ## Who did it
 
-With login off, the name comes from the identity headers `tailscale serve` adds (`Tailscale-User-Name`, else `Tailscale-User-Login`), trusted only while the GUI is bound to `127.0.0.1`. A direct visit on this computer counts as `local_user_name`. A proxied visitor with no identity can look but not act. With login on, it is the signed-in user. Actions are appended to `state/protect-log.jsonl`; removals carry `removed_by`.
+With login off, the name comes from the identity headers `tailscale serve` adds (`Tailscale-User-Name`, else `Tailscale-User-Login`), trusted only while the GUI is bound to `127.0.0.1`. A direct visit on this computer counts as `local_user_name`. A proxied visitor with no identity can look but not act. Set `tailnet_people` to `{"login or tailnet IP": "Name"}` to let only those visitors act, under those names; use the IP for a tagged device, which sends no login. List yourself too. With login on, it is the signed-in user. Actions are appended to `state/protect-log.jsonl`; removals carry `removed_by`.
 
 ## Demo mode
 
