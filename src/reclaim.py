@@ -43,14 +43,14 @@ class ReclaimError(Exception):
     """
 
 
-def _clear_seerr(cfg, record, live, disk, fetch, request):
+def _clear_seerr(cfg, record, live, disk, fetch, request, status):
     """(outcome, why) from seerr.clear(), or (None, None). Only once the files
     are gone: Seerr must not offer a title that is still on disk."""
     if disk == "left":
         return None, None
     return seerr.clear(cfg, record["kind"], live.get("tmdbId"),
                        tvdb_id=live.get("tvdbId"), fetch=fetch,
-                       request=request)
+                       request=request, status=status)
 
 
 def _atomic_write_json(path, data):
@@ -500,7 +500,8 @@ def _removal_details(record):
 
 
 def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
-            sleep=time.sleep, actor=None, ip=None, seerr_fetch=None):
+            sleep=time.sleep, actor=None, ip=None, seerr_fetch=None,
+            seerr_status=None):
     """Run every interlock, in order, then delete. Aborts the whole run
     - raises ReclaimError, deletes nothing - on any interlock failure
     except live re-verification, which instead leaves just the items that
@@ -629,7 +630,7 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
                       **_removal_details(record))
 
         outcome, why = _clear_seerr(cfg, record, current, disk[item_id],
-                                    seerr_fetch, request)
+                                    seerr_fetch, request, seerr_status)
         if outcome:
             cleared[item_id] = (outcome, why)
             queue.set_seerr(item_id, outcome)

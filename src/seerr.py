@@ -7,6 +7,8 @@ local address, and redirects are refused.
 """
 import ipaddress
 import json
+import re
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -27,6 +29,35 @@ def http_get(url, headers=None):
     req = urllib.request.Request(broomarr.direct_url(url), headers=headers or {})
     with opener.open(req, timeout=TIMEOUT) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def http_cookies(url, headers):
+    """The Set-Cookie lines a GET returns (the body is not needed)."""
+    opener = urllib.request.build_opener(NoRedirect)
+    req = urllib.request.Request(broomarr.direct_url(url), headers=headers)
+    with opener.open(req, timeout=TIMEOUT) as response:
+        return response.headers.get_all("Set-Cookie") or []
+
+
+_TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]+")
+
+
+def csrf_headers(base, key, status=None):
+    """Headers that let a DELETE pass Seerr's CSRF check, or {} when it is off or the
+    status page cannot be read. Seerr hands out `_csrf` and `XSRF-TOKEN` cookies on
+    GET /api/v1/status; the DELETE echoes them back. Values are checked before they
+    go into a header."""
+    try:
+        cookies = {}
+        for line in (status or http_cookies)("%s/api/v1/status" % base, {"X-Api-Key": key}):
+            name, _, value = line.split(";", 1)[0].partition("=")
+            cookies[name.strip()] = value.strip()
+    except Exception:  # no status page means no token: send the DELETE as before
+        return {}
+    csrf, token = cookies.get("_csrf"), cookies.get("XSRF-TOKEN")
+    if not (csrf and token and _TOKEN.fullmatch(csrf) and _TOKEN.fullmatch(token)):
+        return {}
+    return {"X-XSRF-TOKEN": token, "Cookie": "_csrf=%s; XSRF-TOKEN=%s" % (csrf, token)}
 
 
 def address_problem(url):
@@ -81,7 +112,7 @@ def mark(scan, found):
                     item["seerr_id"] = found[(kind, item.get(field))]
 
 
-def clear(cfg, kind, tmdb_id, tvdb_id=None, fetch=None, request=None):
+def clear(cfg, kind, tmdb_id, tvdb_id=None, fetch=None, request=None, status=None):
     """Delete Seerr's media record (and its requests) for one removed title.
 
     Returns (outcome, why): (None, None) when Seerr is not configured, else "cleared", "absent"
@@ -111,7 +142,11 @@ def clear(cfg, kind, tmdb_id, tvdb_id=None, fetch=None, request=None):
         if request is None:
             import reclaim
             request = reclaim.http_request
-        request("%s/api/v1/media/%d" % (base, info["id"]), "DELETE", headers=headers)
+        delete_headers = dict(headers)
+        delete_headers.update(csrf_headers(base, key, status))
+        request("%s/api/v1/media/%d" % (base, info["id"]), "DELETE", headers=delete_headers)
+    except urllib.error.HTTPError as exc:
+        return "failed", "Seerr did not answer (HTTP %d)" % exc.code
     except Exception as exc:  # any failure is a report, never a crash of a finished removal
         return "failed", "Seerr did not answer (%s)" % type(exc).__name__
     return "cleared", None

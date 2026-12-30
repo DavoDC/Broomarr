@@ -407,8 +407,9 @@ def _record_popup(body, dialog, title, src, links, facts, lines, action=None):
                 "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
-def _record_tile(testid, title, src, badge, figure, by, open_popup):
-    """A poster card for a title on Protected or History, as _poster_tile."""
+def _record_tile(testid, title, src, badge, figure, by, open_popup, seerr=None):
+    """A poster card for a title on Protected or History, as _poster_tile.
+    `seerr` is an optional second badge, on its own line."""
     with ui.element("div").classes("bm-card"):
         with ui.element("div").classes("bm-poster").props(
                 "data-testid=%s role=button tabindex=0" % testid) as tile:
@@ -423,6 +424,9 @@ def _record_tile(testid, title, src, badge, figure, by, open_popup):
                 ui.label(figure).style(
                     "color:var(--text-secondary);font-size:14px;"
                     "white-space:nowrap;")
+            if seerr:  # its own line, like "by", so a narrow card does not overflow
+                with ui.row().classes("items-center no-wrap").style("padding:0 8px 6px;"):
+                    ui.html(_badge(seerr, SLATE_COLOR))
             if by:  # its own line: date and name do not fit a narrow card
                 ui.label("by %s" % by).style(
                     "color:var(--text-secondary);font-size:14px;"
@@ -1026,7 +1030,8 @@ def _build_history(container):
                 _record_tile(
                     "row-history-%s" % record.get("item_id"), record["title"],
                     src, view.removed_badge(record), when, by,
-                    lambda r=record, s=src: open_popup(r, s))
+                    lambda r=record, s=src: open_popup(r, s),
+                    seerr=view.seerr_badge(record))
 
 
 
