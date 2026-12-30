@@ -7,6 +7,7 @@ failure return an original SVG placeholder instead. No NiceGUI import, no
 safety logic, no non-GET request.
 """
 import hashlib
+import base64
 import html
 import re
 import urllib.request
@@ -92,6 +93,9 @@ def _title(store, kind, item_id):
         for item in section.get(bucket) or []:
             if item.get("id") == item_id:
                 return item.get("title")
+    for entry in store.protected_entries():
+        if entry.get("kind") == kind and entry.get("service_id") == item_id:
+            return entry.get("title")
     return None
 
 
@@ -111,6 +115,12 @@ def placeholder(kind, item_id, title):
            'font-family="sans-serif" font-size="18" fill="%s">%s</text>'
            '</svg>') % (fill, ink, label)
     return svg.encode("utf-8"), "image/svg+xml"
+
+
+def placeholder_uri(kind, item_id, title):
+    """The placeholder tile as a data: URI, for a title with no cover left."""
+    body, ctype = placeholder(kind, item_id, title)
+    return "data:%s;base64,%s" % (ctype, base64.b64encode(body).decode())
 
 
 def fetch(store, kind, item_id, get=None):

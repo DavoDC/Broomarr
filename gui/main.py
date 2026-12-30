@@ -77,7 +77,7 @@ RED_COLOR = "var(--red)"
 
 def _badge(text, color, pad="1px 8px", nowrap=""):
     return ('<span style="background:%s;color:var(--on-accent);padding:%s;'
-           'border-radius:10px;font-size:14px;font-weight:600;%s">%s</span>'
+           'border-radius:10px;font-size:14px;font-weight:600;white-space:nowrap;%s">%s</span>'
            % (color, pad, nowrap, text))
 
 
@@ -316,21 +316,6 @@ def _render_empty_state(kind, safe_items, blocked_items, close_items, scanned,
         ui.label(message)
 
 
-def _verdict_lines(evidence):
-    """The verdict text for one evidence snapshot - the single rendering
-    shared by the History rows."""
-    for line in view.evidence_verdict(evidence):
-        ui.label(line)
-
-
-def _why_expansion(record, testid):
-    """Collapsed "Why was this safe?" panel for a queue or history record,
-    from the evidence snapshot persisted at flag time (GUI-34)."""
-    with ui.expansion("Why was this safe?").props(
-            "dense data-testid=%s" % testid).classes("w-full"):
-        _verdict_lines(record.get("evidence"))
-
-
 def _removed_for(kind):
     """Service ids of `kind` already removed since the cached scan (display
     only: it only withdraws the Remove control)."""
@@ -351,6 +336,93 @@ def _make_popup():
     return dialog, body
 
 
+def _popup_title(title, links):
+    with ui.element("div").classes("bm-title-row"):
+        ui.label(title).classes("font-bold").style(
+            "overflow-wrap:anywhere;font-size:24px;")
+        for name, url in links:
+            with ui.link(target=url, new_tab=True).classes("bm-link").props(
+                    "data-testid=link-%s rel=noreferrer" % name.lower()):
+                ui.label(name)
+                ui.icon("open_in_new")
+
+
+def _popup_facts(facts):
+    ui.label("Details").classes("font-bold").style(
+        "color:var(--text-secondary);font-size:17px;")
+    for label, value in facts:
+        with ui.row().classes("w-full items-start no-wrap").style("gap:8px;"):
+            ui.label(label).classes("bm-fact-k").style(
+                "color:var(--text-secondary);font-size:17px;flex:0 0 130px;")
+            ui.label(value).classes("bm-fact-v").style(
+                "font-size:17px;min-width:0;")
+
+
+def _popup_lines(lines):
+    """(met, text) per condition; met None is a plain line with no mark."""
+    ui.label("Conditions").classes("font-bold").style(
+        "color:var(--text-secondary);font-size:17px;")
+    for met, text in lines:
+        with ui.row().classes("w-full items-start no-wrap").style("gap:8px;"):
+            if met is not None:
+                ui.icon("check_circle" if met else "cancel").props(
+                    'aria-label="%s"' % ("met" if met else "not met")).style(
+                    "color:%s;font-size:20px;flex:0 0 auto;"
+                    % (SAFE_COLOR if met else RED_COLOR))
+            ui.label(text).classes("bm-nowrap").style(
+                "font-size:17px;min-width:0;")
+
+
+def _record_popup(body, dialog, title, src, links, facts, lines, action=None):
+    """The same popup as _item_popup, for a title on Protected or History.
+    `action` is (label, testid, handler) for the one button beside Close."""
+    body.clear()
+    with body:
+        _popup_title(title, links)
+        with ui.element("div").classes("bm-detail"):
+            ui.element("img").classes("bm-detail-poster").props(
+                'src="%s" loading=lazy alt=""' % src)
+            with ui.column().style("min-width:0;gap:6px;"):
+                _popup_facts(facts)
+            with ui.column().style("min-width:0;gap:6px;"):
+                if lines:
+                    _popup_lines(lines)
+        with ui.element("div").classes("bm-popup-foot"):
+            if action:
+                label, testid, handler = action
+
+                def press():
+                    dialog.close()
+                    handler()
+
+                ui.button(label, on_click=press).props(
+                    "outline no-caps data-testid=%s" % testid).style(
+                    "font-size:17px;")
+            ui.button("Close", on_click=dialog.close).props(
+                "flat no-caps data-testid=popup-close").style("font-size:17px;")
+
+
+def _record_tile(testid, title, src, badge, figure, open_popup):
+    """A poster card for a title on Protected or History, as _poster_tile."""
+    with ui.element("div").classes("bm-card"):
+        with ui.element("div").classes("bm-poster").props(
+                "data-testid=%s role=button tabindex=0" % testid) as tile:
+            tile.props["title"] = title
+            tile.props["aria-label"] = title
+            ui.element("img").props('src="%s" loading=lazy alt=""' % src).style(
+                "display:block;width:100%;aspect-ratio:2/3;object-fit:cover;"
+                "background:var(--bg-page);")
+            with ui.row().classes("items-center no-wrap").style(
+                    "gap:6px;padding:6px 8px;"):
+                ui.html(_badge(badge, SLATE_COLOR))
+                ui.label(figure).style(
+                    "color:var(--text-secondary);font-size:14px;"
+                    "white-space:nowrap;")
+    tile.on("click", lambda _: open_popup())
+    tile.on("keydown.enter", lambda _: open_popup())
+    tile.on("keydown.space", lambda _: open_popup())
+
+
 def _item_popup(body, dialog, kind, item, removed, on_remove,
                 on_protect):
     """The popup for one item in three columns: poster, scanned facts, one
@@ -365,48 +437,20 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     show_protect = view.can_protect(admin, removed)
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with body:
-        with ui.element("div").classes("bm-title-row"):
-            ui.label(title).classes("font-bold").style(
-                "overflow-wrap:anywhere;font-size:24px;")
-            for name, url in view.service_links(kind, item, STORE.cfg or {}):
-                with ui.link(target=url, new_tab=True).classes(
-                        "bm-link").props(
-                        "data-testid=link-%s rel=noreferrer" % name.lower()):
-                    ui.label(name)
-                    ui.icon("open_in_new")
+        _popup_title(title, view.service_links(kind, item, STORE.cfg or {}))
         with ui.element("div").classes("bm-detail"):
             ui.element("img").classes("bm-detail-poster").props(
                 'src=/poster/%s/%s loading=lazy alt=""' % (kind, item["id"]))
             with ui.column().style("min-width:0;gap:6px;"):
                 if not item["safe"]:
                     ui.html(_reason_badge(kind, item))
-                ui.label("Details").classes("font-bold").style(
-                    "color:var(--text-secondary);font-size:17px;")
-                for label, value in view.evidence_facts(kind, item):
-                    with ui.row().classes("w-full items-start no-wrap").style(
-                            "gap:8px;"):
-                        ui.label(label).classes("bm-fact-k").style(
-                            "color:var(--text-secondary);font-size:17px;"
-                            "flex:0 0 130px;")
-                        ui.label(value).classes("bm-fact-v").style(
-                            "font-size:17px;min-width:0;")
+                _popup_facts(view.evidence_facts(kind, item))
                 if removed:
                     ui.label("Removed - scan to refresh").props(
                         "data-testid=removed-%s-%s" % (kind, item["id"])).style(
                         "color:var(--text-secondary);font-size:17px;")
             with ui.column().style("min-width:0;gap:6px;"):
-                ui.label("Conditions").classes("font-bold").style(
-                    "color:var(--text-secondary);font-size:17px;")
-                for met, text in view.condition_lines(kind, item):
-                    with ui.row().classes("w-full items-start no-wrap").style(
-                            "gap:8px;"):
-                        ui.icon("check_circle" if met else "cancel").props(
-                            'aria-label="%s"'
-                            % ("met" if met else "not met")).style(
-                            "color:%s;font-size:20px;flex:0 0 auto;"
-                            % (SAFE_COLOR if met else RED_COLOR))
-                        ui.label(text).classes("bm-nowrap").style(
-                            "font-size:17px;min-width:0;")
+                _popup_lines(view.condition_lines(kind, item))
                 if kind == "tv" and item["safe"]:
                     ui.label(view.TV_SPECIALS_NOTE).props(
                         "data-testid=popup-specials-note").style(
@@ -781,25 +825,33 @@ def _build_protected(container):
                  lambda: do_unprotect(row, container,
                                       lambda: build_active_tab(client_id)))
 
-        with ui.element("div").classes("bm-keep").props("role=table"):
-            with ui.element("div").classes("bm-keep-row bm-keep-head").props(
-                    "role=row"):
-                for heading in ("Title", "Type", "Added", ""):
-                    ui.label(heading).props("role=columnheader")
+        scan = STORE.load_cached_scan() or {}
+        popup, popup_body = _make_popup()
+
+        def open_popup(row, src):
+            kind = row["kind"]
+            section = scan.get("tv" if kind == "tv" else "movies") or {}
+            item = next((i for i in section.get("safe", [])
+                         + section.get("blocked", [])
+                         if i["id"] == row["id"]
+                         and i.get("title") == row["title"]), None)
+            facts = [("Type", row["kind_label"]), ("Protected", row["added"])]
+            if item:
+                facts += view.evidence_facts(kind, item)
+            action = ("Unprotect", "unprotect-%s-%s" % (kind, row["id"]),
+                      lambda: ask_unprotect(row)) if admin else None
+            _record_popup(popup_body, popup, row["title"], src,
+                          view.service_links(kind, item or row,
+                                             STORE.cfg or {}),
+                          facts, [], action)
+            popup.open()
+
+        with ui.element("div").classes("bm-posters"):
             for row in view.protected_rows(entries):
-                with ui.element("div").classes("bm-keep-row").props(
-                        "role=row data-testid=%s" % row["testid"]):
-                    ui.label(row["title"]).classes("bm-keep-title").props(
-                        "role=cell")
-                    ui.label(row["kind_label"]).props("role=cell")
-                    ui.label(row["added"]).props("role=cell")
-                    if admin:
-                        ui.button(
-                            "Unprotect",
-                            on_click=lambda _, r=row: ask_unprotect(r)
-                        ).props("outline dense no-caps "
-                                "data-testid=unprotect-%s-%s"
-                                % (row["kind"], row["id"]))
+                src = "/poster/%s/%s" % (row["kind"], row["id"])
+                _record_tile(row["testid"], row["title"], src, "KEPT",
+                             row["added"],
+                             lambda r=row, s=src: open_popup(r, s))
 
 
 def _build_history(container):
@@ -811,20 +863,34 @@ def _build_history(container):
         if not history:
             ui.label("Nothing has been removed yet.")
             return
-        for record in sorted(history, key=lambda r: -r.get("removed_at", 0)):
-            when = datetime.datetime.fromtimestamp(
-                record.get("removed_at", 0)).strftime("%d/%m/%Y %H:%M")
-            line = "%s   %.1f GB   removed %s" % (
-                record["title"], record["size_bytes"] / 1e9, when)
-            # Attribution recorded at execute time.
-            # Absent on any record written before this field existed.
-            if record.get("removed_by"):
-                line += "   by %s" % record["removed_by"]
-            with ui.column().style(view._card_style()).classes("w-full").props(
-                    "data-testid=row-history-%s" % record.get("item_id")):
-                ui.label(line)
-                _why_expansion(record, "why-history-%s"
-                               % record.get("item_id"))
+        popup, popup_body = _make_popup()
+
+        def open_popup(record, src):
+            facts, lines = view.history_detail(record)
+            evidence = record.get("evidence") or {}
+            # Gone from Sonarr and Radarr, so only Tautulli still has a page.
+            links = view.service_links(
+                record.get("kind"),
+                {"title": record["title"],
+                 "rating_key": evidence.get("rating_key")}, STORE.cfg or {})
+            _record_popup(popup_body, popup, record["title"], src, links,
+                          facts, lines)
+            popup.open()
+
+        with ui.element("div").classes("bm-posters"):
+            for record in sorted(history,
+                                 key=lambda r: -r.get("removed_at", 0)):
+                # The cover went with the title and the old id may be reused,
+                # so the card is always the named placeholder.
+                src = posters.placeholder_uri(
+                    record.get("kind"), record.get("service_id") or 0,
+                    record["title"])
+                when = datetime.datetime.fromtimestamp(
+                    record.get("removed_at", 0)).strftime("%d/%m/%Y")
+                _record_tile(
+                    "row-history-%s" % record.get("item_id"), record["title"],
+                    src, "REMOVED", when,
+                    lambda r=record, s=src: open_popup(r, s))
 
 
 def _howto_card(heading, tone, text, number=None):
@@ -1257,6 +1323,7 @@ def run_demo(port=None, scenario=None):
         STORE = demo_mod.build_missing_config()
     else:
         STORE, _services = demo_mod.build(scenario=scenario)
+        demo_mod.seed_protected(STORE)
     DEMO = True
     CLIENT_LOG.directory = os.path.join(config.STATE_DIR, "logs")
     chrome.set_demo(True)

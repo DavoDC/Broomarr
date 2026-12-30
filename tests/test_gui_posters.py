@@ -35,6 +35,9 @@ class FakeStore:
     def load_cached_scan(self):
         return self.scan
 
+    def protected_entries(self):
+        return []
+
 
 def live_cfg():
     return {"sonarr_url": "http://localhost:8989", "sonarr_api_key": KEY,

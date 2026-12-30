@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 
 from gui import config, data
+import protect
 
 DEMO_PORT = 0  # D14: demo, fixture and test servers bind a free port and print it
 DAY = 86400
@@ -363,6 +364,12 @@ def build_missing_config(state_dir=None):
     store = data.Data(config_path=os.path.join(state_dir, "no-config.json"))
     store.protected_file = os.path.join(state_dir, "protected.json")
     return store
+
+
+def seed_protected(store):
+    """Fill the Protected tab for a demo server. The title matches nothing in
+    the demo library, so no verdict changes."""
+    protect.add(store.protected_path(), "tv", 9999, "Paper Lanterns", now=time.time())
 
 
 def build(state_dir=None, scenario=None):

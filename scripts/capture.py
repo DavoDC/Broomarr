@@ -226,6 +226,14 @@ OVERFLOW_JS = ('(function(){var w=document.documentElement.clientWidth,out=[];'
                'document.querySelectorAll("[data-testid]").forEach(function(e){var r=e.getBoundingClientRect();'
                'if(r.width>0&&r.right>w+0.5)out.push(e.getAttribute("data-testid"));});'
                'return out.slice(0,8);})()')
+# A poster card's labels stay on one line and inside the card.
+WRAP_JS = ('(function(){var out=[];document.querySelectorAll(".bm-posters .bm-card").forEach(function(card){'
+           'var c=card.getBoundingClientRect();card.querySelectorAll("*").forEach(function(e){'
+           'if(e.children.length||!e.textContent.trim()||!e.offsetParent)return;'
+           'var r=e.getBoundingClientRect(),f=parseFloat(getComputedStyle(e).fontSize);'
+           'if(e.closest(".q-img"))return;'
+           'if(r.height>f*2.2||r.right>c.right+0.5)out.push(e.textContent.trim());'
+           '});});return out.slice(0,8);})()')
 READY_JS = ('document.readyState==="complete" &&!!document.querySelector(\'[data-testid="tab-content"]\')'
             ' && document.querySelector(\'[data-testid="tab-content"]\').innerText.trim().length>0')
 MEASURE_JS = ('(function(){var d=document.documentElement,c=document.querySelector(\'[data-testid="tab-content"]\');'
@@ -289,6 +297,7 @@ class Browser:
             s.pump(1.2)
         s.evaluate(MEASURE_JS)
         self.overflow = s.evaluate(OVERFLOW_JS) or []
+        self.wrapped = s.evaluate(WRAP_JS) or []
         dom = s.evaluate("document.documentElement.outerHTML") or ""
         size = s.call("Page.getLayoutMetrics")["cssContentSize"]
         shot = s.call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
@@ -361,6 +370,8 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
             problems = verify_dom(tab, dom, console, width, scenario)
             if browser.overflow:
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
+            if browser.wrapped:
+                problems.append("card label wraps or spills at %dpx: %s" % (width, ", ".join(browser.wrapped)))
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
@@ -371,9 +382,16 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
 # Keep confirm. Each name must appear in the DOM after its steps, or the visit fails.
 OPEN_FIRST_ROW = "document.querySelector('[data-testid^=\"row-tv-\"]').click()"
 OPEN_PROTECT = "document.querySelector('[data-testid^=\"popup-protect-\"]').click()"
+OPEN_FIRST_CARD = "document.querySelector('.bm-posters [data-testid^=\"row-\"]').click()"
+# The page source names a popup before it opens, so ask the live layout.
+SHOWN_JS = ('(function(){var e=document.querySelector(\'[data-testid="%s"]\');'
+            'return !!e&&e.getBoundingClientRect().width>0;})()')
+# (name, steps, testid that must appear, tab)
 POPUP_CAPTURES = (
-    ("item-popup", (OPEN_FIRST_ROW,), "item-popup-card"),
-    ("protect-confirm", (OPEN_FIRST_ROW, OPEN_PROTECT), "confirm-popup"),
+    ("item-popup", (OPEN_FIRST_ROW,), "item-popup-card", "tv"),
+    ("protect-confirm", (OPEN_FIRST_ROW, OPEN_PROTECT), "confirm-popup", "tv"),
+    ("protected-popup", (OPEN_FIRST_CARD,), "item-popup-card", "protected"),
+    ("history-popup", (OPEN_FIRST_CARD,), "item-popup-card", "history"),
 )
 
 
@@ -382,12 +400,13 @@ def capture_popups(browser, base, outdir, widths):
     outdir.mkdir(parents=True, exist_ok=True)
     results = {}
     for width in widths:
-        for label, steps, marker in POPUP_CAPTURES:
+        for label, steps, marker, tab in POPUP_CAPTURES:
             name = "%s-%d" % (label, width)
             png = outdir / (name + ".png")
-            dom, _console = browser.visit("%s/?tab=tv" % base, png, width, steps=steps)
+            dom, _console = browser.visit("%s/?tab=%s" % (base, tab), png, width, steps=steps)
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
-            problems = [] if marker in dom else ["%s did not open" % marker]
+            shown = browser.session.evaluate(SHOWN_JS % marker)
+            problems = [] if shown else ["%s did not open" % marker]
             if browser.overflow:
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if not png.exists() or png.stat().st_size == 0:

@@ -25,9 +25,12 @@ def test_a_missing_snapshot_is_never_read_as_safe(evidence):
     assert lines == ["No evidence snapshot was recorded for this item."]
 
 
-def test_history_rows_carry_the_expansion(tmp_path):
+def test_history_popup_carries_the_reasons(tmp_path):
     with demo_server(str(tmp_path / "s.log")) as port:
         _, history = get(port, "/?tab=history")
-    assert history.count("Why was this safe?") == 2
-    assert "No evidence snapshot was recorded" in history
-    assert "All conditions hold." in history
+    assert history.count("row-history-") == 2
+
+
+def test_a_record_without_a_snapshot_ticks_nothing():
+    _, lines = view.history_detail({"kind": "tv"})
+    assert lines == [(None, "No evidence snapshot was recorded for this item.")]

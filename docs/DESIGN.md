@@ -5,7 +5,7 @@ This is the entry point for the look and behavior of the web interface only. The
 ## Principles
 
 - **Believed about deletions.** The interface exists so a person can trust what it says before anything is removed. Copy is derived from state, never written beside it, and a test checks the headline and sidebar against the counts for every demo scenario.
-- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies) only read. The one write-capable control is the Remove button on a safe row, and its Delete button on the confirm dialog is the only red on the screen.
+- **Review first, act last.** The review tabs (Dashboard, TV Shows, Movies) only read. The one delete control is the Remove button in a safe item's popup, and it is the only red on the screen.
 - **Empty states say which kind of empty.** Never scanned, nothing is safe, the watcher matches nobody and a service being down are four different screens.
 - **Local only.** Loopback bind, Host allowlist, same-origin writes and a per-launch token (see the Request guard section of `CLAUDE.md`). No external fonts, scripts, styles or images: the page loads nothing from the internet, and a test enforces it.
 
@@ -22,7 +22,7 @@ This is the entry point for the look and behavior of the web interface only. The
 
 ## Structure
 
-A left sidebar with one large Scan button at the top, then the tabs (dividers set the write tabs apart), a content pane on the right, a build footer showing repo, short sha and commit date. Each tab is a deep link, `/?tab=<name>`, and carries `data-testid` handles on tabs, rows and actions.
+A left sidebar with one large Scan button at the top, then the tabs (dividers set the groups apart), a content pane on the right, a build footer showing repo, short sha and commit date. Each tab is a deep link, `/?tab=<name>`, and carries `data-testid` handles on tabs, rows and actions.
 
 ## One layout for every list of titles
 
@@ -31,6 +31,7 @@ TV Shows, Movies, Protected and History are the same thing to look at. A new lis
 - **Grid:** posters (2:3), columns at least 180px wide (150px on a phone). Never a table or a list of text rows.
 - **Card:** the poster, then one line: a state badge and one short figure. No title text (the art names it, and hover shows it). A title with no art gets a flat placeholder tile carrying its name.
 - **Click:** opens one popup, the same on every tab: title and service links, then poster, details and reasons, then the buttons along the bottom.
+- **Card labels never wrap or clip**, down to a 390px phone. `scripts/capture.py` fails on one, and on a popup that does not open.
 - **Actions live in the popup**, never only on a card or row: Remove (safe items), Protect, Unprotect. History has none.
 
 ## Icon

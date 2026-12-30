@@ -1,11 +1,11 @@
 """History page wording: plain words, capital heading, DD/MM/YYYY."""
 import inspect
+import re
 
-from gui import main
+from gui import main, view
 
 
 def test_history_reads_in_plain_words():
-    source = inspect.getsource(main)
-    assert "Append-only" not in source
-    assert "Why was this safe?" in source
-    assert "%d/%m/%Y %H:%M" in source
+    assert "Append-only" not in inspect.getsource(main)
+    facts = dict(view.history_detail({"kind": "tv", "removed_at": 86400})[0])
+    assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d", facts["Removed"])
