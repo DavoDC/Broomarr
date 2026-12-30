@@ -359,17 +359,22 @@ def evidence_facts(kind, item):
 
 def service_links(kind, item, cfg):
     """(name, url) for this item's page in Sonarr or Radarr and in Tautulli.
-    A service with no configured url, or no id to point at, is left out.
-    Tautulli falls back to its search when the scan has no rating key."""
+    The browser address is <service>_link_url when set (for people on another
+    machine), else <service>_url. A service with no address, or no id to point
+    at, is left out. Tautulli falls back to search with no rating key."""
+    def address(service):
+        return (cfg.get(service + "_link_url")
+                or cfg.get(service + "_url") or "").rstrip("/")
+
     links = []
-    name, key, path, ident = (
-        ("Sonarr", "sonarr_url", "series", item.get("title_slug"))
+    name, service, path, ident = (
+        ("Sonarr", "sonarr", "series", item.get("title_slug"))
         if kind == "tv" else
-        ("Radarr", "radarr_url", "movie", item.get("tmdb_id")))
-    base = (cfg.get(key) or "").rstrip("/")
+        ("Radarr", "radarr", "movie", item.get("tmdb_id")))
+    base = address(service)
     if base and ident:
         links.append((name, "%s/%s/%s" % (base, path, quote(str(ident)))))
-    base = (cfg.get("tautulli_url") or "").rstrip("/")
+    base = address("tautulli")
     if base:
         links.append(("Tautulli", "%s/info?rating_key=%s" % (
             base, item["rating_key"]) if item.get("rating_key")
@@ -417,6 +422,30 @@ def evidence_verdict(evidence):
     if evidence["safe"]:
         return ["All conditions hold."]
     return ["- %s" % reason for reason in evidence["reasons"]]
+
+
+def history_detail(record):
+    """(facts, lines) for a removed title's popup, from the record alone.
+    A line is (met, text); met is None when there is no snapshot to judge,
+    so nothing is ever ticked on a guess."""
+    kind = record.get("kind")
+    evidence = record.get("evidence")
+    evidence = evidence if isinstance(evidence, dict) else {}
+    size_gb = (record.get("size_bytes") or 0) / 1e9
+    facts = []
+    if record.get("removed_at"):
+        facts.append(("Removed", datetime.datetime.fromtimestamp(
+            record["removed_at"]).strftime("%d/%m/%Y %H:%M")))
+    if record.get("removed_by"):
+        facts.append(("Removed by", record["removed_by"]))
+    facts += evidence_facts(kind, dict(evidence, size_gb=size_gb))
+    complete = (isinstance(evidence.get("safe"), bool)
+                and isinstance(evidence.get("reasons"), list)
+                and (kind != "tv" or not evidence["safe"]
+                     or evidence.get("episodes_on_disk") is not None))
+    if complete:
+        return facts, condition_lines(kind, evidence)
+    return facts, [(None, line) for line in evidence_verdict(evidence)]
 
 
 def header_text(group, tab_label):

@@ -9,6 +9,8 @@
   "radarr_url": "http://localhost:7878",
   "radarr_api_key": "PUT_YOUR_RADARR_API_KEY_HERE",
 
+  "_comment_link_urls": "Optional - sonarr_link_url, radarr_link_url and tautulli_link_url are the addresses the GUI's links open, when the browser is on another machine. Each defaults to the matching _url.",
+
   "_comment_keep_tags": "Optional - Sonarr/Radarr tag labels (case-insensitive) that mean never touch this item. Defaults to [\"keep\"]; a missing or malformed value also falls back to that, never to no protection.",
   "keep_tags": ["keep"],
 
