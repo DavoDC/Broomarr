@@ -64,6 +64,24 @@ def run(plan, runner=subprocess.run, clock=time.monotonic, out=sys.stdout):
     return first_bad is None, first_bad
 
 
+def fingerprint(repo=REPO):
+    """Modified times of the code a run tests, to spot an edit under it."""
+    seen = {}
+    for top in ("src", "gui", "scripts", "tests"):
+        for root, _, files in os.walk(os.path.join(repo, top)):
+            for name in files:
+                if name.endswith(".py"):
+                    path = os.path.join(root, name)
+                    seen[path] = os.path.getmtime(path)
+    return seen
+
+
+def log_timing(seconds, verdict, path=os.path.join(REPO, "data", "logs", "verify-times.log")):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write("%s %.1fs %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), seconds, verdict))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python scripts/verify.py")
     parser.add_argument("--fast", action="store_true",
@@ -71,7 +89,12 @@ def main(argv=None):
     parser.add_argument("--full", action="store_true",
                         help="capture every demo scenario (slow, several minutes)")
     args = parser.parse_args(argv)
-    ok, _ = run(steps(args.fast, full=args.full))
+    before, began = fingerprint(), time.monotonic()
+    ok, first_bad = run(steps(args.fast, full=args.full))
+    if fingerprint() != before:
+        ok, first_bad = False, "code was edited during the run, run it again"
+        print("FAIL %s" % first_bad)
+    log_timing(time.monotonic() - began, "PASS" if ok else "FAIL %s" % first_bad)
     return 0 if ok else 1
 
 

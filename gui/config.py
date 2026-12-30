@@ -41,9 +41,13 @@ def set_state_dir(path):
     dir so live state is never read or written). Returns the previous
     directory so a caller can restore it.
     """
-    global STATE_DIR, LAST_SCAN_PATH, QUEUE_PATH, HISTORY_PATH
+    global STATE_DIR, LAST_SCAN_PATH, QUEUE_PATH, HISTORY_PATH, HEALTH_PATH
     previous = STATE_DIR
     STATE_DIR = path
+    # The live health file is in data/; any other state dir keeps its own.
+    HEALTH_PATH = os.path.join(
+        os.path.join(REPO_ROOT, "data")
+        if path == os.path.join(REPO_ROOT, "state") else path, "health.json")
     LAST_SCAN_PATH = os.path.join(path, "last-scan.json")
     QUEUE_PATH = os.path.join(path, "reclaim-queue.json")
     HISTORY_PATH = os.path.join(path, "reclaim-history.json")

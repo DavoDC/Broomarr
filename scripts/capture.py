@@ -15,6 +15,7 @@ Standard library only. Exit 0 all pass, 1 a visit failed, 2 could not run.
 """
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
@@ -403,9 +404,11 @@ POPUP_CAPTURES = (
     ("protected-popup", (OPEN_FIRST_CARD,), "item-popup-card", "protected"),
     ("history-popup", (OPEN_FIRST_CARD,), "item-popup-card", "history"),
 )
+# A TV title's popup must still offer its Sonarr page, protected or not.
+POPUP_LINKS = {"item-popup": "link-sonarr", "protected-popup": "link-sonarr"}
 
 
-def capture_popups(browser, base, outdir, widths):
+def capture_popups(browser, base, outdir, widths, scenario=None):
     """Screenshot the item popup and the Protect confirm at every width; returns {name: [problems]}."""
     outdir.mkdir(parents=True, exist_ok=True)
     results = {}
@@ -417,12 +420,26 @@ def capture_popups(browser, base, outdir, widths):
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
             shown = browser.session.evaluate(SHOWN_JS % marker)
             problems = [] if shown else ["%s did not open" % marker]
+            link = POPUP_LINKS.get(label)
+            # With Sonarr down, a protected title outside the scan has no link to build.
+            if scenario == "service-down" and label == "protected-popup":
+                link = None
+            if link and not browser.session.evaluate(SHOWN_JS % link):
+                problems.append("popup has no %s" % link)
             if browser.overflow:
                 problems.append("past the right edge at %dpx: %s" % (width, ", ".join(browser.overflow)))
             if not png.exists() or png.stat().st_size == 0:
                 problems.append("no screenshot was written")
             results[name] = problems
     return results
+
+
+def run_shards(scenarios, parts, shard):
+    """[(scenario, results)] in order, every shard running at once: each has
+    its own browser and server, so the run takes as long as the slowest one."""
+    jobs = [(s, p) for s in scenarios for p in parts]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(zip([s for s, _ in jobs], pool.map(lambda j: shard(*j), jobs)))
 
 
 def main(argv=None):
@@ -443,19 +460,26 @@ def main(argv=None):
     started = time.monotonic()
     failed = 0
     total = 0
-    browser = None
-    try:
-        browser = Browser(chrome)
-        for scenario in scenarios:
+
+    def shard(scenario, part):
+        server = browser = None
+        try:
             server = None if args.url else DemoServer(scenario)
-            try:
-                base = args.url.rstrip("/") if args.url else server.base
-                results = capture(browser, base, Path(args.out) / scenario, tabs, widths, scenario)
-                if "tv" in tabs:
-                    results.update(capture_popups(browser, base, Path(args.out) / scenario, widths))
-            finally:
-                if server:
-                    server.stop()
+            browser = Browser(chrome)
+            base = args.url.rstrip("/") if args.url else server.base
+            out = Path(args.out) / scenario
+            if part == "tabs":
+                return capture(browser, base, out, tabs, widths, scenario)
+            return capture_popups(browser, base, out, widths, scenario)
+        finally:
+            if browser:
+                browser.close()
+            if server:
+                server.stop()
+
+    parts = ["tabs", "popups"] if "tv" in tabs else ["tabs"]
+    try:
+        for scenario, results in run_shards(scenarios, parts, shard):
             for name, problems in results.items():
                 total += 1
                 failed += 1 if problems else 0
@@ -465,9 +489,6 @@ def main(argv=None):
     except Exception as exc:
         print("Could not run: %s" % exc)
         return 2
-    finally:
-        if browser:
-            browser.close()
     print("Captured %d visits to %s in %.1fs: %s" % (total, args.out, time.monotonic() - started,
                                                      "FAIL" if failed else "PASS"))
     return 1 if failed else 0
