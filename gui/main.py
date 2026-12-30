@@ -295,7 +295,10 @@ def _build_dashboard(container):
         # after a check has run.
         paint_dots(_HEALTH["results"], _HEALTH["at"])
         if not _health_fresh():
-            ui.timer(0.2, do_check, once=True)
+            # On the page root: a tab switch must not delete a pending timer.
+            client = ui.context.client
+            with on_page(client):
+                ui.timer(0.2, do_check, once=True)
 
         if not scan:
             with sections, ui.column().style(view._card_style()):

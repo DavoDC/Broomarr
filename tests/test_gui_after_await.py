@@ -87,6 +87,17 @@ def test_no_ui_call_after_an_await_runs_outside_the_page_root():
                      ": " + "; ".join(bad))
 
 
+def test_one_shot_timers_live_on_the_page_root():
+    """A timer is an element: one made in a tab body dies with the tab, and
+    NiceGUI raises when it then fires."""
+    with open(os.path.join(GUI, "main.py"), encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    timers = [i for i, line in enumerate(lines) if "ui.timer(" in line]
+    assert timers
+    for i in timers:
+        assert _inside_page(lines, i), lines[i].strip()
+
+
 def test_the_page_root_helper_exists_in_chrome():
     with open(os.path.join(GUI, "chrome.py"), encoding="utf-8") as fh:
         source = fh.read()
