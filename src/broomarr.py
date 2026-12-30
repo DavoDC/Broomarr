@@ -614,7 +614,11 @@ class Library(_ServiceClient):
                 "a fact about the series" % series_id)
         missing, upcoming, on_disk_eps = [], [], set()
         for episode in response:
-            season = episode.get("seasonNumber", 0)
+            season = _to_int(episode.get("seasonNumber"))
+            if season is None:
+                raise UnreadableFacts(
+                    "Sonarr returned an episode with no season number for "
+                    "series %s" % series_id)
             if season == 0:
                 continue
             aired = False
@@ -684,7 +688,7 @@ class Library(_ServiceClient):
             reasons.append("no last-view timestamp - "
                            "cannot tell when it was watched")
 
-        if not series.get("ended"):
+        if series.get("ended") is not True:
             reasons.append("still airing (%s) - more episodes are coming"
                            % series.get("status"))
 

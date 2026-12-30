@@ -410,7 +410,10 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request):
 
     # Interlock 3: re-verify against live services. Anything that no
     # longer comes back safe stays PENDING with its reason, is not
-    # deleted, and is excluded from the rest of this run.
+    # deleted, and is excluded from the rest of this run. MovieLibrary
+    # remembers Radarr's list from the last scan, so drop it first.
+    if movie_lib is not None:
+        movie_lib.refresh()
     verified_ids = []
     for item_id in item_ids:
         record = queue.items[item_id]
