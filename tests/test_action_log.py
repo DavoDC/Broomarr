@@ -326,7 +326,9 @@ def test_set_link_host_and_set_local_name_are_logged(log_dir, tmp_path,
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     cfg_path = tmp_path / "config.json"
     cfg_path.write_text(json.dumps({
-        "sonarr_url": "http://sonarr:8989", "watcher": "Watcher"}),
+        "sonarr_url": "http://sonarr:8989", "sonarr_api_key": "x",
+        "tautulli_url": "http://tautulli:8181", "tautulli_api_key": "x",
+        "watcher": "Watcher"}),
         encoding="utf-8")
     monkeypatch.setattr(broomarr, "CONFIG", str(cfg_path))
     monkeypatch.setattr(getpass, "getuser", lambda: "sam")

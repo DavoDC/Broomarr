@@ -31,6 +31,7 @@ python scripts/audit_safe.py       second opinion on every SAFE item from raw AP
 python -m gui.main                 GUI, localhost only
 scripts/run-gui.bat [--demo] [--no-browser]   windowless launcher (python -m gui.launch --preflight|--launch|--stop), logs in data/logs/
 python -m gui.launch --check [--demo --port N]   one line: url, pid, boot id, sha, demo or live; exit 0 when running
+python scripts/check_logs.py [--since ISO]   failed actions, tracebacks, missed Seerr clears; run after any live action or restart, exit 0 clean
 python -m gui.clientlog problems|since 2h   triage client [app-error] lines posted to /__log (data/logs/client-DATE.log)
 python -m gui.ui_check           check every tab's page against its state (starts its own demo; --port N for a running one)
 python scripts/capture.py        headless screenshots of every tab and demo scenario into gitignored captures/, look at them

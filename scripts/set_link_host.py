@@ -49,7 +49,7 @@ def main(argv=None):
         print(__doc__)
         return 2
     host = None if args[0] == "--remove" else args[0]
-    links = apply(broomarr.CONFIG, broomarr.load_config(), host)
+    links = apply(broomarr.CONFIG, broomarr.load_config(broomarr.CONFIG), host)
     print("set %s" % ", ".join(sorted(links)) if links else "link addresses removed")
     actionlog.log("set_link_host", "ok", actionlog.os_user(),
                   removed=host is None, services=sorted(links))

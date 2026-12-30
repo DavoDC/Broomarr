@@ -1,4 +1,6 @@
 """Page furniture shared by every page: the build footer. No safety logic."""
+import contextlib
+
 import buildinfo
 from nicegui import ui
 
@@ -23,6 +25,15 @@ def render_footer():
         "padding:2px 10px;font-size:14px;"
         "color:var(--text-tertiary);background:var(--bg-sidebar);border-top-right-radius:6px;"
         "z-index:1000;")
+
+
+@contextlib.contextmanager
+def on_page(client):
+    """Enter the page root, which lives as long as the browser tab. UI work
+    after an await goes here, never into the slot of a button or row that a
+    re-render during the await may already have deleted."""
+    with client.layout:
+        yield
 
 
 def tip_button(label, tip, tip_props="", **kwargs):
