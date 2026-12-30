@@ -209,8 +209,9 @@ class Data:
     def load_cached_scan(self):
         """Read state/last-scan.json without touching any service - what
         the GUI shows on launch, per "no auto-scan on launch". Protected
-        titles are left out on every read, so protecting one needs no new
-        scan; the cache itself stays whole, so unprotecting brings it back.
+        and since-removed titles are left out on every read, so neither
+        needs a new scan; the cache itself stays whole, so unprotecting
+        brings a title back.
         """
         if self.last_scan is None and os.path.exists(config.LAST_SCAN_PATH):
             with open(config.LAST_SCAN_PATH, encoding="utf-8") as fh:
@@ -218,7 +219,22 @@ class Data:
         if self.last_scan is None:
             return None
         entries, error = self.protected()
-        return protect.filter_scan(self.last_scan, entries, error)
+        return self._without_removed(
+            protect.filter_scan(self.last_scan, entries, error))
+
+    def _without_removed(self, scan):
+        """Drop titles removed since the scan from a filtered copy of it."""
+        queue_items, history = self.queue().items, self.history()
+        for section, kind in (("tv", "tv"), ("movies", "movie")):
+            data = scan.get(section)
+            if not data:
+                continue
+            gone = view.removed_ids(kind, scan.get("scanned_at"),
+                                    queue_items, history)
+            scan[section] = dict(data, **{
+                name: [i for i in data.get(name, []) if i["id"] not in gone]
+                for name in ("safe", "blocked")})
+        return scan
 
     def protected_path(self):
         """Where the protected list lives. Raises ProtectedFileError for an
@@ -238,6 +254,30 @@ class Data:
 
     def protected_entries(self):
         return self.protected()[0]
+
+    def link_item(self, row):
+        """What view.service_links needs for a Protected row. The scan is read
+        unfiltered (the shown lists drop protected titles); a title the scan
+        does not hold is asked for in Sonarr or Radarr, matched by name."""
+        kind = row["kind"]
+        self.load_cached_scan()
+        section = (self.last_scan or {}).get(
+            "tv" if kind == "tv" else "movies") or {}
+        key = "title_slug" if kind == "tv" else "tmdb_id"
+        for item in section.get("safe", []) + section.get("blocked", []):
+            if (item["id"] == row["id"] and item.get("title") == row["title"]
+                    and item.get(key)):
+                return item
+        record = {"kind": kind, "service_id": row["id"], "title": row["title"]}
+        try:
+            self.ensure_libraries()
+            live = reclaim._fetch_single(self.lib, self.movie_lib, record)
+        except (ConfigError, reclaim.ReclaimError):
+            live = None
+        if live and live.get("title") == row["title"]:
+            return dict(record, **{key: live.get(
+                "titleSlug" if kind == "tv" else "tmdbId")})
+        return record
 
     def protect_item(self, kind, item):
         """Keep a title forever. The ids come from the current scan entry,

@@ -9,11 +9,14 @@ safety logic, no non-GET request.
 import hashlib
 import base64
 import html
+import json
+import os
 import re
 import urllib.request
+from urllib.parse import quote
 
 import broomarr
-from gui import tokens
+from gui import config, tokens
 
 KINDS = {"tv": "sonarr", "movie": "radarr"}
 MAX_BYTES = 2000000
@@ -121,6 +124,53 @@ def placeholder_uri(kind, item_id, title):
     """The placeholder tile as a data: URI, for a title with no cover left."""
     body, ctype = placeholder(kind, item_id, title)
     return "data:%s;base64,%s" % (ctype, base64.b64encode(body).decode())
+
+
+_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png",
+               "image/webp": ".webp"}
+
+
+def removed_cover(store, record, get=None):
+    """(bytes, content_type) for a removed title's cover, or the placeholder.
+
+    The service no longer holds the title, so it is looked up by name and only
+    a single exact match counts (the old id may be reused). The image comes
+    from the https address that lookup gives, without the API key, and is kept
+    in the state folder so it is fetched once.
+    """
+    kind, title = record.get("kind"), record.get("title")
+    none = placeholder(kind, record.get("service_id") or 1, title)
+    if DEMO or kind not in KINDS or not title:
+        return none
+    stem = os.path.join(
+        os.path.dirname(config.HISTORY_PATH), "covers",
+        "%s-%s" % (kind, hashlib.sha256(title.encode("utf-8")).hexdigest()[:16]))
+    for ctype, extension in _EXTENSIONS.items():
+        if os.path.exists(stem + extension):
+            with open(stem + extension, "rb") as fh:
+                return fh.read(), ctype
+    try:
+        cfg = store.ensure_libraries()
+        service = KINDS[kind]
+        get = get or _get_bytes
+        found, _ = get("%s/api/v3/%s/lookup?term=%s" % (
+            cfg[service + "_url"].rstrip("/"),
+            "series" if kind == "tv" else "movie", quote(title, safe="")),
+            {"X-Api-Key": cfg[service + "_api_key"]})
+        match, = [f for f in json.loads(found) if f.get("title") == title]
+        url = next(i.get("remoteUrl") for i in match.get("images", [])
+                   if i.get("coverType") == "poster")
+        if not url.startswith("https://"):
+            return none
+        body, ctype = get(url, {})
+        if not body or ctype not in ALLOWED_TYPES:
+            return none
+        os.makedirs(os.path.dirname(stem), exist_ok=True)
+        with open(stem + _EXTENSIONS[ctype], "wb") as fh:
+            fh.write(body)
+        return body, ctype
+    except Exception:  # display only: every failure shows the placeholder
+        return none
 
 
 def fetch(store, kind, item_id, get=None):

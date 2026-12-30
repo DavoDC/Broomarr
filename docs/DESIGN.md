@@ -33,6 +33,7 @@ TV Shows, Movies, Protected and History are the same thing to look at. A new lis
 - **Click:** opens one popup, the same on every tab: title and service links, then poster, details and reasons, then the buttons along the bottom.
 - **Card labels never wrap or clip**, down to a 390px phone. `scripts/capture.py` fails on one, and on a popup that does not open.
 - **Actions live in the popup**, never only on a card or row: Remove (safe items), Protect, Unprotect. History has none.
+- **A removed title leaves at once:** its card drops out of the list and the counts as soon as Remove succeeds, and History shows it with its cover.
 
 ## Icon
 

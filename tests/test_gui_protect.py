@@ -423,3 +423,22 @@ def test_a_broken_config_refuses_protect_and_unprotect(seeded, monkeypatch):
     with pytest.raises(protect.ProtectedFileError, match="config"):
         broken.unprotect_item("tv", item["id"])
     assert len(protect.load(str(default))) == 1
+
+
+# -- the popup keeps its arr link once a title is protected ------------------
+
+@pytest.mark.parametrize("kind,key", [("tv", "title_slug"), ("movie", "tmdb_id")])
+def test_protected_title_still_has_its_link_id(seeded, kind, key):
+    store, _, _ = seeded
+    store.run_scan()
+    item = _first(store, kind)
+    store.protect_item(kind, item)
+    assert item["id"] not in _ids(store, kind)
+    row = {"kind": kind, "id": item["id"], "title": item["title"]}
+    assert store.link_item(row)[key] == item[key]
+    # not in any scan (protected before the last one): ask the arr app
+    store.last_scan = {"tv": {"safe": [], "blocked": []},
+                       "movies": {"safe": [], "blocked": []}}
+    assert store.link_item(row)[key] == item[key]
+    # an id that now belongs to another title is never linked
+    assert key not in store.link_item(dict(row, title="Something Else"))

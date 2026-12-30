@@ -482,7 +482,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 "flat no-caps data-testid=popup-close").style("font-size:17px;")
 
 
-def _poster_tile(kind, item, is_removed, open_popup):
+def _poster_tile(kind, item, open_popup):
     """One grid cell: the poster (lazy, 2:3), a safe or blocked badge with the
     size, and a round Handle button over the top right of the poster; no
     title text (hover shows it). The tile and Handle
@@ -503,8 +503,7 @@ def _poster_tile(kind, item, is_removed, open_popup):
             with ui.column().style("padding:6px 8px;gap:2px;min-width:0;"):
                 with ui.row().classes("items-center no-wrap").style(
                         "gap:6px;"):
-                    ui.html(_badge("REMOVED", SLATE_COLOR) if is_removed
-                            else _reason_badge(kind, item))
+                    ui.html(_reason_badge(kind, item))
                     ui.label("%.1f GB" % item["size_gb"]).style(
                         "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
@@ -633,7 +632,9 @@ def _build_review_table(container, kind, safe_items, blocked_items,
         with ui.row().classes("bm-title-row").props("data-testid=title-row"):
             ui.label(TAB_LABELS["movies" if kind == "movie" else kind]).classes(
                 "text-xl font-bold")
-            _summary_chips(chips)
+            chip_host = ui.element("div")
+            with chip_host:
+                _summary_chips(chips)
         if not safe_items and not blocked_items:
             _render_empty_state(kind, safe_items, blocked_items, [], scanned,
                                 False)
@@ -733,9 +734,16 @@ def _build_review_table(container, kind, safe_items, blocked_items,
         def render_rows():
             show_all_state[0] = show_all.value
             rows_container.clear()
-            # Re-read the queue fresh so an item removed from another tab
-            # (or the CLI) shows as REMOVED straight away.
+            # Re-read the queue fresh so an item removed here, from another
+            # tab or by the CLI leaves the list straight away.
             removed = _removed_for(kind)
+            for listed in (safe_items, blocked_items):
+                listed[:] = [i for i in listed if i["id"] not in removed]
+            chip_host.clear()
+            with chip_host:
+                _summary_chips(view.summary_chips(status.dashboard_stats(
+                    STORE.load_cached_scan())[
+                        "movies" if kind == "movie" else kind]))
             with rows_container:
                 # Only close calls are listed from the blocked items; the
                 # rest are never shown in the grid.
@@ -753,8 +761,7 @@ def _build_review_table(container, kind, safe_items, blocked_items,
                 with perflog.timed("render-rows", items=len(shown)):
                     with ui.element("div").classes("bm-posters"):
                         for item in shown:
-                            _poster_tile(kind, item, item["id"] in removed,
-                                         open_popup)
+                            _poster_tile(kind, item, open_popup)
                 if left:
                     def more():
                         shown_limit[0] += view.BATCH
@@ -828,23 +835,18 @@ def _build_protected(container):
                  lambda: do_unprotect(row, container,
                                       lambda: build_active_tab(client_id)))
 
-        scan = STORE.load_cached_scan() or {}
         popup, popup_body = _make_popup()
 
         def open_popup(row, src):
             kind = row["kind"]
-            section = scan.get("tv" if kind == "tv" else "movies") or {}
-            item = next((i for i in section.get("safe", [])
-                         + section.get("blocked", [])
-                         if i["id"] == row["id"]
-                         and i.get("title") == row["title"]), None)
+            item = STORE.link_item(row)
             facts = [("Type", row["kind_label"]), ("Protected", row["added"])]
-            if item:
+            if "size_gb" in item:  # a scanned title, not just the link ids
                 facts += view.evidence_facts(kind, item)
             action = ("Unprotect", "unprotect-%s-%s" % (kind, row["id"]),
                       lambda: ask_unprotect(row)) if admin else None
             _record_popup(popup_body, popup, row["title"], src,
-                          view.service_links(kind, item or row,
+                          view.service_links(kind, item,
                                              STORE.cfg or {}),
                           facts, [], action)
             popup.open()
@@ -868,8 +870,14 @@ def _build_history(container):
             return
         popup, popup_body = _make_popup()
 
+        try:
+            STORE.ensure_libraries()
+        except data.ConfigError:
+            pass  # History still lists; it just has no links or name.
+
         def open_popup(record, src):
-            facts, lines = view.history_detail(record)
+            facts, lines = view.history_detail(
+                record, (STORE.cfg or {}).get("local_user_name"))
             evidence = record.get("evidence") or {}
             # Gone from Sonarr and Radarr, so only Tautulli still has a page.
             links = view.service_links(
@@ -883,11 +891,7 @@ def _build_history(container):
         with ui.element("div").classes("bm-posters"):
             for record in sorted(history,
                                  key=lambda r: -r.get("removed_at", 0)):
-                # The cover went with the title and the old id may be reused,
-                # so the card is always the named placeholder.
-                src = posters.placeholder_uri(
-                    record.get("kind"), record.get("service_id") or 0,
-                    record["title"])
+                src = "/poster-removed/%s" % record.get("item_id")
                 when = datetime.datetime.fromtimestamp(
                     record.get("removed_at", 0)).strftime("%d/%m/%Y")
                 _record_tile(
@@ -1093,6 +1097,24 @@ def poster(kind: str, item_id: str):
 
 
 app.add_api_route("/poster/{kind}/{item_id}", poster, methods=["GET"])
+
+
+def removed_poster(item_id: str):
+    """GET /poster-removed/<history item id> - the cover of a removed title
+    (posters.removed_cover). An id History does not hold is 404."""
+    refused = _login_refusal()
+    if refused is not None:
+        return refused
+    record = next((r for r in STORE.history()
+                   if str(r.get("item_id")) == item_id), None)
+    if record is None:
+        return Response("not found", status_code=404, media_type="text/plain")
+    body, content_type = posters.removed_cover(STORE, record)
+    return Response(body, media_type=content_type,
+                    headers={"Cache-Control": "private, max-age=300"})
+
+
+app.add_api_route("/poster-removed/{item_id}", removed_poster, methods=["GET"])
 
 CLIENT_LOG = clientlog.ClientLog()
 

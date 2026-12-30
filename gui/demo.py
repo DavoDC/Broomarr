@@ -371,9 +371,9 @@ def build_missing_config(state_dir=None):
 
 
 def seed_protected(store):
-    """Fill the Protected tab for a demo server. The title matches nothing in
-    the demo library, so no verdict changes."""
-    protect.add(store.protected_path(), "tv", 9999, "Paper Lanterns", now=time.time())
+    """Fill the Protected tab for a demo server with a show the library has (a
+    blocked one, so what reads as safe is unchanged)."""
+    protect.add(store.protected_path(), "tv", 6, "Midnight Ferry", now=time.time())
 
 
 def build(state_dir=None, scenario=None):

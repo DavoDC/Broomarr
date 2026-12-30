@@ -435,7 +435,7 @@ def evidence_verdict(evidence):
     return ["- %s" % reason for reason in evidence["reasons"]]
 
 
-def history_detail(record):
+def history_detail(record, local_name=None):
     """(facts, lines) for a removed title's popup, from the record alone.
     A line is (met, text); met is None when there is no snapshot to judge,
     so nothing is ever ticked on a guess."""
@@ -448,7 +448,10 @@ def history_detail(record):
         facts.append(("Removed", datetime.datetime.fromtimestamp(
             record["removed_at"]).strftime("%d/%m/%Y %H:%M")))
     if record.get("removed_by"):
-        facts.append(("Removed by", record["removed_by"]))
+        by = record["removed_by"]
+        # "local" is what a removal with login off records.
+        facts.append(("Removed by",
+                      local_name if by == "local" and local_name else by))
     facts += evidence_facts(kind, dict(evidence, size_gb=size_gb))
     complete = (isinstance(evidence.get("safe"), bool)
                 and isinstance(evidence.get("reasons"), list)
