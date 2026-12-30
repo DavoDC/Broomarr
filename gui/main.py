@@ -223,18 +223,17 @@ def _build_dashboard(container):
                 "data-testid=sections")
             with ui.column().classes("bm-tile w-full").style(
                     "gap:10px;").props("data-testid=services"):
-                with ui.row().classes("w-full items-center"):
-                    ui.label("Services").classes("bm-section")
-                    ui.space()
-                    checked_label = ui.label("").props(
-                        "data-testid=health-checked").style(
-                        "color:var(--text-secondary);font-size:14px;")
+                ui.label("Services").classes("bm-section")
+                dots_row = ui.row().classes("items-center").style("gap:32px;")
+                with ui.row().classes("items-center").style("gap:12px;"):
                     recheck_button = ui.button("Recheck").props(
                         "outline dense no-caps data-testid=health-button")
                     recheck_button.tooltip(
                         "Tests that Sonarr, Radarr and Tautulli answer. "
                         "Does not scan.")
-                dots_row = ui.row().classes("items-center").style("gap:32px;")
+                    checked_label = ui.label("").props(
+                        "data-testid=health-checked").style(
+                        "color:var(--text-secondary);font-size:14px;")
 
         def paint_dots(results, at=0.0):
             dots_row.clear()

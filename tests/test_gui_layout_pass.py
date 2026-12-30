@@ -123,3 +123,13 @@ def test_protect_is_offered_to_an_admin_on_a_listed_item():
     body = _body(_read("main.py"), "def _build_review_table(")
     assert "_item_popup(popup_body, popup, kind, item_," in body
     assert "do_remove, keep)" in body
+
+
+def test_recheck_sits_bottom_left_of_services_with_its_time():
+    source = _read("main.py")
+    panel = source[source.index("data-testid=services"):
+                   source.index("def paint_dots(")]
+    button = panel.index('ui.button("Recheck")')
+    assert panel.index("dots_row =") < button
+    assert button < panel.index("checked_label =")
+    assert "ui.space()" not in panel
