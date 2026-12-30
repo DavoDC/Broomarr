@@ -55,7 +55,7 @@ DEMO = False
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
-    ("REVIEW", ["dashboard", "tv", "movies"]),
+    ("REVIEW", ["dashboard", "tv", "movies", "stale"]),
     ("RECLAIM", ["protected", "history"]),
     ("HELP", ["settings"]),
 ]
@@ -64,6 +64,7 @@ TAB_LABELS = {
     "dashboard": "Dashboard",
     "tv": "TV Shows",
     "movies": "Movies",
+    "stale": "Stale",
     "protected": "Protected",
     "history": "History",
     "settings": "Settings",
@@ -441,7 +442,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     body.clear()
     admin = auth.is_admin()
     show_remove = on_remove is not None and view.can_remove(
-        item["safe"], admin, removed)
+        view.removable(item), admin, removed)
     show_protect = view.can_protect(admin, removed)
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with body:
@@ -508,10 +509,18 @@ def _poster_tile(kind, item, open_popup, picked=None):
             with ui.column().style("padding:6px 8px;gap:2px;min-width:0;"):
                 with ui.row().classes("items-center no-wrap").style(
                         "gap:6px;"):
-                    ui.html(_badge("SAFE", SAFE_COLOR))
+                    old = item.get("verdict_kind") == "stale"
+                    ui.html(_badge("STALE", SLATE_COLOR) if old
+                            else _badge("SAFE", SAFE_COLOR))
                     ui.label("%.1f GB" % item["size_gb"]).classes(
                         "bm-size").style(
                         "font-size:14px;font-weight:600;white-space:nowrap;")
+                for line in view.stale_card_lines(item) if old else ():
+                    ui.label(line).style(
+                        "color:var(--text-secondary);font-size:14px;"
+                        "white-space:nowrap;overflow:hidden;max-width:100%;"
+                        "text-overflow:ellipsis;")
+
     def press(e):
         if picked is None:
             open_popup(item)
@@ -636,7 +645,10 @@ def _summary_chips(chips):
 
 
 def _build_review_table(container, kind, safe_items, held,
-                        scanned=True, chips=()):
+                        scanned=True, chips=(), stale=False,
+                        stale_error=None):
+    """One list of posters. With `stale`, `safe_items` are the Stale tab's
+    items for this kind; the popup, select mode and Remove are the same."""
     # How many posters are painted; 'Show more' raises it by one batch.
     shown_limit = [view.BATCH]
     # Own copy: protecting a title drops it from this without a rebuild.
@@ -649,6 +661,14 @@ def _build_review_table(container, kind, safe_items, held,
             chip_host = ui.element("div")
             with chip_host:
                 _summary_chips(chips)
+        if stale and not safe_items:
+            noun = "movies" if kind == "movie" else "TV Shows"
+            ui.label("Could not build this list: %s" % stale_error
+                     if stale_error else
+                     "No stale %s." % noun if scanned else
+                     "Scan to see stale %s." % noun).props(
+                "data-testid=empty-stale-%s" % kind)
+            return
         if not safe_items and not held:
             _render_empty_state(kind, safe_items, held, scanned)
             return
@@ -824,8 +844,8 @@ def _build_review_table(container, kind, safe_items, held,
             picker.refresh(safe_items)
             chip_host.clear()
             with chip_host:
-                _summary_chips(view.summary_chips(status.dashboard_stats(
-                    STORE.load_cached_scan())[
+                _summary_chips([] if stale else view.summary_chips(
+                    status.dashboard_stats(STORE.load_cached_scan())[
                         "movies" if kind == "movie" else kind]))
             with rows_container:
                 query = (search.value or "").strip()
@@ -887,6 +907,25 @@ def _build_movies(container):
                         scanned=scan is not None,
                         chips=view.summary_chips(
                             status.dashboard_stats(scan)["movies"]))
+
+
+def _build_stale(container):
+    """Titles the safe list never shows because nobody watched them."""
+    scan = STORE.load_cached_scan()
+    with container:
+        ui.label("Never played by anyone, or one episode long ago. Look "
+                 "before you press Remove.").style(
+            "color:var(--text-secondary);")
+    for key, kind in (("tv", "tv"), ("movies", "movie")):
+        section = (scan or {}).get(key)
+        if scan is not None and section is None:
+            continue  # Radarr is not configured
+        section = section or {}
+        with container:
+            host = ui.column().classes("w-full")
+        _build_review_table(host, kind, section.get("stale", []), 0,
+                            scanned="stale" in section, stale=True,
+                            stale_error=section.get("stale_error"))
 
 
 def _build_protected(container):
@@ -1008,6 +1047,7 @@ BUILDERS = {
     "dashboard": _build_dashboard,
     "tv": _build_tv,
     "movies": _build_movies,
+    "stale": _build_stale,
     "protected": _build_protected,
     "history": _build_history,
     "settings": _build_settings,

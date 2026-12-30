@@ -30,6 +30,10 @@
 
   "watcher": "Some User",
 
+  "_comment_stale": "Optional - the GUI's Stale tab. stale_never_days: listed once a title nobody has ever played arrived this many days ago. stale_barely_days: listed once a show with at most one episode ever played was last played this many days ago. A missing or bad value falls back to 60 and 90.",
+  "stale_never_days": 60,
+  "stale_barely_days": 90,
+
   "_comment_reclaim": "Optional - all three have defaults and only matter when you press Remove in the GUI. max_scan_age_days refuses to act on evidence older than this; max_items/max_bytes cap a single removal run and abort it entirely rather than partially applying it. A hold_days or quiet_days key from an older config is ignored.",
   "max_scan_age_days": 3,
   "max_items": 20,

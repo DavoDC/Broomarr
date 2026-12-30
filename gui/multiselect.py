@@ -130,7 +130,9 @@ class Picker:
                     i["size_gb"] for i in items)).classes(
                     "bm-size font-bold").style("font-size:24px;")
             for item in items:
-                tones = {"Last watched": "text-soft", "Episodes": "safe"}
+                tones = {"Last watched": "text-soft", "Episodes": "safe",
+                         "Arrived": "text-soft", "Last played": "text-soft",
+                         "Played by": "text-soft"}
                 lines = [("%s: %s" % (label, value), tones[label])
                          for label, value in view.evidence_facts(
                              self.kind, item)

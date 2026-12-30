@@ -256,7 +256,7 @@ def test_popup_is_one_press_with_protect_and_close_and_no_tickbox():
 def test_popup_shows_size_once_and_no_safe_badge():
     body = _body(_read("main.py"), "def _item_popup(")
     assert "size_gb" not in body
-    assert 'view.can_remove(' in body and 'item["safe"], admin, removed' in body
+    assert 'view.can_remove(' in body and 'view.removable(item), admin, removed' in body
 
 
 def test_popup_is_about_1080px_in_three_columns_and_stacks_on_a_phone():

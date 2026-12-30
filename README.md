@@ -10,6 +10,7 @@
 
 - **Safe list:** only titles fully watched with nothing left to air.
 - **You delete, never a timer:** press Remove, read the checks, confirm. Everything is re-checked live first.
+- **Stale list:** what nobody watched. A Stale tab offers titles no user ever played 60+ days after they arrived, and shows with at most one episode played, 90+ days ago, with arrival date, last play and who. Same confirm, re-checked live by the same stale rules.
 - **Clears Seerr too (optional):** a removed title stops showing as available there, so it can be requested again.
 - **Checks the space really came back:** after a removal, says if the files are still on disk or only in a recycle bin.
 - **Clear several at once:** press Select, tick posters (Shift-click for a whole range), check one summary, confirm once. It lists what went and what was skipped.
@@ -31,6 +32,8 @@ A show is safe only when all of these hold:
 | 6 | The last view is dated | there is no date |
 
 A movie needs a file, a released status and a dated, finished view. There is no waiting period.
+
+The Stale tab has its own rules and never loosens these. Anything unreadable, a title that cannot be told apart from another, a title older than the Tautulli history, or a cut-short history keeps it off the list.
 
 `keep` tags, protected titles or genres, and Protect always block. A `parents` tag makes the parents' history decide. Details: [docs/References/reference.md](docs/References/reference.md#what-blocks).
 

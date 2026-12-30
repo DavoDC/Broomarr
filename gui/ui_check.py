@@ -20,7 +20,7 @@ import sys
 import urllib.error
 import urllib.request
 
-ROW_KINDS = {"tv": ("tv",), "movies": ("movie",),
+ROW_KINDS = {"tv": ("tv",), "movies": ("movie",), "stale": ("tv", "movie"),
              "protected": ("protected",), "history": ("history",)}
 
 
@@ -52,6 +52,12 @@ def _expected_ids(tab, state):
         kind = ROW_KINDS[tab][0]
         return {"row-%s-%s" % (kind, r["id"])
                 for r in view.page(_safe_rows(state), view.BATCH)[0]}
+    if tab == "stale":
+        # Two lists on one page, each painting its own first batch.
+        from gui import view
+        return {"row-%s-%s" % (kind, r["id"]) for kind in ROW_KINDS[tab]
+                for r in view.page([r for r in rows if r["kind"] == kind],
+                                   view.BATCH)[0]}
     if tab == "protected":
         return {"row-%s-%s-%s" % (tab, r["kind"], r["id"]) for r in rows}
     return {"row-history-%s" % r["item_id"] for r in rows}

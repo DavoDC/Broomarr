@@ -1,0 +1,383 @@
+"""stale_verdict(): the second removal list - titles nobody played, or barely
+played, long ago. Every block case here was written before src/stale.py: this
+verdict reaches a delete call, and here an absent history row is what makes a
+title a candidate, so anything unclear must block.
+"""
+
+import datetime
+
+import pytest
+
+import broomarr
+import reclaim
+import stale
+
+NOW = datetime.datetime(2026, 7, 26, tzinfo=datetime.timezone.utc)
+
+
+def ago(days):
+    return (NOW - datetime.timedelta(days=days)).timestamp()
+
+
+def iso(days):
+    return (NOW - datetime.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+CONFIG = {
+    "sonarr_url": "http://sonarr", "sonarr_api_key": "x",
+    "tautulli_url": "http://tautulli", "tautulli_api_key": "x",
+    "radarr_url": "http://radarr", "radarr_api_key": "x",
+    "watcher": "Watcher", "max_scan_age_days": 3, "max_items": 10,
+    "max_bytes": 250_000_000_000,
+}
+
+
+def show(id=1, title="A Show", added=200, **extra):
+    row = {"id": id, "title": title, "ended": True, "status": "ended",
+           "tvdbId": 100 + id, "added": iso(added), "tags": [], "genres": [],
+           "statistics": {"sizeOnDisk": 1000}}
+    row.update(extra)
+    return row
+
+
+def film(id=1, title="A Film", added=200, year=2020, **extra):
+    row = {"id": id, "title": title, "year": year, "status": "released",
+           "hasFile": True, "sizeOnDisk": 1000, "tmdbId": 500 + id,
+           "tags": [], "genres": [], "movieFile": {"dateAdded": iso(added)}}
+    row.update(extra)
+    return row
+
+
+def play(show="Old Other", user="Guest", season=1, ep=1, days=400, key=None,
+         status=1.0):
+    return {"grandparent_title": show, "friendly_name": user,
+            "watched_status": status, "parent_media_index": season,
+            "media_index": ep, "stopped": ago(days),
+            "grandparent_rating_key": key}
+
+
+def film_play(title="Old Other", year=1990, user="Guest", days=400, key=None,
+              status=1.0):
+    return {"title": title, "year": year, "friendly_name": user,
+            "watched_status": status, "stopped": ago(days), "rating_key": key}
+
+
+class World:
+    """One fake Sonarr, Radarr and Tautulli. The oldest-history row is there
+    by default, so arrival dates fall inside the history."""
+
+    def __init__(self, shows=(), films=(), plays=(), film_plays=(),
+                 files=None, meta=None, oldest=True, tags=()):
+        self.shows, self.films = list(shows), list(films)
+        self.plays = list(plays) + ([play()] if oldest else [])
+        self.film_plays = list(film_plays) + ([film_play()] if oldest else [])
+        self.files = files if files is not None else {
+            s["id"]: [{"dateAdded": s.get("added")}] for s in self.shows}
+        self.meta = meta or {}
+        self.tags = list(tags)
+        self.truncated = False
+        self.removed = set()
+
+    def fetch(self, url, headers=None):
+        if url.startswith("http://tautulli"):
+            if "cmd=get_metadata" in url:
+                key = url.split("rating_key=")[1].split("&")[0]
+                return {"response": {"data": self.meta.get(key, {})}}
+            rows = (self.plays if "media_type=episode" in url
+                    else self.film_plays)
+            if not isinstance(rows, list):
+                return {"response": {"data": rows}}
+            total = len(rows) + (5 if self.truncated else 0)
+            return {"response": {"data": {"data": rows,
+                                          "recordsFiltered": total}}}
+        if url.endswith("/api/v3/tag"):
+            return self.tags
+        if "/api/v3/episodefile?seriesId=" in url:
+            return self.files.get(int(url.rsplit("=", 1)[1]), [])
+        for base, rows in (("http://sonarr/api/v3/series", self.shows),
+                           ("http://radarr/api/v3/movie", self.films)):
+            if url.startswith(base + "/"):
+                wanted = int(url.split("?")[0].rsplit("/", 1)[1])
+                if wanted in self.removed:
+                    return None
+                return next((r for r in rows if r["id"] == wanted), None)
+            if url.startswith(base):
+                return rows
+        raise ValueError("unexpected url: %s" % url)
+
+    def libs(self, **cfg):
+        config = dict(CONFIG, **cfg)
+        return (broomarr.Library(config, fetch=self.fetch, now=NOW),
+                broomarr.MovieLibrary(config, fetch=self.fetch, now=NOW))
+
+
+def judge_show(world, index=0, **cfg):
+    lib, _ = world.libs(**cfg)
+    ok, reasons, facts = stale.stale_verdict(
+        lib, world.shows[index], stale.read_history(lib))
+    assert ok == (not reasons)
+    return ok, " | ".join(reasons), facts
+
+
+def judge_film(world, index=0, **cfg):
+    _, lib = world.libs(**cfg)
+    ok, reasons, facts = stale.stale_verdict(
+        lib, world.films[index], stale.read_history(lib))
+    assert ok == (not reasons)
+    return ok, " | ".join(reasons), facts
+
+
+# -- candidates ---------------------------------------------------------------
+
+def test_never_played_show_that_arrived_long_ago_is_a_candidate():
+    ok, _, facts = judge_show(World([show()]))
+    assert ok
+    assert facts["last_played"] is None and facts["played_by"] == []
+    assert facts["arrived"] == pytest.approx(ago(200))
+
+
+def test_never_played_film_is_a_candidate():
+    assert judge_film(World(films=[film()]))[0]
+
+
+def test_one_episode_played_long_ago_is_a_candidate():
+    world = World([show()], plays=[play("A Show", days=91),
+                                   play("A Show", "Watcher", days=120)])
+    ok, _, facts = judge_show(world)
+    assert ok
+    assert facts["last_played"] == pytest.approx(ago(91))
+    assert facts["played_by"] == ["Guest", "Watcher"]
+
+
+def test_a_history_under_another_show_does_not_count():
+    world = World([show()], plays=[play("Else", key="9")],
+                  meta={"9": {"guids": ["tvdb://999"]}})
+    assert judge_show(world)[0]
+
+
+# -- TV blocks ----------------------------------------------------------------
+
+@pytest.mark.parametrize("plays", [
+    [play("A Show", days=89)],
+    [play("A Show", ep=1), play("A Show", ep=2)],
+    [play("A Show", ep=1), play("A Show", "Watcher", ep=2, status=0.1)],
+    [play("A Show", season=None)],
+    [dict(play("A Show"), stopped=None)],
+], ids=["recent", "two episodes", "partial counts", "unknown episode",
+        "undated play"])
+def test_played_show_blocks(plays):
+    assert not judge_show(World([show()], plays=plays))[0]
+
+
+def test_arrived_too_recently_blocks():
+    assert not judge_show(World([show(added=59)]))[0]
+
+
+def test_the_newest_episode_file_is_the_arrival():
+    world = World([show()], files={1: [{"dateAdded": iso(200)},
+                                       {"dateAdded": iso(10)}]})
+    assert not judge_show(world)[0]
+
+
+def test_the_series_added_date_is_the_arrival_when_later():
+    world = World([show(added=10)], files={1: [{"dateAdded": iso(200)}]})
+    assert not judge_show(world)[0]
+
+
+def test_arrival_before_history_began_blocks():
+    ok, why, _ = judge_show(World([show(added=500)]))
+    assert not ok and "history" in why
+
+
+@pytest.mark.parametrize("files", [
+    None, {"message": "no"}, [], [{}], [{"dateAdded": "soon"}], ["x"],
+    [{"dateAdded": iso(200)}, {"dateAdded": None}],
+], ids=["none", "not a list", "no files", "no date", "bad date",
+        "bad row", "one undated"])
+def test_unreadable_or_absent_files_block(files):
+    assert not judge_show(World([show()], files={1: files}))[0]
+
+
+def test_unreadable_series_added_blocks():
+    world = World([dict(show(), added=None)],
+                  files={1: [{"dateAdded": iso(200)}]})
+    assert not judge_show(world)[0]
+
+
+@pytest.mark.parametrize("rows", [None, "x", {"data": None}, {"data": []},
+                                  {"data": ["x"]}],
+                         ids=["none", "text", "no list", "empty", "bad row"])
+def test_unreadable_history_raises(rows):
+    world = World([show()])
+    world.plays = rows
+    lib, _ = world.libs()
+    with pytest.raises(broomarr.UnreadableFacts):
+        stale.read_history(lib)
+
+
+def test_truncated_history_raises():
+    world = World([show()])
+    world.truncated = True
+    with pytest.raises(broomarr.UnreadableFacts):
+        stale.read_history(world.libs()[0])
+
+
+def test_keep_tag_blocks():
+    world = World([show(tags=[1])], tags=[{"id": 1, "label": "keep"}])
+    assert not judge_show(world)[0]
+    world = World(films=[film(tags=[1])], tags=[{"id": 1, "label": "keep"}])
+    assert not judge_film(world)[0]
+
+
+@pytest.mark.parametrize("cfg", [
+    {"protected_titles": ["A Show", "A Film"]},
+    {"protected_categories": ["Anime"]},
+], ids=["title", "genre"])
+def test_protected_config_blocks(cfg):
+    assert not judge_show(World([show(genres=["Anime"])]), **cfg)[0]
+    assert not judge_film(World(films=[film(genres=["Anime"])]), **cfg)[0]
+
+
+def test_same_title_ambiguity_blocks():
+    world = World([show(1), show(2)], plays=[play("A Show", key="7")])
+    ok, why, _ = judge_show(world)
+    assert not ok and "share the title" in why
+
+
+@pytest.mark.parametrize("name", ["A Show (2019)", "A  Show!", "a show"])
+def test_a_differently_written_title_still_counts_as_played(name):
+    world = World([show()], plays=[play(name, ep=1), play(name, ep=2)])
+    assert not judge_show(world)[0]
+
+
+def test_an_alternate_title_still_counts_as_played():
+    world = World([show(alternateTitles=[{"title": "Une Serie"}])],
+                  plays=[play("Une Serie", days=10)])
+    assert not judge_show(world)[0]
+
+
+def test_an_id_match_under_another_title_counts_as_played():
+    world = World([show()], plays=[play("Different", key="9", days=10)],
+                  meta={"9": {"guids": ["tvdb://101"]}})
+    assert not judge_show(world)[0]
+
+
+# -- movie blocks ---------------------------------------------------------------
+
+@pytest.mark.parametrize("row", [
+    film_play("A Film", 2020),
+    film_play("A Film", 2020, status=0.05),
+    film_play("A Film", 2021),
+    film_play("A Film", None),
+    film_play("A Film (2020)", 2020),
+    dict(film_play("A Film", 2020), stopped=None),
+], ids=["watched", "partial", "year off by one", "no year", "suffix",
+        "undated"])
+def test_any_play_of_a_film_blocks(row):
+    assert not judge_film(World(films=[film()], film_plays=[row]))[0]
+
+
+def test_an_id_match_blocks_a_film():
+    world = World(films=[film()], film_plays=[film_play("Autre", 2001,
+                                                        key="4")],
+                  meta={"4": {"guids": ["tmdb://501"]}})
+    assert not judge_film(world)[0]
+
+
+@pytest.mark.parametrize("change", [
+    {"hasFile": False}, {"movieFile": None}, {"movieFile": {}},
+    {"movieFile": {"dateAdded": "x"}}, {"year": None},
+], ids=["no file", "no movieFile", "no date", "bad date", "no year"])
+def test_unreadable_film_facts_block(change):
+    assert not judge_film(World(films=[dict(film(), **change)]))[0]
+
+
+def test_film_arrival_rules():
+    assert not judge_film(World(films=[film(added=59)]))[0]
+    assert not judge_film(World(films=[film(added=500)]))[0]
+
+
+def test_duplicate_films_block():
+    assert not judge_film(World(films=[film(1), film(2)]))[0]
+
+
+# -- config -------------------------------------------------------------------
+
+@pytest.mark.parametrize("bad", [None, "10", 0, -5, True, 1.5, []])
+def test_a_bad_day_setting_falls_back_to_the_default(bad):
+    assert stale.days({"stale_never_days": bad}, "stale_never_days") == 60
+    assert stale.days({"stale_barely_days": bad}, "stale_barely_days") == 90
+
+
+def test_a_good_day_setting_is_used():
+    assert judge_show(World([show(added=40)]), stale_never_days=30)[0]
+    world = World([show()], plays=[play("A Show", days=40)])
+    assert judge_show(world, stale_barely_days=30)[0]
+
+
+# -- the list -----------------------------------------------------------------
+
+def test_scan_lists_candidates_and_skips_safe_ids():
+    world = World([show(1), show(2, "B Show")], [film()])
+    out = stale.scan(*world.libs(), skip={"tv": {2}, "movie": set()})
+    assert [i["id"] for i in out["tv"]] == [1]
+    item = out["tv"][0]
+    assert item["verdict_kind"] == "stale" and item["safe"] is False
+    assert item["arrived"] == datetime.datetime.fromtimestamp(
+        ago(200)).strftime("%Y-%m-%d")
+    assert item["last_watched"] is None and item["played_by"] == []
+    assert [i["id"] for i in out["movies"]] == [1]
+
+
+# -- reclaim re-verifies with the matching verdict -----------------------------
+
+def run(world, tmp_path, evidence, kind="tv"):
+    lib, movie_lib = world.libs()
+    queue = reclaim.Queue(str(tmp_path / "queue.json"),
+                          str(tmp_path / "history.json"), now=NOW)
+    title = "A Show" if kind == "tv" else "A Film"
+    item_id = queue.flag(kind, 1, title, 1000,
+                         dict(evidence, scanned_at=NOW.timestamp()))
+    calls = []
+
+    def request(url, method, headers=None, payload=None):
+        calls.append(method)
+        world.removed.add(1)
+
+    reclaim.execute(lib, movie_lib, queue, [item_id], lib.cfg,
+                    request=request)
+    return queue.items[item_id], calls
+
+
+STALE = {"verdict_kind": "stale"}
+
+
+@pytest.mark.parametrize("kind", ["tv", "movie"])
+def test_execute_removes_a_title_that_is_still_stale(tmp_path, kind):
+    world = World([show()], [film()])
+    record, calls = run(world, tmp_path, STALE, kind)
+    assert record["state"] == "REMOVED" and calls == ["DELETE"]
+
+
+@pytest.mark.parametrize("kind", ["tv", "movie"])
+def test_execute_skips_a_title_played_since_the_scan(tmp_path, kind):
+    world = World([show()], [film()],
+                  plays=[play("A Show", days=1)],
+                  film_plays=[film_play("A Film", 2020, days=1)])
+    record, calls = run(world, tmp_path, STALE, kind)
+    assert record["state"] == "PENDING" and calls == []
+    assert record["reason"]
+
+
+def test_execute_skips_when_history_cannot_be_read(tmp_path):
+    world = World([show()])
+    world.plays = None
+    record, calls = run(world, tmp_path, STALE)
+    assert record["state"] == "PENDING" and calls == []
+
+
+@pytest.mark.parametrize("evidence", [{}, {"verdict_kind": "other"}],
+                         ids=["safe list item", "unknown kind"])
+def test_execute_never_applies_the_stale_rules_unasked(tmp_path, evidence):
+    record, calls = run(World([show()]), tmp_path, evidence)
+    assert record["state"] == "PENDING" and calls == []

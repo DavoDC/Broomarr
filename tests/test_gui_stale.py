@@ -1,0 +1,76 @@
+"""The Stale tab's data path: what a scan stores, what a row says, and that a
+removal from this list is flagged as stale (so it is re-verified as stale)."""
+import pytest
+
+import protect
+from gui import data, demo, main, status, view
+
+
+@pytest.fixture()
+def store(tmp_path):
+    previous = data.config.STATE_DIR
+    built, _services = demo.build(str(tmp_path))
+    yield built
+    data.config.set_state_dir(previous)
+
+
+def test_a_scan_stores_a_stale_list_apart_from_the_safe_list(store):
+    scan = store.load_cached_scan()
+    for key in ("tv", "movies"):
+        stale = scan[key]["stale"]
+        assert stale and scan[key]["stale_error"] is None
+        assert not ({i["id"] for i in stale}
+                    & {i["id"] for i in scan[key]["safe"]})
+        assert all(i["verdict_kind"] == "stale" for i in stale)
+
+
+def test_stale_tab_state_lists_both_kinds(store):
+    state = status.tab_state(store, "stale", main.TAB_LABELS)
+    assert {r["kind"] for r in state["rows"]} == {"tv", "movie"}
+    assert all(r["verdict"] == "stale" and r["arrived"]
+               for r in state["rows"])
+    assert any(r["last_watched"] is None for r in state["rows"])
+    assert any(r["played_by"] for r in state["rows"])
+
+
+@pytest.mark.parametrize("kind", ["tv", "movie"])
+def test_remove_takes_a_stale_item_off_disk(store, kind):
+    section = "tv" if kind == "tv" else "movies"
+    item = store.load_cached_scan()[section]["stale"][0]
+    out = store.remove(kind, item, by="tester")
+    assert len(out["removed"]) == 1
+    left = store.load_cached_scan()[section]["stale"]
+    assert item["id"] not in {i["id"] for i in left}
+
+
+def test_a_stale_item_without_its_mark_is_refused(store):
+    item = dict(store.load_cached_scan()["tv"]["stale"][0])
+    del item["verdict_kind"]
+    with pytest.raises(data.reclaim.ReclaimError):
+        store.remove("tv", item)
+
+
+def test_protecting_a_stale_item_drops_it(store):
+    item = store.load_cached_scan()["tv"]["stale"][0]
+    store.protect_item("tv", item)
+    left = store.load_cached_scan()["tv"]["stale"]
+    assert item["id"] not in {i["id"] for i in left}
+
+
+def test_an_unreadable_protected_list_empties_the_stale_list():
+    scan = {"tv": {"safe": [], "blocked": [], "stale": [{"id": 1}]}}
+    assert protect.filter_scan(scan, [], "boom")["tv"]["stale"] == []
+
+
+def test_stale_words():
+    never = {"verdict_kind": "stale", "safe": False, "arrived": "2026-01-02",
+             "last_watched": None, "played_by": [], "size_gb": 1.0}
+    assert view.removable(never)
+    assert ("Last played", "never") in view.evidence_facts("tv", never)
+    assert ("Arrived", "02/01/2026") in view.evidence_facts("tv", never)
+    assert all(met for met, _ in view.condition_lines("tv", never))
+    assert view.stale_card_lines(never) == ["Added 02/01/2026", "Never played"]
+    played = dict(never, last_watched="2026-02-03", played_by=["A", "B"])
+    assert view.stale_card_lines(played) == [
+        "Added 02/01/2026", "Played 03/02/2026", "by A, B"]
+    assert not view.removable({"safe": False})

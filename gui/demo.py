@@ -185,10 +185,33 @@ class DemoServices:
                     "sizeOnDisk": int(size_gb * gb) if has_file else 0,
                     "hasFile": has_file, "status": status}
 
+        # The Stale tab: one show nobody played, one played once long ago,
+        # one film nobody played.
+        arrived = self._iso(200)
+        for sid, title, size in ((7, "Lantern Keepers Club", 9.0),
+                                 (8, "The Ninth Tidepool", 14.0)):
+            self.series.append(dict(series(sid, title, True, size),
+                                    added=arrived))
+            self.episodes[sid] = [
+                {"seasonNumber": 1, "episodeNumber": n, "hasFile": True,
+                 "airDateUtc": iso_old} for n in (1, 2)]
+        self.episode_rows.append(
+            {"grandparent_title": "The Ninth Tidepool",
+             "friendly_name": "demo_guest", "watched_status": 1,
+             "parent_media_index": 1, "media_index": 1,
+             "stopped": self.now - 150 * DAY})
+        # Tautulli has to reach back past an arrival to say "never played".
+        self.episode_rows.append(
+            {"grandparent_title": "Old Tides", "friendly_name": WATCHER,
+             "watched_status": 1, "parent_media_index": 1,
+             "media_index": 1, "stopped": self.now - 600 * DAY})
+
         self.movies = [
             movie(101, "Paper Lanterns", 2019, 4.0, True),
             movie(102, "Glass Meridian", 2021, 6.0, True),
             movie(103, "Nightbloom", 2023, 0, False),
+            dict(movie(104, "Quarry of Echoes", 2018, 5.0, True),
+                 movieFile={"dateAdded": arrived}),
         ]
         self.movie_rows = [
             {"title": "Paper Lanterns", "year": 2019,
@@ -197,7 +220,14 @@ class DemoServices:
             {"title": "Glass Meridian", "year": 2021,
              "friendly_name": WATCHER, "watched_status": 0.2,
              "stopped": self.now - 40 * DAY},
+            {"title": "Old Harbour Reel", "year": 1994,
+             "friendly_name": WATCHER, "watched_status": 1,
+             "stopped": self.now - 600 * DAY},
         ]
+
+    def _iso(self, days_ago):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                             time.gmtime(self.now - days_ago * DAY))
 
     # -- awkward-state fixtures (WS-071) -------------------------------------
     def _add_series(self, title, size_gb, watched=True):
@@ -284,6 +314,10 @@ class DemoServices:
                 sid = int(urllib.parse.parse_qs(parsed.query)["seriesId"][0])
                 if sid in self.episodes:
                     return self.episodes[sid]
+            if parsed.path == "/api/v3/episodefile":
+                sid = int(urllib.parse.parse_qs(parsed.query)["seriesId"][0])
+                return [{"dateAdded": row["added"]} for row in self.series
+                        if row["id"] == sid and row.get("added")]
         elif host == "demo-radarr.invalid":
             if parsed.path == "/api/v3/movie":
                 return [x for x in self.movies

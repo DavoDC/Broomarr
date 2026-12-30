@@ -19,6 +19,7 @@ import keeptag
 import protect
 import queue_cli
 import reclaim
+import stale
 
 from gui import actors, config, scan_reads
 from gui import view
@@ -259,7 +260,7 @@ class Data:
                                     queue_items, history)
             scan[section] = dict(data, **{
                 name: [i for i in data.get(name, []) if i["id"] not in gone]
-                for name in ("safe", "blocked")})
+                for name in ("safe", "blocked", "stale")})
         return scan
 
     def protected_path(self):
@@ -290,7 +291,8 @@ class Data:
         section = (self.last_scan or {}).get(
             "tv" if kind == "tv" else "movies") or {}
         key = "title_slug" if kind == "tv" else "tmdb_id"
-        for item in section.get("safe", []) + section.get("blocked", []):
+        for item in (section.get("safe", []) + section.get("blocked", [])
+                     + section.get("stale", [])):
             if (item["id"] == row["id"] and item.get("title") == row["title"]
                     and item.get(key)):
                 return item
@@ -335,8 +337,8 @@ class Data:
         scan = self.load_cached_scan() or {}
         section = scan.get("tv" if kind == "tv" else "movies") or {}
         current = next((i for i in section.get("safe", [])
-                        + section.get("blocked", []) if i["id"] == item["id"]),
-                       None)
+                        + section.get("blocked", []) + section.get("stale", [])
+                        if i["id"] == item["id"]), None)
         if current is None or current.get("title") != item.get("title"):
             raise protect.ProtectedFileError(
                 "The list changed since this page loaded. Reload the page "
@@ -498,6 +500,16 @@ class Data:
             m_safe, m_blocked, m_total = _gather_movies(movie_lib)
             movies = {"safe": m_safe, "blocked": m_blocked, "total": m_total}
 
+        # The second list, judged by its own rules; safe titles stay where
+        # they are.
+        old = stale.scan(lib, movie_lib, {
+            "tv": {i["id"] for i in safe},
+            "movie": {i["id"] for i in (movies or {}).get("safe", [])}})
+        for key, section in (("tv", tv), ("movies", movies)):
+            if section is not None:
+                section["stale"] = old[key]
+                section["stale_error"] = old["errors"].get(key)
+
         # Does the configured watcher match anyone Tautulli has history
         # for? One extra bulk call; None (unknown) if it cannot be asked.
         try:
@@ -649,7 +661,9 @@ class Data:
         # The page may be older than the latest scan: act on the current
         # entry, and only if it is still what the confirm box showed.
         section = (scan or {}).get("tv" if kind == "tv" else "movies") or {}
-        current = next((i for i in section.get("safe", [])
+        # The list the person picked from decides which rules re-check it.
+        listed = "stale" if item.get("verdict_kind") == "stale" else "safe"
+        current = next((i for i in section.get(listed, [])
                         if i["id"] == item["id"]), None)
         if current is None or any(current.get(k) != item.get(k)
                                   for k in ("title", "size_gb")):

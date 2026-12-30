@@ -45,6 +45,7 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "dashboard": len(tv.get("safe", [])) + len(movies.get("safe", [])),
         "tv": _listed_count(scan, "tv"),
         "movies": _listed_count(scan, "movies"),
+        "stale": len(_stale_rows(scan)),
         "protected": len(_protected(store)[0]),
         "history": len(store.history()),
     }
@@ -89,6 +90,18 @@ def _review_rows(scan, key, kind_):
     """A section's rows: only the safe items. Blocked items are never listed."""
     section = (scan or {}).get(key) or {}
     return [_row(kind_, i) for i in section.get("safe", [])]
+
+
+def _stale_rows(scan):
+    """The Stale tab's rows, TV first, as the page paints them."""
+    rows = []
+    for key, kind in (("tv", "tv"), ("movies", "movie")):
+        for item in ((scan or {}).get(key) or {}).get("stale", []):
+            rows.append(dict(
+                _row(kind, item), verdict="stale",
+                arrived=item["arrived"], last_watched=item["last_watched"],
+                played_by=list(item["played_by"])))
+    return rows
 
 
 def _listed_count(scan, key):
@@ -160,6 +173,14 @@ def tab_state(store, tab, tab_labels):
         rows = _review_rows(scan, tab, "tv" if tab == "tv" else "movie")
         payload["rows"] = rows
         payload["counts"] = {"safe": len(rows)}
+    elif tab == "stale":
+        payload["rows"] = _stale_rows(scan)
+        payload["counts"] = {
+            key: sum(1 for r in payload["rows"] if r["kind"] == kind)
+            for key, kind in (("tv", "tv"), ("movies", "movie"))}
+        payload["errors"] = {
+            key: ((scan or {}).get(key) or {}).get("stale_error")
+            for key in ("tv", "movies")}
     elif tab == "dashboard":
         tv = _review_rows(scan, "tv", "tv")
         movies = _review_rows(scan, "movies", "movie")

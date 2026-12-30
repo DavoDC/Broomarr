@@ -1,0 +1,313 @@
+"""The second removal list: titles the safe list never shows because nobody
+watched them. Read-only, like broomarr.py.
+
+A TV show is stale when nobody ever played it and it arrived 60+ days ago, or
+when at most one episode was ever played and that was 90+ days ago. A movie is
+stale when nobody ever played it and it arrived 60+ days ago.
+
+Here an ABSENT history row is what makes a title a candidate, so the join is
+deliberately wide: any play by anyone, partial ones included, under the same
+or a similarly written title, an alternate title or a matching id, counts
+against it. Anything unclear blocks.
+"""
+
+import collections
+import datetime
+import re
+
+import broomarr
+
+DEFAULT_DAYS = {"stale_never_days": 60, "stale_barely_days": 90}
+UNKNOWN_EPISODE = ("unknown",)  # a play whose episode cannot be identified
+UNDATED = ("undated",)          # a play with no date
+HISTORY_ROWS = 50000
+
+Play = collections.namedtuple("Play", "title rating_key user year when")
+History = collections.namedtuple("History", "index plays oldest")
+
+
+def days(cfg, key):
+    """A whole number of days of 1 or more, else the default."""
+    value = cfg.get(key)
+    if type(value) is int and value >= 1:
+        return value
+    return DEFAULT_DAYS[key]
+
+
+def normal_title(title):
+    """One spelling for titles Sonarr, Radarr and Plex write differently."""
+    raw = (title or "").strip().lower()
+    text = re.sub(r"\s*\([^()]*\)$", "", raw).replace("&", " and ")
+    words = "".join(c if c.isalnum() else " " for c in text).split()
+    if words[:1] == ["the"]:
+        words = words[1:]
+    return "".join(words) or raw
+
+
+def _names(record):
+    others = record.get("alternateTitles") or []
+    titles = [record.get("title"), record.get("originalTitle")]
+    titles += [o.get("title") for o in others if isinstance(o, dict)]
+    return {normal_title(t) for t in titles if t}
+
+
+def _stamp(row):
+    for key in ("stopped", "started"):
+        value = row.get(key)
+        if type(value) in (int, float) and value > 0:
+            return value
+    return None
+
+
+def read_history(lib):
+    """Every play Tautulli has for this kind of title, partial ones included.
+    Raises UnreadableFacts unless the whole history came back: a missing row
+    would read as "never played"."""
+    tv = lib.KIND == "tv"
+    data = lib.tautulli("get_history", media_type="episode" if tv else "movie",
+                        length=HISTORY_ROWS)
+    rows = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise broomarr.UnreadableFacts("Tautulli returned no watch history")
+    total = data.get("recordsFiltered")
+    if len(rows) >= HISTORY_ROWS or (type(total) is int and total > len(rows)):
+        raise broomarr.UnreadableFacts(
+            "Tautulli history is longer than one read - cannot claim a title "
+            "was never played")
+    index, plays, stamps = broomarr.WatchIndex(), [], []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise broomarr.UnreadableFacts(
+                "Tautulli returned an unreadable history row")
+        when = _stamp(row)
+        if when:
+            stamps.append(when)
+        title = row.get("grandparent_title" if tv else "title")
+        title = str(title or "").strip().lower()
+        if not title:
+            continue
+        user = row.get("friendly_name") or "unknown user"
+        rating_key = row.get("grandparent_rating_key" if tv else "rating_key")
+        play = Play(title, rating_key, user,
+                    broomarr._to_int(row.get("year")), when)
+        plays.append(play)
+        if not tv:
+            continue
+        season = broomarr._to_int(row.get("parent_media_index"))
+        episode = broomarr._to_int(row.get("media_index"))
+        mark = (UNKNOWN_EPISODE if season is None or episode is None
+                else (season, episode))
+        for users in (index.setdefault(title, {}),
+                      index.by_key.setdefault(title, {}).setdefault(
+                          rating_key, {})):
+            entry = users.setdefault(user,
+                                     {"eps": set(), "last": 0, "when": {}})
+            entry["eps"].add(mark)
+            if when:
+                entry["last"] = max(entry["last"], when)
+            else:
+                entry["eps"].add(UNDATED)
+    if not stamps:
+        raise broomarr.UnreadableFacts("Tautulli history carries no dates")
+    return History(index, plays, min(stamps))
+
+
+def _date(value):
+    """Epoch of a Sonarr or Radarr timestamp, or None."""
+    if not isinstance(value, str):
+        return None
+    text = re.sub(r"\.\d+", "", value.replace("Z", "+00:00"))
+    try:
+        parsed = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed.timestamp()
+
+
+def _ids_match(lib, record, rating_key):
+    ids = broomarr.Library._series_ids(record)
+    found = broomarr.Library._guid_ids(lib, rating_key) if ids else None
+    return bool(found and ids & found)
+
+
+def _show_plays(lib, series, history):
+    """([plays of this show by anyone], None) or (None, why it is unclear)."""
+    all_series = lib.series()
+    users = lib.users_for(series, history.index, all_series)
+    if isinstance(users, broomarr.BlockedJoin):
+        return None, users.reason
+    found = [(name, data) for name, data in users.items()]
+    exact = str(series.get("title") or "").lower()
+    names = _names(series)
+    claimed = set().union(*[_names(s) for s in all_series])
+    for title, by_key in history.index.by_key.items():
+        for rating_key, others in by_key.items():
+            similar = title != exact and normal_title(title) in names
+            if similar or (normal_title(title) not in claimed
+                           and _ids_match(lib, series, rating_key)):
+                found.extend(others.items())
+    return found, None
+
+
+def _show_arrival(lib, series):
+    """(arrival epoch, None) or (None, why): the later of the date the show
+    was added and its newest episode file."""
+    files = lib.sonarr("/api/v3/episodefile?seriesId=%s" % series["id"])
+    if not isinstance(files, list):
+        return None, "could not read the episode files from Sonarr"
+    if not files:
+        return None, "no files on disk"
+    stamps = [_date(f.get("dateAdded")) if isinstance(f, dict) else None
+              for f in files]
+    stamps.append(_date(series.get("added")))
+    if None in stamps:
+        return None, "cannot tell when it arrived"
+    return max(stamps), None
+
+
+def _arrival_reason(arrived, history):
+    if arrived <= history.oldest:
+        return ("it arrived before the watch history begins - cannot claim "
+                "it was never watched")
+    return None
+
+
+def _judge_show(lib, series, history):
+    why = lib.keep_reason(series) or lib.protected_reason(series)
+    if why:
+        return why, None
+    found, why = _show_plays(lib, series, history)
+    if why:
+        return why, None
+    episodes = set().union(*[data["eps"] for _, data in found])
+    if UNDATED in episodes:
+        return "a play of it has no date", None
+    if UNKNOWN_EPISODE in episodes:
+        return "a play of it names no episode", None
+    if len(episodes) > 1:
+        return "%d episodes have been played" % len(episodes), None
+    last = max((data["last"] for _, data in found), default=None)
+    now = lib.now().timestamp()
+    barely = days(lib.cfg, "stale_barely_days")
+    if last and now - last < barely * broomarr.SECONDS_PER_DAY:
+        return "played in the last %d days" % barely, None
+    arrived, why = _show_arrival(lib, series)
+    why = why or _arrival_reason(arrived, history)
+    never = days(lib.cfg, "stale_never_days")
+    if not why and not last and (
+            now - arrived < never * broomarr.SECONDS_PER_DAY):
+        why = "arrived less than %d days ago" % never
+    return why, {"arrived": arrived, "last_played": last,
+                 "played_by": sorted({name for name, _ in found})}
+
+
+def _same_film(movie, names, play):
+    year = broomarr._to_int(movie.get("year"))
+    return (normal_title(play.title) in names
+            and (play.year is None or year is None
+                 or abs(play.year - year) <= 1))
+
+
+def _judge_film(lib, movie, history):
+    movies = lib.movies()
+    live = next((m for m in movies if m.get("id") == movie.get("id")), None)
+    if live is None:
+        return "could not find this movie in Radarr's current list", None
+    for candidate in (movie, live):
+        why = lib.keep_reason(candidate) or lib.protected_reason(candidate)
+        if why:
+            return why, None
+    key = broomarr._movie_key(live)
+    if key is None:
+        return "Radarr has no usable title and year for it", None
+    if key in lib._duplicate_keys():
+        return ("another movie in Radarr shares this title and year - cannot "
+                "tell them apart"), None
+    names = _names(live)
+    known = [(m, _names(m)) for m in movies]
+    for play in history.plays:
+        if _same_film(live, names, play) or (
+                not any(_same_film(m, n, play) for m, n in known)
+                and _ids_match(lib, live, play.rating_key)):
+            return "%s has played it" % play.user, None
+    if live.get("hasFile") is not True:
+        return "no file on disk", None
+    arrived = _date((live.get("movieFile") or {}).get("dateAdded"))
+    if arrived is None:
+        return "cannot tell when it arrived", None
+    why = _arrival_reason(arrived, history)
+    never = days(lib.cfg, "stale_never_days")
+    if not why and lib.now().timestamp() - arrived < (
+            never * broomarr.SECONDS_PER_DAY):
+        why = "arrived less than %d days ago" % never
+    return why, {"arrived": arrived, "last_played": None, "played_by": []}
+
+
+def stale_verdict(lib, record, history):
+    """Is this Sonarr series (lib is a Library) or Radarr movie (a
+    MovieLibrary) stale? Returns (stale, [why not], facts). Any read that
+    fails blocks."""
+    judge = _judge_show if lib.KIND == "tv" else _judge_film
+    try:
+        why, facts = judge(lib, record, history)
+    except Exception as exc:
+        return False, ["could not read the facts: %s" % exc], None
+    return not why, [why] if why else [], facts
+
+
+def _day(epoch):
+    if not epoch:
+        return None
+    return datetime.datetime.fromtimestamp(epoch).strftime("%Y-%m-%d")
+
+
+def _item(kind, record, facts):
+    tv = kind == "tv"
+    size = ((record.get("statistics") or {}).get("sizeOnDisk", 0) if tv
+            else record.get("sizeOnDisk", 0))
+    item = {"id": record.get("id"), "title": record.get("title"),
+            "size_gb": size / 1e9, "size_bytes": size, "safe": False,
+            "verdict_kind": "stale", "reasons": [],
+            "status": record.get("status"),
+            "arrived": _day(facts["arrived"]),
+            "last_watched": _day(facts["last_played"]),
+            "played_by": facts["played_by"]}
+    if tv:
+        item.update(tvdb_id=record.get("tvdbId"),
+                    title_slug=record.get("titleSlug"))
+    else:
+        item.update(tmdb_id=record.get("tmdbId"), year=record.get("year"))
+    return item
+
+
+def scan_list(lib, records, skip=()):
+    """The stale items among `records`, biggest first. `skip` holds ids the
+    safe list already shows. Raises if the history cannot be read."""
+    history = read_history(lib)
+    out = []
+    for record in records:
+        if record.get("id") in skip:
+            continue
+        ok, _, facts = stale_verdict(lib, record, history)
+        if ok:
+            out.append(_item(lib.KIND, record, facts))
+    return sorted(out, key=lambda i: -i["size_gb"])
+
+
+def scan(lib, movie_lib, skip):
+    """{"tv": items, "movies": items or None, "errors": {name: why}}. A list
+    that cannot be built is empty and says why; it never fails the scan."""
+    out = {"tv": [], "movies": None, "errors": {}}
+    for name, kind, client in (("tv", "tv", lib),
+                               ("movies", "movie", movie_lib)):
+        if client is None:
+            continue
+        try:
+            records = client.series() if kind == "tv" else client.movies()
+            out[name] = scan_list(client, records, skip.get(kind, ()))
+        except Exception as exc:
+            out[name] = []
+            out["errors"][name] = str(exc)
+    return out

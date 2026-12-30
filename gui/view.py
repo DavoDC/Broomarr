@@ -41,6 +41,21 @@ def can_remove(safe, admin, removed):
     return bool(safe) and bool(admin) and not removed
 
 
+def removable(item):
+    """Whether a list offers this item for removal: safe, or on the stale
+    list. reclaim.py re-checks either by its own rules before deleting."""
+    return bool(item.get("safe")) or item.get("verdict_kind") == "stale"
+
+
+def stale_card_lines(item):
+    """The text under a Stale poster: arrival, last play and who."""
+    lines = ["Added %s" % _day_text(item.get("arrived"))]
+    if not item.get("last_watched"):
+        return lines + ["Never played"]
+    lines.append("Played %s" % _day_text(item["last_watched"]))
+    return lines + ["by %s" % ", ".join(item.get("played_by") or [])]
+
+
 def can_protect(admin, removed):
     """Protect is for an admin, on anything still there."""
     return bool(admin) and not removed
@@ -159,6 +174,10 @@ def condition_lines(kind, item):
     kind, met. Blocked: one unmet line per reason the scan recorded, in short
     plain words (short_reason). An item with no recorded reason and no safe
     verdict is never ticked."""
+    if item.get("verdict_kind") == "stale":
+        return [(True, "At most one episode ever played, not lately"
+                 if item.get("last_watched") else "Never played by anyone"),
+                (True, "Arrived after the watch history begins")]
     if item.get("safe"):
         names = _tv_conditions(item) if kind == "tv" else MOVIE_CONDITIONS
         return [(True, name) for name in names]
@@ -331,6 +350,13 @@ def evidence_facts(kind, item):
     not already say. A fact the scan did not record is left out, never
     guessed, and nothing here feeds a verdict."""
     facts = []
+    if item.get("verdict_kind") == "stale":
+        played = item.get("last_watched")
+        return [("Arrived", _day_text(item.get("arrived"))),
+                ("Last played", _day_text(played) if played else "never"),
+                ("Played by", ", ".join(item.get("played_by") or [])
+                 or "nobody"),
+                ("Size", "%.1f GB" % (item.get("size_gb") or 0))]
     if item.get("watcher_matched"):
         facts.append(("Watcher", item["watcher_matched"]))
     if item.get("last_watched"):
@@ -493,6 +519,7 @@ TAB_ICONS = {
     "dashboard": "dashboard",
     "tv": "tv",
     "movies": "movie",
+    "stale": "hourglass_empty",
     "blocked": "block",
     "protected": "favorite",
     "history": "history",

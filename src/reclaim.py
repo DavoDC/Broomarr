@@ -25,6 +25,7 @@ import actionlog
 import broomarr
 import build
 import seerr
+import stale
 
 SECONDS_PER_DAY = broomarr.SECONDS_PER_DAY
 
@@ -363,6 +364,12 @@ def _reverify(lib, movie_lib, record):
     ordinary return-to-PENDING path exists for, but "this id no longer
     means what the human confirmed," which aborts the whole run.
     """
+    # Which rules put it on a list: none recorded is the safe list, "stale"
+    # the stale list. Anything else is unknown and blocks.
+    kind_of_verdict = record["evidence"].get("verdict_kind")
+    if kind_of_verdict not in (None, "stale"):
+        return False, ["unknown kind of verdict: %r" % kind_of_verdict]
+    stale_item = kind_of_verdict == "stale"
     if record["kind"] == "tv":
         all_series = lib.series()
         series = next((s for s in all_series
@@ -375,6 +382,9 @@ def _reverify(lib, movie_lib, record):
         keep = lib.keep_reason(series)
         if keep:
             return False, [keep]
+        if stale_item:
+            return stale.stale_verdict(lib, series,
+                                       stale.read_history(lib))[:2]
         index = lib.watch_index()
         users = lib.users_for(series, index, all_series)
         return lib.verdict(series, users)
@@ -388,6 +398,9 @@ def _reverify(lib, movie_lib, record):
     keep = movie_lib.keep_reason(movie)
     if keep:
         return False, [keep]
+    if stale_item:
+        return stale.stale_verdict(movie_lib, movie,
+                                   stale.read_history(movie_lib))[:2]
     index = movie_lib.movie_watch_index()
     key = broomarr._movie_key(movie)
     users = index.get(key, {}) if key is not None else {}

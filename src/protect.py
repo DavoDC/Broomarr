@@ -171,8 +171,11 @@ def filter_scan(scan, entries, error=None):
             continue
         kept = {name: [i for i in data.get(name, []) if not find(
             entries, kind, i.get("id"), i.get("tvdb_id"), i.get("tmdb_id"))]
-            for name in ("safe", "blocked")}
+            for name in ("safe", "blocked", "stale")
+            if name != "stale" or name in data}
         if error:
+            if "stale" in kept:
+                kept["stale"] = []
             kept["blocked"] = [dict(i, safe=False, reasons=[error])
                                for i in kept["safe"]] + kept["blocked"]
             kept["safe"] = []
