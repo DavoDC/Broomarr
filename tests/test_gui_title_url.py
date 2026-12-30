@@ -1,7 +1,7 @@
 """Each title has its own URL: ?tab=<tab>&title=<stable id>. The id is the
 tvdb id for a show, the tmdb id for a movie and the history item id for
-History. A stale or protected list mixes shows and movies, so its token
-names the kind too (title=tv-81189). Parsing and matching are pure; a
+History. The protected list mixes shows and movies, so its token names the
+kind too (title=tv-81189). Parsing and matching are pure; a
 value that matches no known item only shows the tab."""
 import pytest
 
@@ -17,10 +17,17 @@ def test_movie_url_names_the_tab_and_the_tmdb_id():
     assert view.title_url("movies", param) == "/?tab=movies&title=603"
 
 
-def test_stale_url_names_the_kind_because_the_tab_mixes_both():
-    param = view.title_param("stale", "tv", 81189)
+def test_protected_url_names_the_kind_because_the_tab_mixes_both():
+    param = view.title_param("protected", "tv", 81189)
     assert param == "tv-81189"
-    assert view.title_url("stale", param) == "/?tab=stale&title=tv-81189"
+    assert view.title_url("protected", param) == "/?tab=protected&title=tv-81189"
+
+
+def test_unwatched_url_is_a_plain_title_because_one_kind_is_on_the_tab():
+    param = view.title_param("tv", "tv", 81189)
+    assert param == "81189"
+    assert view.title_url("tv", param, "unwatched") == (
+        "/?tab=tv&view=unwatched&title=81189")
 
 
 def test_tab_url_without_a_title_is_the_plain_tab():
@@ -36,7 +43,7 @@ def test_a_title_without_a_stable_id_gets_no_url():
     ("tv", "81189", (None, "81189")),
     ("movies", "603", (None, "603")),
     ("history", "12", (None, "12")),
-    ("stale", "tv-81189", ("tv", "81189")),
+    ("protected", "tv-81189", ("tv", "81189")),
     ("protected", "movie-603", ("movie", "603")),
 ])
 def test_well_formed_values_parse(tab, raw, expected):
@@ -47,8 +54,8 @@ def test_well_formed_values_parse(tab, raw, expected):
     ("movies", ""), ("movies", "movie-603"), ("movies", "603 "),
     ("movies", " 603"), ("movies", "-1"), ("movies", "1" * 13),
     ("movies", "../etc"), ("movies", "<script>alert(1)</script>"),
-    ("movies", "603&tab=tv"), ("stale", "603"), ("stale", "tv-"),
-    ("stale", "show-81189"), ("stale", "tv-81189-2"), ("tv", None),
+    ("movies", "603&tab=tv"), ("protected", "603"), ("protected", "tv-"),
+    ("protected", "show-81189"), ("protected", "tv-81189-2"), ("tv", None),
 ])
 def test_malformed_values_parse_to_nothing(tab, raw):
     assert view.parse_title(tab, raw) is None
@@ -72,8 +79,8 @@ def test_leading_zeros_do_not_match_an_id():
 def test_the_kind_must_match_on_a_mixed_tab():
     titles = [("tv", "603", {"title": "Show"}),
               ("movie", "603", {"title": "Film"})]
-    assert view.match_title("stale", "movie-603", titles) == {"title": "Film"}
-    assert view.match_title("stale", "tv-603", titles) == {"title": "Show"}
+    assert view.match_title("protected", "movie-603", titles) == {"title": "Film"}
+    assert view.match_title("protected", "tv-603", titles) == {"title": "Show"}
 
 
 def test_a_title_no_longer_in_the_list_shows_just_the_tab():

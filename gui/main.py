@@ -55,7 +55,7 @@ DEMO = False
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
-    ("REVIEW", ["dashboard", "tv", "movies", "stale"]),
+    ("REVIEW", ["dashboard", "tv", "movies"]),
     ("RECLAIM", ["protected", "history"]),
     ("HELP", ["settings"]),
 ]
@@ -64,7 +64,6 @@ TAB_LABELS = {
     "dashboard": "Dashboard",
     "tv": "TV Shows",
     "movies": "Movies",
-    "stale": "Stale",
     "protected": "Protected",
     "history": "History",
     "settings": "Settings",
@@ -73,9 +72,8 @@ TAB_LABELS = {
 # Each tab button's tooltip, in plain words (what the tab shows, nothing more).
 TAB_TIPS = {
     "dashboard": "Shows what the last scan found and how much space it could free.",
-    "tv": "TV Shows the last scan checked, one card each.",
-    "movies": "Movies the last scan checked, one card each.",
-    "stale": "Titles the last scan offers for removal because they are stale. TV Shows and Movies together.",
+    "tv": "TV Shows the last scan checked: Watched, or Unwatched behind its toggle.",
+    "movies": "Movies the last scan checked: Watched, or Unwatched behind its toggle.",
     "protected": "Titles you protected. They are kept for good and never offered for removal.",
     "history": "Lists everything Broomarr has removed. Read-only.",
     "settings": "The one setting that decides removals. Read-only; change it in config.json.",
@@ -315,6 +313,16 @@ def _build_dashboard(container):
                         "data-testid=stat-%s" % size["id"])
                     ui.label("%s %s" % (safe["value"], safe["label"])).props(
                         "data-testid=stat-%s" % safe["id"])
+                    ui.label("%d unwatched" % state["counts"][
+                        "unwatched_%s" % key]).props(
+                        "data-testid=stat-%s-unwatched" % key)
+                    with chrome.tip_link(
+                            view.title_url(key, view="unwatched"),
+                            "Opens the %s list of titles nobody has played, "
+                            "with the rule that says why." % title).classes(
+                            "bm-link").props(
+                            "data-testid=unwatched-link-%s" % key):
+                        ui.label("See the unwatched %s" % title)
                     chrome.tip_button(
                         review, "Opens the %s tab to go through its titles." % title,
                         on_click=lambda _, k=key: (
@@ -362,17 +370,20 @@ def _replace_url(url):
 
 
 def _link_title(kind, stable):
-    """While a title's popup is open its own URL is in the address bar."""
-    tab = tab_state_for(_current_client_id()).get("key")
+    """While a title's popup is open its own URL is in the address bar, with
+    the list it was opened from."""
+    state = tab_state_for(_current_client_id())
+    tab = state.get("key")
     param = view.title_param(tab, kind, stable)
     if param is not None:
-        _replace_url(view.title_url(tab, param))
+        _replace_url(view.title_url(tab, param, view=state.get("view")))
 
 
 def _show_tab_url(client_id):
-    key = tab_state_for(client_id).get("key")
+    state = tab_state_for(client_id)
+    key = state.get("key")
     if key:
-        _replace_url(view.title_url(key))
+        _replace_url(view.title_url(key, view=state.get("view")))
 
 
 def _pending_title(titles):
@@ -565,8 +576,8 @@ def _poster_tile(kind, item, open_popup, picked=None):
                 with ui.row().classes("items-center no-wrap").style(
                         "gap:6px;"):
                     old = item.get("verdict_kind") == "stale"
-                    ui.html(_badge("STALE", SLATE_COLOR) if old
-                            else _badge("SAFE", SAFE_COLOR))
+                    if not old:  # the Unwatched view names no badge
+                        ui.html(_badge("SAFE", SAFE_COLOR))
                     ui.label("%.1f GB" % item["size_gb"]).classes(
                         "bm-size").style(
                         "font-size:14px;font-weight:600;white-space:nowrap;")
@@ -706,9 +717,10 @@ def _summary_chips(chips):
 
 def _build_review_table(container, kind, safe_items, held,
                         scanned=True, chips=(), stale=False,
-                        stale_error=None):
-    """One list of posters. With `stale`, `safe_items` are the Stale tab's
-    items for this kind; the popup, select mode and Remove are the same."""
+                        stale_error=None, top=None):
+    """One list of posters. With `stale`, `safe_items` are the Unwatched
+    view's items for this kind; the popup, select mode and Remove are the
+    same. `top` paints the view toggle under the title."""
     # How many posters are painted; 'Show more' raises it by one batch.
     shown_limit = [view.BATCH]
     # Own copy: protecting a title drops it from this without a rebuild.
@@ -721,12 +733,14 @@ def _build_review_table(container, kind, safe_items, held,
             chip_host = ui.element("div")
             with chip_host:
                 _summary_chips(chips)
+        if top is not None:
+            top()
         if stale and not safe_items:
             noun = "movies" if kind == "movie" else "TV Shows"
             ui.label("Could not build this list: %s" % stale_error
                      if stale_error else
-                     "No stale %s." % noun if scanned else
-                     "Scan to see stale %s." % noun).props(
+                     "No unwatched %s." % noun if scanned else
+                     "Scan to see unwatched %s." % noun).props(
                 "data-testid=empty-stale-%s" % kind)
             return
         if not safe_items and not held:
@@ -953,14 +967,72 @@ def _build_review_table(container, kind, safe_items, held,
             open_popup(match, link=False)
 
 
-def _build_tv(container):
-    scan = STORE.load_cached_scan()
-    tv = (scan or {}).get("tv") or {}
-    _build_review_table(container, "tv", tv.get("safe", []),
-                        len(tv.get("blocked", [])),
+def _review_view():
+    """Which list a review tab shows on this page: 'watched' or 'unwatched'."""
+    return tab_state_for(_current_client_id()).get("view", "watched")
+
+
+def _pick_view(name):
+    """The toggle: show the other list. The address bar follows it, so a
+    reload or a shared link keeps the view."""
+    client_id = _current_client_id()
+    state = tab_state_for(client_id)
+    state["view"] = name
+    _replace_url(view.title_url(state.get("key"), view=name))
+    build_active_tab(client_id)
+
+
+def _view_toggle(kind, watched_count, unwatched_count, which):
+    """The two-way toggle under a review tab's title. Its Unwatched side has
+    one line of rule under it, with the configured days. One list at a time."""
+    counts = {"watched": watched_count, "unwatched": unwatched_count}
+    tips = {"watched": "Shows the titles the last scan kept safe to remove.",
+            "unwatched": "Shows the titles nobody has played, by the rule "
+                         "below. Switching lists removes nothing."}
+    with ui.row().classes("items-center").props(
+            'data-testid=view-toggle role=group aria-label="Which list"').style(
+            "gap:8px;flex-wrap:wrap;"):
+        for name in view.VIEWS:
+            active = name == which
+            chrome.tip_button(
+                view.view_label(name, counts[name]), tips[name],
+                on_click=lambda _, n=name: _pick_view(n)).props(
+                "%s no-caps data-testid=view-%s aria-pressed=%s"
+                % ("unelevated" if active else "outline", name,
+                   "true" if active else "false"))
+    if which == "unwatched":
+        ui.label(view.rule_line(kind, STORE.cfg or {})).props(
+            "data-testid=view-rule").style(
+            "color:var(--text-secondary);font-size:14px;")
+
+
+def _build_review(container, kind, scan):
+    """TV Shows or Movies. Only one list is ever rendered, so Select and
+    multi-remove cannot mix the Watched and the Unwatched list."""
+    key = "tv" if kind == "tv" else "movies"
+    section = (scan or {}).get(key) or {}
+    which = _review_view()
+    watched = section.get("safe", [])
+    unwatched = section.get("stale", [])
+
+    def top():
+        _view_toggle(kind, len(watched), len(unwatched), which)
+
+    if which == "unwatched":
+        _build_review_table(container, kind, unwatched, 0,
+                            scanned="stale" in section, stale=True,
+                            stale_error=section.get("stale_error"), top=top)
+        return
+    _build_review_table(container, kind, watched,
+                        len(section.get("blocked", [])),
                         scanned=scan is not None,
                         chips=view.summary_chips(
-                            status.dashboard_stats(scan)["tv"]))
+                            status.dashboard_stats(scan)[key]),
+                        top=top)
+
+
+def _build_tv(container):
+    _build_review(container, "tv", STORE.load_cached_scan())
 
 
 def _build_movies(container):
@@ -974,30 +1046,7 @@ def _build_movies(container):
                         "Movies are optional. Set radarr_url and "
                         "radarr_api_key to enable this tab.")
                 return
-    _build_review_table(container, "movie", (movies or {}).get("safe", []),
-                        len((movies or {}).get("blocked", [])),
-                        scanned=scan is not None,
-                        chips=view.summary_chips(
-                            status.dashboard_stats(scan)["movies"]))
-
-
-def _build_stale(container):
-    """Titles the safe list never shows because nobody watched them."""
-    scan = STORE.load_cached_scan()
-    with container:
-        ui.label("Never played by anyone, or one episode long ago. Look "
-                 "before you press Remove.").style(
-            "color:var(--text-secondary);")
-    for key, kind in (("tv", "tv"), ("movies", "movie")):
-        section = (scan or {}).get(key)
-        if scan is not None and section is None:
-            continue  # Radarr is not configured
-        section = section or {}
-        with container:
-            host = ui.column().classes("w-full")
-        _build_review_table(host, kind, section.get("stale", []), 0,
-                            scanned="stale" in section, stale=True,
-                            stale_error=section.get("stale_error"))
+    _build_review(container, "movie", scan)
 
 
 def _build_protected(container):
@@ -1139,7 +1188,6 @@ BUILDERS = {
     "dashboard": _build_dashboard,
     "tv": _build_tv,
     "movies": _build_movies,
-    "stale": _build_stale,
     "protected": _build_protected,
     "history": _build_history,
     "settings": _build_settings,
@@ -1348,6 +1396,10 @@ def index(tab: str = "dashboard", title: str = ""):
     client = ui.context.client
     client_id = client.id
     client.on_delete(lambda: forget_client(client_id))
+    # ?view= is read here: NiceGUI binds page arguments by name only, and
+    # the name 'view' is the module. Old ?tab=stale links land on Unwatched.
+    tab, which, title = view.current_location(
+        tab, client.request.query_params.get("view", ""), title)
     if tab not in BUILDERS:
         tab = "dashboard"
     # Visible focus rings everywhere - the accessibility finding
@@ -1456,8 +1508,9 @@ def index(tab: str = "dashboard", title: str = ""):
                             on_click=do_logout).props(
                             "flat dense no-caps size=sm")
 
-            def switch(key, initial=False):
+            def switch(key, initial=False, which="watched"):
                 tab_state_for(client_id)["key"] = key
+                tab_state_for(client_id)["view"] = which
                 group = next(g for g, keys in NAV_GROUPS if key in keys)
                 header_label.set_text(view.header_text(group,
                                                        TAB_LABELS[key]))
@@ -1473,8 +1526,9 @@ def index(tab: str = "dashboard", title: str = ""):
                 if not initial:
                     ui.run_javascript(
                         "if (window.__debug) window.__debug.active_tab = %s;"
-                        "history.replaceState(null, '', '/?tab=%s');"
-                        % (json.dumps(key), key))
+                        "history.replaceState(null, '', %s);"
+                        % (json.dumps(key), json.dumps(
+                            view.title_url(key, view=which))))
 
             nav_buttons = {}
             for group_label, keys in NAV_GROUPS:
@@ -1517,7 +1571,7 @@ def index(tab: str = "dashboard", title: str = ""):
     tab_state_for(client_id)["switch"] = switch
     # Matched against the items by the tab's builder, never echoed.
     tab_state_for(client_id)["title"] = title
-    switch(tab, initial=True)
+    switch(tab, initial=True, which=which)
 
 
 def parse_args(argv):

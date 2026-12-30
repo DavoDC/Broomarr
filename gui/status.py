@@ -45,7 +45,6 @@ def build_status(store, tabs, demo=False, sha=None, build_id=None):
         "dashboard": len(tv.get("safe", [])) + len(movies.get("safe", [])),
         "tv": _listed_count(scan, "tv"),
         "movies": _listed_count(scan, "movies"),
-        "stale": len(_stale_rows(scan)),
         "protected": len(_protected(store)[0]),
         "history": len(store.history()),
     }
@@ -92,13 +91,14 @@ def _review_rows(scan, key, kind_):
     return [_row(kind_, i) for i in section.get("safe", [])]
 
 
-def _stale_rows(scan):
-    """The Stale tab's rows, TV first, as the page paints them."""
+def _unwatched_rows(scan):
+    """The Unwatched rows (the scan's stale list), TV first. Read from the
+    scan key 'stale', which keeps its name; the word on screen is Unwatched."""
     rows = []
     for key, kind in (("tv", "tv"), ("movies", "movie")):
         for item in ((scan or {}).get(key) or {}).get("stale", []):
             rows.append(dict(
-                _row(kind, item), verdict="stale",
+                _row(kind, item), verdict="unwatched",
                 arrived=item["arrived"], last_watched=item["last_watched"],
                 played_by=list(item["played_by"])))
     return rows
@@ -107,6 +107,11 @@ def _stale_rows(scan):
 def _listed_count(scan, key):
     """Items a review tab lists: the safe ones."""
     return len(_review_rows(scan, key, "tv" if key == "tv" else "movie"))
+
+
+def _unwatched_count(scan, key):
+    """Items the Unwatched view of a review tab lists."""
+    return len(((scan or {}).get(key) or {}).get("stale", []))
 
 
 def _count(rows, verdict):
@@ -170,17 +175,14 @@ def tab_state(store, tab, tab_labels):
                "last_scan": (scan or {}).get("scanned_at"),
                "rows": [], "counts": {}}
     if tab in ("tv", "movies"):
-        rows = _review_rows(scan, tab, "tv" if tab == "tv" else "movie")
-        payload["rows"] = rows
-        payload["counts"] = {"safe": len(rows)}
-    elif tab == "stale":
-        payload["rows"] = _stale_rows(scan)
-        payload["counts"] = {
-            key: sum(1 for r in payload["rows"] if r["kind"] == kind)
-            for key, kind in (("tv", "tv"), ("movies", "movie"))}
+        kind = "tv" if tab == "tv" else "movie"
+        safe = _review_rows(scan, tab, kind)
+        unwatched = [r for r in _unwatched_rows(scan) if r["kind"] == kind]
+        # Both lists, each row tagged by verdict; the page paints one view.
+        payload["rows"] = safe + unwatched
+        payload["counts"] = {"safe": len(safe), "unwatched": len(unwatched)}
         payload["errors"] = {
-            key: ((scan or {}).get(key) or {}).get("stale_error")
-            for key in ("tv", "movies")}
+            "unwatched": ((scan or {}).get(tab) or {}).get("stale_error")}
     elif tab == "dashboard":
         tv = _review_rows(scan, "tv", "tv")
         movies = _review_rows(scan, "movies", "movie")
@@ -188,6 +190,8 @@ def tab_state(store, tab, tab_labels):
             "safe": len(tv) + len(movies),
             "safe_tv": len(tv),
             "safe_movies": len(movies),
+            "unwatched_tv": _unwatched_count(scan, "tv"),
+            "unwatched_movies": _unwatched_count(scan, "movies"),
             "history": len(store.history())}
         payload["scan_age_days"] = store.scan_age_days()
         payload["stats"] = dashboard_stats(scan)

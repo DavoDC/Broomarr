@@ -73,7 +73,7 @@ def test_review_tab_lists_only_safe_rows():
     rows = status.tab_state(Store(), "tv", {"tv": "TV Shows"})["rows"]
     assert [r["verdict"] for r in rows] == ["safe"]
     assert status.tab_state(Store(), "tv", {"tv": "TV Shows"})["counts"] == {
-        "safe": 1}
+        "safe": 1, "unwatched": 0}
 
 
 def test_popup_episode_count_still_counts_only_episodes_on_disk():

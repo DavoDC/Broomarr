@@ -24,7 +24,8 @@ def test_only_tab_visits_just_that_tab(monkeypatch):
     urls = _stub_get(monkeypatch)
     ui_check.check("http://h:1", only_tab="movies")
     pages = [u for u in urls if "?tab=" in u]
-    assert pages == ["http://h:1/?tab=movies"]
+    assert pages == ["http://h:1/?tab=movies",
+                     "http://h:1/?tab=movies&view=unwatched"]
 
 
 def test_unknown_tab_reports_a_problem_without_visiting_pages(monkeypatch):
@@ -38,4 +39,7 @@ def test_default_visits_all_tabs(monkeypatch):
     urls = _stub_get(monkeypatch)
     ui_check.check("http://h:1")
     pages = [u for u in urls if "?tab=" in u]
-    assert pages == ["http://h:1/?tab=tv", "http://h:1/?tab=movies"]
+    assert pages == ["http://h:1/?tab=tv",
+                     "http://h:1/?tab=tv&view=unwatched",
+                     "http://h:1/?tab=movies",
+                     "http://h:1/?tab=movies&view=unwatched"]

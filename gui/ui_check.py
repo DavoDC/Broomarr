@@ -20,8 +20,10 @@ import sys
 import urllib.error
 import urllib.request
 
-ROW_KINDS = {"tv": ("tv",), "movies": ("movie",), "stale": ("tv", "movie"),
+ROW_KINDS = {"tv": ("tv",), "movies": ("movie",),
              "protected": ("protected",), "history": ("history",)}
+# A review tab paints one of two lists: Watched (verdict safe) or Unwatched.
+REVIEW_VIEWS = {"watched": "safe", "unwatched": "unwatched"}
 
 
 def _get(url):
@@ -39,34 +41,30 @@ def rendered_ids(tab, html):
     return set(re.findall(pattern, html))
 
 
-def _safe_rows(state):
-    return [r for r in state.get("rows", []) if r["verdict"] == "safe"]
+def _view_rows(state, which):
+    """The rows one view of a review tab lists, from its verdict."""
+    return [r for r in state.get("rows", [])
+            if r["verdict"] == REVIEW_VIEWS[which]]
 
 
-def _expected_ids(tab, state):
+def _expected_ids(tab, state, which="watched"):
     rows = state.get("rows", [])
     if tab in ("tv", "movies"):
-        # Safe rows only (blocked ones are never listed), and only the first
-        # batch; 'Show more' paints the rest (see compare_rows).
+        # One view's rows only (blocked ones are never listed), and only the
+        # first batch; 'Show more' paints the rest (see compare_rows).
         from gui import view
         kind = ROW_KINDS[tab][0]
         return {"row-%s-%s" % (kind, r["id"])
-                for r in view.page(_safe_rows(state), view.BATCH)[0]}
-    if tab == "stale":
-        # Two lists on one page, each painting its own first batch.
-        from gui import view
-        return {"row-%s-%s" % (kind, r["id"]) for kind in ROW_KINDS[tab]
-                for r in view.page([r for r in rows if r["kind"] == kind],
-                                   view.BATCH)[0]}
+                for r in view.page(_view_rows(state, which), view.BATCH)[0]}
     if tab == "protected":
         return {"row-%s-%s-%s" % (tab, r["kind"], r["id"]) for r in rows}
     return {"row-history-%s" % r["item_id"] for r in rows}
 
 
-def compare_rows(tab, state, html):
+def compare_rows(tab, state, html, which="watched"):
     if tab not in ROW_KINDS:
         return []
-    want, got = _expected_ids(tab, state), rendered_ids(tab, html)
+    want, got = _expected_ids(tab, state, which), rendered_ids(tab, html)
     problems = []
     for missing in sorted(want - got):
         problems.append("%s: state lists %s but the page does not paint it"
@@ -76,10 +74,10 @@ def compare_rows(tab, state, html):
                         % (tab, extra))
     if tab in ("tv", "movies"):
         from gui import view
-        if len(_safe_rows(state)) > view.BATCH and \
+        if len(_view_rows(state, which)) > view.BATCH and \
                 "show-more-%s" % ROW_KINDS[tab][0] not in html:
-            problems.append("%s: more than one batch of rows but no show-more "
-                            "button is painted" % tab)
+            problems.append("%s (%s view): more than one batch of rows but no "
+                            "show-more button is painted" % (tab, which))
     return problems
 
 
@@ -97,6 +95,12 @@ def compare_dashboard(state, html):
             if 'data-testid":"stat-%s"' % tile["id"] not in html:
                 problems.append("dashboard: state lists stat-%s but the page "
                                 "does not paint it" % tile["id"])
+    for key in ("tv", "movies"):
+        # A kind's card, and so its unwatched line, exists only with a scan.
+        if state.get("stats", {}).get(key) and \
+                'data-testid":"stat-%s-unwatched"' % key not in html:
+            problems.append("dashboard: state counts unwatched %s but the page "
+                            "does not paint it" % key)
     return problems
 
 
@@ -135,14 +139,19 @@ def check(base, only_tab=None):
         tabs = {only_tab: tabs[only_tab]}
     problems = []
     for tab, state in tabs.items():
-        code, html = _get("%s/?tab=%s" % (base, tab))
-        if code != 200:
-            problems.append("%s: page returned %s" % (tab, code))
-            continue
-        problems.extend(compare_chrome(html))
-        problems.extend(compare_rows(tab, state, html))
-        if tab == "dashboard" and "headline" in state:
-            problems.extend(compare_dashboard(state, html))
+        # TV Shows and Movies each paint two views; every other tab has one.
+        urls = [("watched", "/?tab=%s" % tab)]
+        if tab in ("tv", "movies"):
+            urls.append(("unwatched", "/?tab=%s&view=unwatched" % tab))
+        for which, path in urls:
+            code, html = _get(base + path)
+            if code != 200:
+                problems.append("%s (%s): page returned %s" % (tab, which, code))
+                continue
+            problems.extend(compare_chrome(html))
+            problems.extend(compare_rows(tab, state, html, which))
+            if tab == "dashboard" and "headline" in state:
+                problems.extend(compare_dashboard(state, html))
     return problems
 
 

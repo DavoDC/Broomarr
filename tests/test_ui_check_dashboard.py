@@ -6,7 +6,9 @@ STATE = {"headline": {"text": "3 items look safe to remove", "tone": "safe"},
                    "movies": [{"id": "movies-total"}]}}
 HTML = ('{"data-testid":"status-line"} 3 items look safe to remove '
         '{"data-testid":"stat-tv-total"} {"data-testid":"stat-tv-safe"} '
-        '{"data-testid":"stat-movies-total"}').replace('"', '\\"')
+        '{"data-testid":"stat-movies-total"} '
+        '{"data-testid":"stat-tv-unwatched"} '
+        '{"data-testid":"stat-movies-unwatched"}').replace('"', '\\"')
 
 
 def test_matching_dashboard_has_no_problems():

@@ -34,7 +34,9 @@ def test_counts_agree_with_status_counts(seeded):
     counts = status.build_status(seeded, list(main.TAB_LABELS))["counts"]
     tv = status.tab_state(seeded, "tv", main.TAB_LABELS)
     assert tv["counts"]["safe"] == counts["tv"]
-    assert len(tv["rows"]) == counts["tv"]
+    verdicts = [r["verdict"] for r in tv["rows"]]
+    assert verdicts.count("safe") == counts["tv"]
+    assert verdicts.count("unwatched") == tv["counts"]["unwatched"]
     hist = status.tab_state(seeded, "history", main.TAB_LABELS)
     assert len(hist["rows"]) == counts["history"]
     dash = status.tab_state(seeded, "dashboard", main.TAB_LABELS)
@@ -43,7 +45,7 @@ def test_counts_agree_with_status_counts(seeded):
 
 def test_rows_carry_verdict_and_reasons(seeded):
     rows = status.tab_state(seeded, "tv", main.TAB_LABELS)["rows"]
-    assert {r["verdict"] for r in rows} <= {"safe", "blocked"}
+    assert {r["verdict"] for r in rows} <= {"safe", "blocked", "unwatched"}
     for row in rows:
         assert {"id", "title", "size_gb", "reasons"} <= set(row)
         if row["verdict"] == "blocked":

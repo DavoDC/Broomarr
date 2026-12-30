@@ -8,6 +8,37 @@ import re
 from urllib.parse import quote, urlencode
 
 import reclaim
+import stale
+
+
+# TV Shows and Movies each show one of two lists. Watched is the safe list
+# and the default; Unwatched is the list nobody has played (the scan's
+# stale list, named only in code). Never both at once.
+VIEWS = ("watched", "unwatched")
+
+
+def clean_view(raw):
+    """The view a ?view= value names; anything but 'unwatched' is Watched."""
+    return "unwatched" if raw == "unwatched" else "watched"
+
+
+def view_label(name, count):
+    """The two-way toggle's label, with the list's count: 'Watched (3)'."""
+    return "%s (%d)" % (name.capitalize(), count)
+
+
+def rule_line(kind, cfg):
+    """The one line under the Unwatched toggle: the rule with the configured
+    days, and where its facts come from. Kind is 'tv' or 'movie'."""
+    never = stale.days(cfg or {}, "stale_never_days")
+    if kind == "movie":
+        return ("Nobody has ever played these, %d+ days after they arrived. "
+                "Reads Tautulli watch history and Radarr arrival dates, "
+                "not Seerr." % never)
+    barely = stale.days(cfg or {}, "stale_barely_days")
+    return ("Nobody has ever played these, %d+ days after they arrived, or at "
+            "most one episode played, %d+ days ago. Reads Tautulli watch "
+            "history and Sonarr arrival dates, not Seerr." % (never, barely))
 
 
 def selection_words(items):
@@ -42,13 +73,14 @@ def can_remove(safe, admin, removed):
 
 
 def removable(item):
-    """Whether a list offers this item for removal: safe, or on the stale
-    list. reclaim.py re-checks either by its own rules before deleting."""
+    """Whether a list offers this item for removal: safe, or on the Unwatched
+    list (verdict_kind 'stale'). reclaim.py re-checks either by its own rules
+    before deleting."""
     return bool(item.get("safe")) or item.get("verdict_kind") == "stale"
 
 
 def stale_card_lines(item):
-    """The text under a Stale poster: arrival, last play and who."""
+    """The text under an Unwatched poster: arrival, last play and who."""
     lines = ["Added %s" % _day_text(item.get("arrived"))]
     if not item.get("last_watched"):
         return lines + ["Never played"]
@@ -429,9 +461,9 @@ def protected_rows(entries):
 
 # Each title's own URL: ?tab=<tab>&title=<stable id>. The id is the tvdb id
 # for a show, the tmdb id for a movie, the history item id for History. Tabs
-# that mix shows and movies (Stale, Protected) name the kind too. The value
+# that mix shows and movies (Protected) name the kind too. The value
 # is only ever matched against known items; it is never echoed.
-MIXED_TITLE_TABS = ("stale", "protected")
+MIXED_TITLE_TABS = ("protected",)
 _TITLE_ID = r"[0-9]{1,12}"
 _MIXED_TITLE = re.compile(r"(tv|movie)-(%s)" % _TITLE_ID)
 _PLAIN_TITLE = re.compile(_TITLE_ID)
@@ -459,10 +491,28 @@ def title_param(tab, kind, stable):
     return str(stable)
 
 
-def title_url(tab, param=None):
-    """A relative URL for the tab, with its popup's title when one is given."""
-    query = [("tab", tab)] + ([("title", param)] if param else [])
+def title_url(tab, param=None, view=None):
+    """A relative URL for the tab, with its list (only Unwatched is named,
+    Watched is the default) and its popup's title when one is given."""
+    query = [("tab", tab)]
+    if clean_view(view) == "unwatched":
+        query.append(("view", "unwatched"))
+    if param:
+        query.append(("title", param))
     return "/?" + urlencode(query)
+
+
+def current_location(tab, raw_view, raw_title):
+    """(tab, view, title) for a request. The old Stale tab is gone: its links
+    land on the Unwatched view of TV Shows or Movies, the title kept when it
+    names one (tv-81189 or movie-603). Every other link is only cleaned up."""
+    if tab != "stale":
+        return tab, clean_view(raw_view), raw_title or ""
+    match = _MIXED_TITLE.fullmatch(raw_title or "")
+    if match is None:
+        return "tv", "unwatched", ""
+    kind, stable = match.groups()
+    return ("tv" if kind == "tv" else "movies"), "unwatched", stable
 
 
 def parse_title(tab, raw):
@@ -647,7 +697,6 @@ TAB_ICONS = {
     "dashboard": "dashboard",
     "tv": "tv",
     "movies": "movie",
-    "stale": "hourglass_empty",
     "blocked": "block",
     "protected": "favorite",
     "history": "history",

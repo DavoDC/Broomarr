@@ -33,12 +33,13 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 from gui import casing  # noqa: E402
 
-TABS = ("dashboard", "tv", "movies", "stale", "protected", "history", "settings")
+TABS = ("dashboard", "tv", "movies", "protected", "history", "settings")
 # missing-config is left out on purpose: that page is a single config error screen with no tabs.
 SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down",
              "long-text", "huge-list", "in-flight")
 WIDTHS = (1280, 390)
 EXTRA_WIDTHS = {"dashboard": (1095,)}  # the Movies card was once cut off here
+EXTRA_VIEWS = {"tv": ("unwatched",), "movies": ("unwatched",)}  # the second view on each review tab
 PHONE_MAX = 500  # at or below this width a horizontal scrollbar is a failure
 
 CHROME_CANDIDATES = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -394,9 +395,12 @@ def capture(browser, base, outdir, tabs, widths, scenario=None):
     outdir.mkdir(parents=True, exist_ok=True)
     results = {}
     for tab, width in visits(tabs, widths):
-            name = "%s-%d" % (tab, width)
+        for view in (None, *EXTRA_VIEWS.get(tab, ())):
+            suffix = "-" + view if view else ""
+            query = "&view=" + view if view else ""
+            name = "%s%s-%d" % (tab, suffix, width)
             png = outdir / (name + ".png")
-            dom, console = browser.visit("%s/?tab=%s" % (base, tab), png, width)
+            dom, console = browser.visit("%s/?tab=%s%s" % (base, tab, query), png, width)
             (outdir / (name + ".dom.html")).write_text(dom, encoding="utf-8")
             problems = verify_dom(tab, dom, console, width, scenario)
             problems += wrong_case(dom)

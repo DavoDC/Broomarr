@@ -31,7 +31,7 @@
 
   "watcher": "Some User",
 
-  "_comment_stale": "Optional - the GUI's Stale tab. stale_never_days: listed once a title nobody has ever played arrived this many days ago. stale_barely_days: listed once a show with at most one episode ever played was last played this many days ago. A missing or bad value falls back to 60 and 90.",
+  "_comment_stale": "Optional - the GUI's Unwatched view (TV Shows and Movies tabs). stale_never_days: listed once a title nobody has ever played arrived this many days ago. stale_barely_days: listed once a show with at most one episode ever played was last played this many days ago. A missing or bad value falls back to 60 and 90.",
   "stale_never_days": 60,
   "stale_barely_days": 90,
 

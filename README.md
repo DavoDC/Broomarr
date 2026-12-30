@@ -10,7 +10,7 @@
 
 - **Safe list:** only titles fully watched with nothing left to air.
 - **You delete, never a timer:** press Remove, read the checks, confirm. Everything is re-checked live first.
-- **Stale list:** what nobody watched. A Stale tab offers titles no user ever played 60+ days after they arrived, and shows with at most one episode played, 90+ days ago, with arrival date, last play and who. Same confirm, re-checked live by the same stale rules.
+- **Unwatched list:** what nobody watched. The TV Shows and Movies tabs each switch between Watched (the safe list) and Unwatched: titles no user ever played 60+ days after they arrived, and shows with at most one episode played, 90+ days ago, with arrival date, last play and who. The rule line under the toggle reads Tautulli watch history and Radarr or Sonarr arrival dates, not Seerr. Same confirm, re-checked live by the same rules.
 - **Clears Seerr too (optional):** a removed title stops showing as available there, so it can be requested again. This works with Seerr's CSRF protection on too. History's details show the result beside the file status: cleared, not tracked there, or not cleared (clear it in Seerr by hand). Requested titles also link to their Seerr page, to check before and after. If that link lands on Seerr's home page, Seerr's CSRF protection is withholding your login from a click that came from another site: open Broomarr on the same host name as Seerr, or paste the address into the address bar.
 - **Checks the space really came back:** after a removal, says if the files are still on disk or only in a recycle bin.
 - **Clear several at once:** press Select, tick posters (Shift-click for a whole range), check one summary, confirm once. It lists what went and what was skipped.
@@ -34,7 +34,7 @@ A show is safe only when all of these hold:
 
 A movie needs a file, a released status and a dated, finished view. There is no waiting period.
 
-The Stale tab has its own rules and never loosens these. Anything unreadable, a title that cannot be told apart from another, a title older than the Tautulli history, or a cut-short history keeps it off the list.
+The Unwatched view has its own rules and never loosens these. Anything unreadable, a title that cannot be told apart from another, a title older than the Tautulli history, or a cut-short history keeps it off the list.
 
 `keep` tags, protected titles or genres, and Protect always block. A `parents` tag makes the parents' history decide. Details: [docs/References/reference.md](docs/References/reference.md#what-blocks).
 

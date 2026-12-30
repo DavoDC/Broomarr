@@ -186,7 +186,7 @@ class DemoServices:
                     "sizeOnDisk": int(size_gb * gb) if has_file else 0,
                     "hasFile": has_file, "status": status}
 
-        # The Stale tab: one show nobody played, one played once long ago,
+        # The Unwatched view: one show nobody played, one played once long ago,
         # one film nobody played.
         arrived = self._iso(200)
         for sid, title, size in ((7, "Lantern Keepers Club", 9.0),

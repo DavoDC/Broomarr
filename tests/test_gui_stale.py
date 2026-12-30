@@ -1,5 +1,6 @@
-"""The Stale tab's data path: what a scan stores, what a row says, and that a
-removal from this list is flagged as stale (so it is re-verified as stale)."""
+"""The Unwatched list's data path: what a scan stores, what a row says, and
+that a removal from this list is flagged as stale (so it is re-verified as
+stale). The scan keeps the key 'stale'; the screen says Unwatched."""
 import pytest
 
 import protect
@@ -29,13 +30,14 @@ def test_a_scan_saved_without_a_stale_list_does_not_gain_an_empty_one(store):
     assert "stale" not in store._without_removed(old)["tv"]
 
 
-def test_stale_tab_state_lists_both_kinds(store):
-    state = status.tab_state(store, "stale", main.TAB_LABELS)
-    assert {r["kind"] for r in state["rows"]} == {"tv", "movie"}
-    assert all(r["verdict"] == "stale" and r["arrived"]
-               for r in state["rows"])
-    assert any(r["last_watched"] is None for r in state["rows"])
-    assert any(r["played_by"] for r in state["rows"])
+def test_unwatched_rows_are_listed_for_both_kinds(store):
+    rows = [r for tab in ("tv", "movies")
+            for r in status.tab_state(store, tab, main.TAB_LABELS)["rows"]
+            if r["verdict"] == "unwatched"]
+    assert {r["kind"] for r in rows} == {"tv", "movie"}
+    assert all(r["arrived"] for r in rows)
+    assert any(r["last_watched"] is None for r in rows)
+    assert any(r["played_by"] for r in rows)
 
 
 @pytest.mark.parametrize("kind", ["tv", "movie"])

@@ -25,8 +25,8 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | Key | Meaning |
 |---|---|
 | `state_url` | The literal template `/state/<tab>.json`. |
-| `tabs` | Tab keys in nav order: dashboard, tv, movies, stale, protected, history, settings. |
-| `counts` | Per tab: dashboard = safe candidates, tv, movies and stale = items listed, protected = titles kept, history = removals, settings = 0. |
+| `tabs` | Tab keys in nav order: dashboard, tv, movies, protected, history, settings. There is no stale tab; its lists live under the tv and movies tabs as the Unwatched view. |
+| `counts` | Per tab: dashboard = safe candidates plus unwatched counts, tv and movies = `{safe, unwatched}` items listed, protected = titles kept, history = removals, settings = 0. |
 | `last_scan` | Epoch seconds of the cached scan, or null when never scanned. |
 | `demo` | True when serving invented fixture data. |
 | `scenario` | The demo fixture scenario name, or null (default demo and live). |
@@ -51,15 +51,15 @@ Cross-tab counts and build identity, also embedded in the page as `window.__debu
 | `rows` | What the tab paints as rows (empty on dashboard and settings). |
 | `counts` | Tab specific counts, below. |
 
-Row shapes. Review tabs (tv, movies): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and close calls (blocked rows) once "Show close calls" is ticked. There is no Blocked tab. Protected: `{kind, id, title, kind_label, added, added_at, testid}`. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`. Stale: the review row with `verdict` `stale` plus `{arrived, last_watched, played_by}` (`last_watched` null = never played), TV rows first. There is no queue tab payload: a PENDING item appears only as a Remove button on its review row.
+Row shapes. Review tabs (tv, movies): `{id, kind, title, year, size_gb, verdict, reasons}` where `verdict` is `safe` or `blocked`; tv and movies list both, the page paints safe rows by default and close calls (blocked rows) once "Show close calls" is ticked. There is no Blocked tab. Protected: `{kind, id, title, kind_label, added, added_at, testid}`. History: `{item_id, kind, title, size_gb, removed_at, removed_by}`. Unwatched rows: the review row with `verdict` `unwatched` plus `{arrived, last_watched, played_by}` (`last_watched` null = never played), TV rows first. The tv and movies payloads carry both verdicts; the page paints one view at a time (`?tab=tv&view=unwatched` or `?tab=movies&view=unwatched`, default `watched`). The scan still stores these items under the key `stale`; only the screen and this payload say unwatched. Old `?tab=stale` links redirect to the tv or movies Unwatched view. There is no queue tab payload: a PENDING item appears only as a Remove button on its review row.
 
-Counts by tab: tv and movies `{safe, blocked}`; blocked `{blocked}`; stale `{tv, movies}`; protected `{protected}`; history `{removed}`; dashboard `{safe, safe_tv, safe_movies, blocked, history}`.
+Counts by tab: tv and movies `{safe, unwatched}`; protected `{protected}`; history `{removed}`; dashboard `{safe, safe_tv, safe_movies, unwatched_tv, unwatched_movies, blocked, history}`.
 
-### Extra keys on the stale payload
+### Extra keys on the tv and movies payloads
 
 | Key | Meaning |
 |---|---|
-| `errors` | `{tv, movies}`: why that list could not be built (for example watch history cut short), or null. |
+| `errors` | `{unwatched}`: why the unwatched list could not be built (for example watch history cut short), or null. |
 
 ### Extra keys on the dashboard payload
 
