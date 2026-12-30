@@ -49,7 +49,7 @@ python -m gui.main                 web interface at http://localhost:8472
 
 On Windows use `scripts\run.bat` or `scripts\run-gui.bat`. More commands: [usage](docs/References/reference.md#command-line).
 
-## What makes this difficult
+## Challenges overcome
 
 **An unknown value blocks.** Many rule engines skip a condition they cannot evaluate, which silently switches a safety check off. Here a missing history, timestamp or service means do not delete.
 

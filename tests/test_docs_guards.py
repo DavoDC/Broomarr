@@ -63,6 +63,15 @@ def test_the_link_check_catches_a_broken_link(tmp_path):
     assert broken_links(tmp_path, ["a.md"]) == ["a.md:1: nope.md"]
 
 
+def test_readme_headings_name_achievements_not_trouble():
+    """A heading like "What makes this difficult" reads as a list of issues."""
+    headings = [line for line in (REPO / "README.md").read_text(
+        encoding="utf-8").splitlines() if line.startswith("#")]
+    assert not [h for h in headings if re.search(
+        r"(?i)difficult|\bhard\b|problems?$|issues|struggle", h)]
+    assert "## Challenges overcome" in headings
+
+
 def test_docs_layout_and_names():
     assert bad_doc_names(REPO / "docs") == []
 
