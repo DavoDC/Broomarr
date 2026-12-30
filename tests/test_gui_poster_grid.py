@@ -118,17 +118,19 @@ def test_can_remove_needs_safe_admin_and_not_already_removed(
 
 @pytest.mark.parametrize("kind", ["tv", "movie"])
 def test_safe_item_ticks_every_condition_the_kind_checks(kind):
-    lines = view.condition_lines(kind, {"safe": True, "reasons": []})
-    assert len(lines) >= 4
+    lines = view.condition_lines(kind, {"safe": True, "reasons": [],
+                                        "episodes_on_disk": 2})
+    assert len(lines) >= 2
     assert all(met for met, _ in lines)
     assert all(text for _, text in lines)
 
 
 def test_tv_ticks_say_specials_are_excluded():
     # Review fix: the scan ignores season 0 (src/broomarr.py episode_facts).
+    assert view.TV_SPECIALS_NOTE == "Specials not counted"
     text = " ".join(t for _, t in view.condition_lines(
-        "tv", {"safe": True, "reasons": []}))
-    assert text.count("specials excluded") >= 2
+        "tv", {"safe": True, "reasons": [], "episodes_on_disk": 2}))
+    assert "specials" not in text.lower()
 
 
 def test_watched_ticks_say_fully_watched():
@@ -139,13 +141,13 @@ def test_watched_ticks_say_fully_watched():
             kind, {"safe": True, "reasons": [], "days_since_watched": 3})]
         assert not [t for t in texts if "finished" in t.lower()]
         assert not [t for t in texts if "partly" in t.lower()]
-        assert any("fully watched" in t for t in texts)
+        assert any("watched" in t.lower() for t in texts)
 
 
 def test_blocked_item_shows_each_recorded_reason_as_a_cross_and_no_tick():
     lines = view.condition_lines(
         "tv", {"safe": False, "reasons": ["watched 3 days ago", "still airing"]})
-    assert lines == [(False, "watched 3 days ago"), (False, "still airing")]
+    assert lines == [(False, "watched 3 days ago"), (False, "Still airing")]
 
 
 def test_item_with_no_recorded_verdict_is_never_ticked():

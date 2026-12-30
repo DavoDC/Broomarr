@@ -395,7 +395,12 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                             % ("met" if met else "not met")).style(
                             "color:%s;font-size:20px;flex:0 0 auto;"
                             % (SAFE_COLOR if met else RED_COLOR))
-                        ui.label(text).style("font-size:17px;min-width:0;")
+                        ui.label(text).classes("bm-nowrap").style(
+                            "font-size:17px;min-width:0;")
+                if kind == "tv" and item["safe"]:
+                    ui.label(view.TV_SPECIALS_NOTE).props(
+                        "data-testid=popup-specials-note").style(
+                        "color:var(--text-secondary);font-size:14px;")
         with ui.element("div").classes("bm-popup-foot"):
             if show_remove:
                 async def press():
@@ -477,7 +482,8 @@ def _ask(host, title, detail, yes_label, on_yes):
             with ui.card().style("border-radius:6px;gap:10px;max-width:520px;"):
                 ui.label(title).classes("font-bold").style(
                     "overflow-wrap:anywhere;font-size:24px;")
-                ui.label(detail).style("color:var(--text-soft);font-size:17px;")
+                ui.label(detail).classes("bm-nowrap").style(
+                    "color:var(--text-soft);font-size:17px;")
                 with ui.row().classes("w-full justify-end").style("gap:8px;"):
                     def yes():
                         dialog.close()
@@ -493,9 +499,7 @@ def _ask(host, title, detail, yes_label, on_yes):
 
 
 def _ask_keep(host, kind, item, after):
-    _ask(host, "Keep %s?" % item["title"],
-         "It stays on disk and leaves the lists. You can undo this on the "
-         "Protected tab.", "Yes",
+    _ask(host, "Keep %s?" % item["title"], view.KEEP_DETAIL, "Yes",
          lambda: do_protect(kind, item, host, after))
 
 

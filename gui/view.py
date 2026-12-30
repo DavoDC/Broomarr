@@ -23,28 +23,54 @@ def can_protect(admin, removed):
     return bool(admin) and not removed
 
 
-# What the scan checks for a safe item, named for the popup. A safe verdict
-# means every one held, so these are ticked; a blocked item ticks nothing
-# because the scan records only the conditions that failed.
-# Placeholder for the line that says when the watcher last watched it; it is
-# worded per kind and filled in by _watch_date_text().
-_WATCH_DATE = "watch date"
-TV_CONDITIONS = (
-    "Watch history found for the watcher",
-    _WATCH_DATE,
-    "Series has ended",
-    "Every aired episode is on disk (specials excluded)",
-    "Every episode on disk fully watched (specials excluded)",
-    "Nothing is still to air",
+# What the popup says for a safe item: every condition held, so all are ticked.
+# The watch date is not a condition; it lives in Details (evidence_facts).
+# Specials are not in the scan, so the popup says so once, as a muted line.
+TV_SPECIALS_NOTE = "Specials not counted"
+MOVIE_CONDITIONS = ("Watched to the end", "Released and on disk")
+KEEP_DETAIL = "Stays on disk. Undo it on the Protected tab."
+
+
+def _tv_conditions(item):
+    return ["All %d episodes watched" % (item.get("episodes_on_disk") or 0),
+            "Series ended, nothing left to air",
+            "Every episode is on disk"]
+
+
+# The scan's reason strings, as plain words for the popup. Ordered: the first
+# pattern that matches wins. A reason no pattern matches is shown as it is.
+_SHORT_REASONS = (
+    (r"no watch history", lambda m: "No watch history"),
+    (r"started but never finished", lambda m: "Never finished"),
+    (r"^still airing", lambda m: "Still airing"),
+    (r"no last-view timestamp", lambda m: "Watch date not recorded"),
+    (r"^(\d+) aired episode\(s\) never downloaded",
+     lambda m: plural(int(m.group(1)), "aired episode") + " not downloaded"),
+    (r"^(\d+) episode\(s\) not yet aired",
+     lambda m: plural(int(m.group(1)), "episode") + " not yet aired"),
+    (r"never watched (\d+) episode\(s\) on disk",
+     lambda m: plural(int(m.group(1)), "episode") + " never watched"),
+    (r"^not yet released", lambda m: "Not released yet"),
+    (r"^no file on disk", lambda m: "No file on disk"),
+    (r"no episodes with files found", lambda m: "No episodes on disk"),
+    (r"could not read episode list", lambda m: "Episode list unreadable"),
+    (r"could not establish which episodes",
+     lambda m: "Episodes on disk unknown"),
+    (r"share", lambda m: "Shares its title and year with another movie"),
+    (r"could not find this movie", lambda m: "Not in Radarr's current list"),
+    (r"matches several Tautulli users",
+     lambda m: "Watcher name matches several users"),
+    (r"^unrecognised Radarr status", lambda m: "Radarr status not recognised"),
 )
-MOVIE_CONDITIONS = (
-    "Found in Radarr's current list",
-    "Only one movie with this title and year",
-    "File is on disk",
-    "Released",
-    "Watcher fully watched this movie",
-    _WATCH_DATE,
-)
+
+
+def short_reason(reason):
+    """A scan reason as the short plain text the popup shows."""
+    for pattern, text in _SHORT_REASONS:
+        match = re.search(pattern, reason)
+        if match:
+            return text(match)
+    return reason
 
 
 def how_long_ago(days):
@@ -76,15 +102,6 @@ def _day_text(value):
         return str(value)
 
 
-def _watch_date_text(kind, days):
-    if days is None:
-        return ("Last episode watched (date not recorded)" if kind == "tv"
-                else "Watched (date not recorded)")
-    if kind == "tv":
-        return "Last episode watched %s" % how_long_ago(days)
-    return "Watched %s" % how_long_ago(days)
-
-
 def episode_ranges(labels):
     """"S01E01-E09, S02E03": every episode named, runs joined. A label of
     any other shape passes through as it is."""
@@ -102,37 +119,18 @@ def episode_ranges(labels):
         for first, _, start, end in runs)
 
 
-# A failing reason mentions these words; the item's list of that key names
-# every episode, where the reason itself stops after a few.
-_EPISODE_REASONS = (("never watched", "unwatched_on_disk"),
-                    ("never downloaded", "missing_episodes"),
-                    ("not yet aired", "upcoming_episodes"))
-
-
-def _full_reason(reason, item):
-    for words, key in _EPISODE_REASONS:
-        if words in reason and item.get(key):
-            return "%s: %s" % (reason.split(": S")[0],
-                               episode_ranges(item[key]))
-    return reason
-
-
 def condition_lines(kind, item):
     """(met, text) per condition for the popup. Safe: every condition for the
-    kind, met. Blocked: one unmet line per reason the scan recorded, naming
-    every episode. An item with no recorded reason and no safe verdict is
-    never ticked."""
+    kind, met. Blocked: one unmet line per reason the scan recorded, in short
+    plain words (short_reason). An item with no recorded reason and no safe
+    verdict is never ticked."""
     if item.get("safe"):
-        names = TV_CONDITIONS if kind == "tv" else MOVIE_CONDITIONS
-        days = item.get("days_since_watched")
-        if days is None:
-            days = _days_since(item.get("last_watched"))
-        return [(True, _watch_date_text(kind, days) if name == _WATCH_DATE
-                 else name) for name in names]
+        names = _tv_conditions(item) if kind == "tv" else MOVIE_CONDITIONS
+        return [(True, name) for name in names]
     reasons = list(item.get("reasons") or [])
     if not reasons:
         return [(False, "The scan did not mark this safe")]
-    return [(False, _full_reason(reason, item)) for reason in reasons]
+    return [(False, short_reason(reason)) for reason in reasons]
 
 
 def removed_ids(kind, scanned_at, queue_items, history):
@@ -274,6 +272,15 @@ def filter_sort(items, query, sort):
     return out
 
 
+def _watched_text(item):
+    """'23/12/2026 (5 days ago)': the date the watch was last seen, and how long ago."""
+    when = _day_text(item["last_watched"])
+    days = item.get("days_since_watched")
+    if days is None:
+        days = _days_since(item["last_watched"])
+    return when if days is None else "%s (%s)" % (when, how_long_ago(days))
+
+
 def evidence_facts(kind, item):
     """(label, value) pairs for the popup: only what the condition lines do
     not already say. A fact the scan did not record is left out, never
@@ -282,7 +289,7 @@ def evidence_facts(kind, item):
     if item.get("watcher_matched"):
         facts.append(("Watcher", item["watcher_matched"]))
     if item.get("last_watched"):
-        facts.append(("Last watched", _day_text(item["last_watched"])))
+        facts.append(("Last watched", _watched_text(item)))
     if kind == "tv" and item.get("episodes_on_disk") is not None:
         facts.append(("Episodes", "%d on disk, %d watched" % (
             item["episodes_on_disk"], item.get("episodes_watched", 0))))

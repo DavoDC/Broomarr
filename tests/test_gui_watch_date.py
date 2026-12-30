@@ -19,15 +19,13 @@ def test_days_are_none_without_a_usable_date():
 
 def test_popup_line_uses_last_watched_when_days_are_missing():
     item = {"safe": True, "last_watched": "2026-11-19"}
-    texts = [text for met, text in view.condition_lines("tv", item)]
-    line = [t for t in texts if t.startswith("Last episode watched")]
-    assert line and "date not recorded" not in line[0]
+    line = dict(view.evidence_facts("tv", item))["Last watched"]
+    assert line.startswith("19/11/2026 (") and "not recorded" not in line
 
 
-def test_date_not_recorded_only_when_there_is_no_date():
+def test_no_watch_line_when_there_is_no_date():
     item = {"safe": True}
-    texts = [text for met, text in view.condition_lines("tv", item)]
-    assert any("date not recorded" in t for t in texts)
+    assert "Last watched" not in dict(view.evidence_facts("tv", item))
 
 
 def test_popup_dates_read_day_month_year():
@@ -35,4 +33,4 @@ def test_popup_dates_read_day_month_year():
     assert view._day_text("not a date") == "not a date"
     facts = dict(view.evidence_facts("tv", {"last_watched": "2026-11-19",
                                             "size_gb": 1.0}))
-    assert facts["Last watched"] == "19/11/2026"
+    assert facts["Last watched"].startswith("19/11/2026 (")

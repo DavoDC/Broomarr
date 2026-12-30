@@ -62,6 +62,7 @@ def base_css():
         ".bm-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;}"
         ".bm-chips{display:flex;flex-wrap:wrap;gap:8px;}"
         ".bm-chip{color:var(--on-accent);font-size:14px;font-weight:600;padding:2px 10px;border-radius:10px;white-space:nowrap;}"
+        "@media (min-width:800px){.bm-nowrap{white-space:nowrap;}}"
         ".bm-media{display:grid;width:100%;max-width:1100px;gap:12px;margin-top:8px;"
         "grid-template-columns:repeat(auto-fit,minmax(260px,1fr));}"
         ".bm-dot{display:inline-block;width:10px;height:10px;"

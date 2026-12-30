@@ -135,7 +135,7 @@ def test_tv_evidence_facts_show_the_real_numbers():
             "reasons": ["2 episode(s) on disk not watched"], "safe": False}
     facts = dict(view.evidence_facts("tv", item))
     assert facts["Episodes"] == "8 on disk, 6 watched"
-    assert facts["Last watched"] == "10/01/2026"
+    assert facts["Last watched"] == "10/01/2026 (12 days ago)"
     assert facts["Watcher"] == "alice"
 
 
@@ -149,7 +149,7 @@ def test_movie_evidence_facts():
             "last_watched": "2026-02-01", "size_gb": 4.0, "reasons": [],
             "safe": True}
     facts = dict(view.evidence_facts("movie", item))
-    assert facts["Last watched"] == "01/02/2026"
+    assert facts["Last watched"].startswith("01/02/2026 (")
     assert facts["Watcher"] == "alice"
     assert "Episodes" not in facts
 
