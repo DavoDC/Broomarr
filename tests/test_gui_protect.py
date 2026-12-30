@@ -124,7 +124,7 @@ def test_removing_a_protected_title_is_refused(seeded):
     store.protect_item("tv", item)
     with pytest.raises(reclaim.ReclaimError):
         store.remove("tv", item)
-    assert not services.recorded
+    assert "DELETE" not in [r["method"] for r in services.recorded]
 
 
 def test_protect_refuses_a_title_the_current_scan_does_not_show(seeded):
@@ -355,7 +355,7 @@ def test_protect_reads_a_missing_external_id_live(seeded, kind, field,
     _strip_external(store, kind, item)
     store.protect_item(kind, item)
     assert store.protected_entries()[0][field] == item[external]
-    assert not services.recorded
+    assert "DELETE" not in [r["method"] for r in services.recorded]
 
 
 @pytest.mark.parametrize("live", [

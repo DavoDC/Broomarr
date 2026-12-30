@@ -51,7 +51,8 @@ def can_protect(admin, removed):
 # Said when the scan has no specials count (unreadable, or cached before it had one).
 TV_SPECIALS_NOTE = "Specials not counted"
 MOVIE_CONDITIONS = ("Watched to the end", "Released and on disk")
-KEEP_DETAIL = "Stays on disk. Undo it on the Protected tab."
+KEEP_DETAIL = ("Stays on disk and gets a keep tag in Sonarr or Radarr. "
+               "Undo it on the Protected tab.")
 
 
 def specials_note(item):

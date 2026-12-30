@@ -3,7 +3,8 @@
 The list is data/protected.json (gitignored). A missing file is empty; an
 unreadable or malformed one raises ProtectedFileError and the engine blocks
 everything. cfg["protected_file"] overrides the path (tests and demo mode).
-This file is Broomarr's own: nothing here talks to any service.
+This file is Broomarr's own: nothing here talks to any service (keeptag.py
+mirrors it into Sonarr and Radarr).
 """
 
 import json
@@ -117,6 +118,23 @@ def remove(path, kind, service_id, tvdb_id=None, tmdb_id=None):
         if len(kept) != len(entries):
             _write(path, kept)
         return len(entries) - len(kept)
+
+
+def mark(path, entry, **fields):
+    """Set fields on one stored entry; a None value drops the field."""
+    with _LOCK:
+        entries = load(path)
+        for row in entries:
+            if matches(row, entry["kind"], entry.get("service_id"),
+                       entry.get("tvdbId"), entry.get("tmdbId")):
+                for key, value in fields.items():
+                    if value is None:
+                        row.pop(key, None)
+                        entry.pop(key, None)
+                    else:
+                        row[key] = entry[key] = value
+                _write(path, entries)
+                return
 
 
 def backfill(path, kind, records):

@@ -6,7 +6,7 @@ Architecture rationale (why Sonarr not Plex, why Maintainerr was retired) lives 
 
 ## Invariants
 
-**Nothing deletes without a human pressing Remove and confirming one dialog.** Deletion lives in `src/reclaim.py` and nowhere else. `src/broomarr.py` is still read-only: no `--delete` flag, no non-GET request, no filesystem access, and it never imports `reclaim`. The decision engine and the write engine are separate modules on purpose, because Maintainerr's third failing was that rule evaluation and deletion were one system.
+**Nothing deletes without a human pressing Remove and confirming one dialog.** Deletion lives in `src/reclaim.py` and nowhere else; `src/keeptag.py` writes tags only. `src/broomarr.py` is still read-only: no `--delete` flag, no non-GET request, no filesystem access, and it never imports `reclaim`. The decision engine and the write engine are separate modules on purpose, because Maintainerr's third failing was that rule evaluation and deletion were one system.
 
 **No schedule, no daemon, no timer ever reaches a delete call.** There is no hold wait: a fresh Remove press opens a confirm box listing what goes, and execute re-verifies every item against live data before it deletes. If nobody opens the GUI, nothing is ever deleted. "An unrun script deletes nothing" still holds, and it is still why this is safe to rely on.
 

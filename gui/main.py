@@ -564,8 +564,8 @@ def _ask_keep(host, kind, item, after):
 
 
 def do_protect(kind, item, host, after):
-    """Keep a title forever: record it in the protected list (a local file,
-    nothing is sent to Sonarr or Radarr), then `after` redraws the list."""
+    """Keep a title forever: record it in the protected list, tag it in
+    Sonarr or Radarr, then `after` redraws the list."""
     actor, ip = auth.username_for_record(), auth.client_ip()
     try:
         auth.require_admin()
@@ -582,7 +582,7 @@ def do_protect(kind, item, host, after):
              type="warning")
         return
     try:
-        STORE.protect_item(kind, item, actor, ip)
+        note = STORE.protect_item(kind, item, actor, ip)
     except (protect.ProtectedFileError, OSError) as exc:
         _say(host, "Could not protect it: %s" % exc, type="negative",
              timeout=0, close_button=True)
@@ -590,8 +590,9 @@ def do_protect(kind, item, host, after):
     finally:
         _execute_lock.release()
     with host:
-        ui.notify("%s is protected. It will never be removed."
-                  % item["title"], type="positive")
+        ui.notify("%s is protected. It will never be removed. %s"
+                  % (item["title"], note or ""),
+                  type="warning" if note else "positive")
         after(item)
 
 
@@ -612,7 +613,7 @@ def do_unprotect(row, host, after):
              type="warning")
         return
     try:
-        STORE.unprotect_item(row["kind"], row["id"], actor, ip)
+        note = STORE.unprotect_item(row["kind"], row["id"], actor, ip)
     except (protect.ProtectedFileError, OSError) as exc:
         _say(host, "Could not unprotect it: %s" % exc, type="negative",
              timeout=0, close_button=True)
@@ -620,8 +621,9 @@ def do_unprotect(row, host, after):
     finally:
         _execute_lock.release()
     with host:
-        ui.notify("%s is no longer protected. You may need a new scan to see "
-                  "it in the lists." % row["title"], type="positive")
+        ui.notify("%s is no longer protected. %s" % (row["title"], note or
+                  "You may need a new scan to see it in the lists."),
+                  type="warning" if note else "positive")
         after()
 
 

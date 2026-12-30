@@ -15,6 +15,7 @@ import time
 import actionlog
 import broomarr
 import dry_run_report
+import keeptag
 import protect
 import queue_cli
 import reclaim
@@ -305,7 +306,8 @@ class Data:
         return record
 
     def protect_item(self, kind, item, by=None, ip=None):
-        """Keep a title forever (see _protect_item), logged as ok or failed."""
+        """Keep a title forever (see _protect_item), logged as ok or failed.
+        Returns None, or why the keep tag could not be written yet."""
         try:
             current = self._protect_item(kind, item, by)
         except (protect.ProtectedFileError, OSError) as exc:
@@ -315,6 +317,17 @@ class Data:
             raise
         actionlog.log("protect", "ok", by, ip, kind=kind,
                       title=current.get("title"), service_id=current["id"])
+        client = self.lib if kind == "tv" else self.movie_lib
+        if client is None:
+            return None
+        # shortcut: tags on the event loop, move off it if Protect feels slow
+        try:
+            keeptag.tag_one(client, self.protected_path(), kind,
+                            current["id"], self.request, by, ip)
+        except (protect.ProtectedFileError, OSError) as exc:
+            return ("It could not be tagged yet, the next scan tries again "
+                    "(%s)." % exc)
+        return None
 
     def _protect_item(self, kind, item, by):
         """Keep a title forever. The ids come from the current scan entry,
@@ -372,9 +385,10 @@ class Data:
 
     def unprotect_item(self, kind, row_id, by=None, ip=None):
         """Drop the entry the Protected tab showed as (kind, row_id), logged
-        as ok, or failed when it is no longer on the list."""
+        as ok, or failed when it is no longer on the list. Returns None, or
+        why the title stays blocked."""
         try:
-            entry = self._unprotect_item(kind, row_id, by)
+            entry, note = self._unprotect_item(kind, row_id, by, ip)
         except (protect.ProtectedFileError, OSError) as exc:
             actionlog.log("unprotect", "failed", by, ip, kind=kind,
                           service_id=row_id, error=str(exc))
@@ -383,20 +397,27 @@ class Data:
             actionlog.log("unprotect", "failed", by, ip, kind=kind,
                           service_id=row_id,
                           error="not on the protected list")
-            return
+            return None
         actionlog.log("unprotect", "ok", by, ip, kind=kind,
                       title=entry["title"], service_id=entry.get("service_id"))
+        return note
 
-    def _unprotect_item(self, kind, row_id, by):
+    def _unprotect_item(self, kind, row_id, by, ip):
         path = self._writable_protected_path()
-        for entry in protect.load(path):
-            if entry["kind"] == kind and protected_id(entry) == row_id:
-                protect.remove(path, kind, entry.get("service_id"),
-                               entry.get("tvdbId"), entry.get("tmdbId"))
-                if by:
-                    actors.log("unprotect", kind, row_id, entry["title"], by)
-                return entry
-        return None
+        with keeptag.LOCK:
+            for entry in protect.load(path):
+                if entry["kind"] == kind and protected_id(entry) == row_id:
+                    self.config_problem()  # builds the clients if needed
+                    client = self.lib if kind == "tv" else self.movie_lib
+                    note = (keeptag.untag(client, entry, self.request, by, ip)
+                            if client is not None else None)
+                    protect.remove(path, kind, entry.get("service_id"),
+                                   entry.get("tvdbId"), entry.get("tmdbId"))
+                    if by:
+                        actors.log("unprotect", kind, row_id, entry["title"],
+                                   by)
+                    return entry, note
+        return None, None
 
     def scan_age_days(self):
         scan = self.load_cached_scan()
@@ -433,7 +454,16 @@ class Data:
             tv_blocked=_count(scan.get("tv"), "blocked"),
             movies_safe=_count(scan.get("movies"), "safe"),
             movies_blocked=_count(scan.get("movies"), "blocked"))
+        self._sync_keep_tags(by, ip)
         return scan
+
+    def _sync_keep_tags(self, by, ip):
+        """Tag protected titles that lack the keep tag. Never fails a scan."""
+        try:
+            keeptag.sync({"tv": self.lib, "movie": self.movie_lib},
+                         self.protected_path(), self.request, by, ip)
+        except (protect.ProtectedFileError, OSError) as exc:
+            actionlog.log("keep-tag-add", "failed", by, ip, error=str(exc))
 
     def _run_scan_once(self):
         self.ensure_libraries()

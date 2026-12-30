@@ -107,6 +107,7 @@ class DemoServices:
         self.recorded = []
         self.deleted = set()  # (kind, id) a recorded DELETE 'removed'
         self.get_count = 0
+        self.tags = {"tv": [], "movie": []}
         self.down = set()  # host names that refuse connections
         self._build()
 
@@ -269,6 +270,9 @@ class DemoServices:
             return {"directories": [
                 {"path": row["path"] + "/"} for row in rows
                 if (kind, row["id"]) not in self.deleted]}
+        if parsed.path == "/api/v3/tag" and host != "demo-tautulli.invalid":
+            return list(self.tags[
+                "tv" if host == "demo-sonarr.invalid" else "movie"])
         if host == "demo-sonarr.invalid":
             if parsed.path == "/api/v3/series":
                 return [x for x in self.series
@@ -314,7 +318,24 @@ class DemoServices:
         recorded DELETE also marks the item gone in the fake services, so
         reclaim's canary re-read sees the 404 it expects."""
         self.recorded.append({"url": url, "method": method,
-                              "payload": payload})
+                              "payload": payload, "headers": headers})
+        parsed = urllib.parse.urlparse(url)
+        kind = "tv" if parsed.netloc == "demo-sonarr.invalid" else "movie"
+        if method == "POST" and parsed.path == "/api/v3/tag":
+            tag = {"id": len(self.tags[kind]) + 1, "label": payload["label"]}
+            self.tags[kind].append(tag)
+            return tag
+        if method == "PUT" and parsed.path.endswith("/editor"):
+            rows = self.series if kind == "tv" else self.movies
+            ids = payload["seriesIds" if kind == "tv" else "movieIds"]
+            for row in rows:
+                if row["id"] in ids:
+                    tags = set(row.get("tags") or [])
+                    change = set(payload["tags"])
+                    row["tags"] = sorted(tags | change
+                                         if payload["applyTags"] == "add"
+                                         else tags - change)
+            return None
         if method == "DELETE":
             path = urllib.parse.urlparse(url).path
             for kind, prefix in (("tv", "/api/v3/series/"),

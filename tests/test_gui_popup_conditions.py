@@ -96,7 +96,9 @@ def test_blocked_popup_lines_use_short_text():
 
 
 def test_protect_confirm_text_is_the_short_line():
-    assert view.KEEP_DETAIL == "Stays on disk. Undo it on the Protected tab."
+    assert view.KEEP_DETAIL == (
+        "Stays on disk and gets a keep tag in Sonarr or Radarr. "
+        "Undo it on the Protected tab.")
 
 
 @pytest.mark.parametrize("item,expected", [
