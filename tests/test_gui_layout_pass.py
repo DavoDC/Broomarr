@@ -1,8 +1,7 @@
 """Layout pass: the Blocked tab is gone, the TV and Movies lists show only safe
 items (no close-calls box), the toolbar reads Search, Sort, all left
 aligned; the header carries the app icon and a 30px title, the Scan button is
-normal size; each poster card has one Handle button in place of Remove and
-Protect.
+normal size; poster cards carry no buttons.
 
 The page is a NiceGUI closure, so the layout rules are checked on the source
 text (the style of tests/test_gui_poster_grid.py) and the pure rules on
@@ -108,26 +107,14 @@ def test_scan_button_is_normal_size_not_a_big_block():
     assert "font-size:18px;font-weight:700" not in body
 
 
-# -- 5. Poster cards: one Handle button -------------------------------------
+# -- 5. Poster cards: no buttons on the poster ------------------------------
 
-def test_card_has_no_remove_or_protect_buttons():
+def test_card_has_no_buttons_and_the_poster_opens_the_popup():
     body = _body(_read("main.py"), "def _poster_tile(")
-    for gone in ("card-remove", "card-protect", '"Remove"', '"Protect"'):
-        assert gone not in body
-
-
-def test_card_has_one_handle_button_for_every_item():
-    body = _body(_read("main.py"), "def _poster_tile(")
-    assert '"Handle"' in body
-    assert 'aria-label="Handle"' in body
-    assert "handle-%s-%s" in body
-    assert "view.can_remove(" not in body
-
-
-def test_handle_button_opens_the_same_popup_as_the_poster():
-    body = _body(_read("main.py"), "def _poster_tile(")
-    handle = body.index('"Handle"')
-    assert "open_popup(item)" in body[handle:]
+    assert "ui.button" not in body
+    assert 'tile.on("click", lambda _: open_popup(item))' in body
+    assert 'tile.on("keydown.enter"' in body
+    assert "bm-handle" not in _read("chrome.py")
 
 
 def test_protect_is_offered_to_an_admin_on_a_listed_item():

@@ -486,9 +486,8 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
 
 def _poster_tile(kind, item, open_popup):
     """One grid cell: the poster (lazy, 2:3), a SAFE badge with the
-    size, and a round Handle button over the top right of the poster; no
-    title text (hover shows it). The tile and Handle
-    open the same popup; Remove and Protect live there, not on the card."""
+    size; no title text (hover shows it) and no buttons. A click or
+    Enter opens the popup, where Remove and Protect live."""
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with ui.element("div").classes("bm-card"):
         with ui.element("div").classes("bm-poster").props(
@@ -509,18 +508,6 @@ def _poster_tile(kind, item, open_popup):
                     ui.label("%.1f GB" % item["size_gb"]).style(
                         "color:var(--text-secondary);font-size:14px;"
                         "white-space:nowrap;")
-        # One round Handle button over the top right of the poster. It opens
-        # the same popup as the poster. Its click and key events stop here so
-        # the poster's own handlers do not fire a second time.
-        with tile:
-            with ui.button().props(
-                    'flat dense round aria-label="Handle" title="Handle" '
-                    "data-testid=handle-%s-%s" % (kind, item["id"])).classes(
-                    "bm-handle").on("click.stop",
-                                    lambda _: open_popup(item)).on(
-                    "keydown.stop", lambda _: None):
-                ui.element("img").props('src=/favicon.svg alt=""').style(
-                    "width:18px;height:18px;")
     tile.on("click", lambda _: open_popup(item))
     tile.on("keydown.enter", lambda _: open_popup(item))
     tile.on("keydown.space", lambda _: open_popup(item))

@@ -52,8 +52,8 @@ Remove on a poster only opens the popup. Confirming re-verifies against live Son
 
 - Tabs: Dashboard, TV Shows, Movies, Protected, History, How it works (plain-words guide). Deep links: `/?tab=tv` and so on (`dashboard`, `movies`, `protected`, `history`, `howto`).
 - Never scans on launch. Each Scan refetches Radarr's list.
-- Poster grid with search and sort. A poster or its broom button opens a popup: facts, each condition with a tick or the reason, then Remove, Protect, Close.
-- Removed titles leave at once. History shows the verdict recorded at removal; covers are kept in `state/covers`.
+- Poster grid with search and sort. Clicking a poster (no buttons on it) opens a popup: facts, each condition with a tick or the reason, then Remove, Protect, Close.
+- Removed titles leave at once. History shows the verdict recorded at removal; every cover seen is kept in `state/covers` and served when the service cannot give it.
 - A service outage shows numbered fix steps. A watcher matching nobody shows an amber banner (and a CLI warning), because "0 safe" would mislead. A missing or broken config shows a page saying what to fix.
 - Sonarr-like dark theme, usable on a phone.
 - Footer and CLI start-up print `Broomarr <sha> <date>` (`Broomarr unknown` outside git).

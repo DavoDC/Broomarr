@@ -32,7 +32,7 @@ A left sidebar with one large Scan button at the top, then the tabs (dividers se
 TV Shows, Movies, Protected and History are the same thing to look at. A new list of titles follows this too.
 
 - **Grid:** posters (2:3), columns at least 180px wide (150px on a phone). Never a table or a list of text rows.
-- **Card:** the poster, then one line: a state badge and one short figure. No title text (the art names it, and hover shows it). A title with no art gets a flat placeholder tile carrying its name.
+- **Card:** the poster, then one line: a state badge and one short figure. No title text (the art names it, and hover shows it). No buttons on the poster; a click opens the popup. Every cover seen is saved, so an outage or a removal keeps the art; a flat tile carrying the name is only for a title with no art anywhere (and the demo).
 - **Click:** opens one popup, the same on every tab: title and service links, then poster, details and reasons, then the buttons along the bottom.
 - **Card labels never wrap or clip**, down to a 390px phone. `scripts/capture.py` fails on one, and on a popup that does not open.
 - **Actions live in the popup**, never only on a card or row: Remove (safe items), Protect, Unprotect. History has none.

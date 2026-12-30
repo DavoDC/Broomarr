@@ -218,9 +218,8 @@ def test_can_protect(admin, removed, expected):
 
 # -- cards and popups ---------------------------------------------------------
 
-def test_cards_carry_one_handle_button_and_no_remove_or_protect():
+def test_cards_carry_no_remove_or_protect():
     body = _body(_read("main.py"), "def _poster_tile(")
-    assert 'aria-label="Handle"' in body
     assert "open_popup(item)" in body
     assert "do_remove" not in body and "on_remove" not in body
     assert "bm-poster-trash" not in _read("main.py") + _read("chrome.py")
