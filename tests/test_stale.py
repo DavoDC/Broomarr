@@ -43,7 +43,8 @@ def show(id=1, title="A Show", added=200, **extra):
 def film(id=1, title="A Film", added=200, year=2020, **extra):
     row = {"id": id, "title": title, "year": year, "status": "released",
            "hasFile": True, "sizeOnDisk": 1000, "tmdbId": 500 + id,
-           "tags": [], "genres": [], "movieFile": {"dateAdded": iso(added)}}
+           "tags": [], "genres": [], "added": iso(added),
+           "movieFile": {"dateAdded": iso(added)}}
     row.update(extra)
     return row
 
@@ -187,6 +188,17 @@ def test_the_series_added_date_is_the_arrival_when_later():
 def test_arrival_before_history_began_blocks():
     ok, why, _ = judge_show(World([show(added=500)]))
     assert not ok and "history" in why
+
+
+def test_a_newer_file_does_not_hide_that_a_show_predates_history():
+    world = World([show(added=500)], files={1: [{"dateAdded": iso(200)}]})
+    ok, why, _ = judge_show(world)
+    assert not ok and "history" in why
+
+
+@pytest.mark.parametrize("added", [iso(500), None], ids=["older", "undated"])
+def test_an_upgraded_film_that_may_predate_history_blocks(added):
+    assert not judge_film(World(films=[film(added=200) | {"added": added}]))[0]
 
 
 @pytest.mark.parametrize("files", [

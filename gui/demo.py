@@ -211,7 +211,7 @@ class DemoServices:
             movie(102, "Glass Meridian", 2021, 6.0, True),
             movie(103, "Nightbloom", 2023, 0, False),
             dict(movie(104, "Quarry of Echoes", 2018, 5.0, True),
-                 movieFile={"dateAdded": arrived}),
+                 added=arrived, movieFile={"dateAdded": arrived}),
         ]
         self.movie_rows = [
             {"title": "Paper Lanterns", "year": 2019,

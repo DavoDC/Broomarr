@@ -167,8 +167,13 @@ def _show_arrival(lib, series):
     return max(stamps), None
 
 
-def _arrival_reason(arrived, history):
-    if arrived <= history.oldest:
+def _arrival_reason(record, arrived, history):
+    """Checks the date the title was first added as well as its newest file:
+    a later upgrade does not move a title inside the history."""
+    added = _date(record.get("added"))
+    if added is None:
+        return "cannot tell when it arrived"
+    if min(added, arrived) <= history.oldest:
         return ("it arrived before the watch history begins - cannot claim "
                 "it was never watched")
     return None
@@ -194,7 +199,7 @@ def _judge_show(lib, series, history):
     if last and now - last < barely * broomarr.SECONDS_PER_DAY:
         return "played in the last %d days" % barely, None
     arrived, why = _show_arrival(lib, series)
-    why = why or _arrival_reason(arrived, history)
+    why = why or _arrival_reason(series, arrived, history)
     never = days(lib.cfg, "stale_never_days")
     if not why and not last and (
             now - arrived < never * broomarr.SECONDS_PER_DAY):
@@ -237,7 +242,7 @@ def _judge_film(lib, movie, history):
     arrived = _date((live.get("movieFile") or {}).get("dateAdded"))
     if arrived is None:
         return "cannot tell when it arrived", None
-    why = _arrival_reason(arrived, history)
+    why = _arrival_reason(live, arrived, history)
     never = days(lib.cfg, "stale_never_days")
     if not why and lib.now().timestamp() - arrived < (
             never * broomarr.SECONDS_PER_DAY):
