@@ -266,8 +266,9 @@ def test_popup_is_about_1080px_in_three_columns_and_stacks_on_a_phone():
     assert ".bm-detail{grid-template-columns:minmax(0,1fr);}" in css
 
 
-def test_remove_button_names_what_it_does():
-    assert view.REMOVE_LABEL == "Remove and delete from disk"
+def test_remove_button_is_short_and_its_tooltip_says_what_it_does():
+    assert view.REMOVE_LABEL == "Remove"
+    assert "Deletes" in view.remove_tooltip("tv", seerr=False)
 
 
 # -- no fact twice ------------------------------------------------------------

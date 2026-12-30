@@ -30,8 +30,8 @@ def selection_limit(items, cfg):
     return None
 
 
-# The popup's red button says exactly what one press does.
-REMOVE_LABEL = "Remove and delete from disk"
+# The popup's red button; its tooltip (remove_tooltip) says what one press does.
+REMOVE_LABEL = "Remove"
 
 
 def can_remove(safe, admin, removed):
@@ -523,9 +523,53 @@ DISK_WORDS = {
 }
 
 
-def removal_message(result):
-    """(text, notify type) for a finished removal; the worst outcome wins."""
-    count = "Removed %d item(s)." % len(result["removed"])
+APP_BY_KIND = {"tv": "Sonarr", "movie": "Radarr"}
+
+
+def service_name(kind):
+    """The app a title is removed from: Sonarr for shows, Radarr for movies."""
+    return APP_BY_KIND[kind]
+
+
+def services_for(kinds):
+    """'Radarr', 'Radarr and Sonarr' or '' for no kinds, movies named first."""
+    return " and ".join(service_name(kind) for kind in ("movie", "tv")
+                        if kind in kinds)
+
+
+def seerr_configured(cfg):
+    """Seerr is in use only with both its URL and its key set."""
+    return bool(cfg.get("seerr_url") and cfg.get("seerr_api_key"))
+
+
+def remove_tooltip(kind, seerr):
+    """What one press of Remove does, in full, for the popup's tooltip."""
+    where = "removes it from %s" % service_name(kind)
+    if seerr:
+        where += " and clears it in Seerr"
+    return "Deletes the files from disk, %s. This cannot be undone." % where
+
+
+def _removed_words(kinds):
+    """'1 movie from Radarr', '2 shows from Sonarr', or both joined."""
+    parts = []
+    for kind, one, many in (("movie", "movie", "movies"),
+                            ("tv", "show", "shows")):
+        count = sum(1 for k in kinds if k == kind)
+        if count:
+            noun = one if count == 1 else many
+            parts.append("%d %s from %s" % (count, noun, service_name(kind)))
+    return " and ".join(parts)
+
+
+def removal_message(result, kinds=None):
+    """(text, notify type) for a finished removal; the worst outcome wins.
+    `kinds` (one per removed title, "tv" or "movie") names the app it left;
+    without a matching list the count stays generic."""
+    if kinds and len(kinds) == len(result["removed"]):
+        count = "Removed %s." % _removed_words(kinds)
+    else:
+        count = "Removed %d item(s)." % len(result["removed"])
     seen = set(result.get("disk", {}).values())
     note, failed = seerr_words(result.get("seerr", {}).values())
     for outcome, tone in (("left", "negative"), ("recycled", "warning"),

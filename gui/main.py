@@ -502,11 +502,16 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                     dialog.close()
                     await on_remove(kind, item)
 
-                ui.button(view.REMOVE_LABEL, icon="delete_outline",
-                          on_click=press).props(
+                remove_button = ui.button(
+                    view.REMOVE_LABEL, icon="delete_outline",
+                    on_click=press).props(
                     "color=negative unelevated no-caps "
                     "data-testid=remove-%s-%s" % (kind, item["id"])).style(
                     "font-size:17px;")
+                with remove_button:
+                    ui.tooltip(view.remove_tooltip(
+                        kind, view.seerr_configured(STORE.cfg or {}))).props(
+                        'max-width=300px delay=400')
             if show_protect:
                 def keep():
                     dialog.close()
@@ -843,7 +848,8 @@ def _build_review_table(container, kind, safe_items, held,
                 result = await nicegui_run.io_bound(STORE.remove, kind_, item_,
                                                     by=actor, ip=ip)
                 if result["removed"]:
-                    words, tone = view.removal_message(result)
+                    words, tone = view.removal_message(
+                        result, kinds=[kind_] * len(result["removed"]))
                     stay = ({} if tone == "positive"
                             else {"timeout": 0, "close_button": True})
                     say(words, type=tone, **stay)

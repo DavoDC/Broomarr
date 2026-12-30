@@ -168,7 +168,10 @@ class Picker:
         total = sum(len(out[k])
                     for k in ("removed", "skipped", "not_removed"))
         with self.body:
-            _heading("Removed %d of %d" % (len(out["removed"]), total))
+            from_app = view.services_for([self.kind] if out["removed"] else [])
+            _heading("Removed %d of %d%s" % (
+                len(out["removed"]), total,
+                " from " + from_app if from_app else ""))
             for title, disk in out["removed"]:
                 words = view.DISK_WORDS.get(disk, view.DISK_WORDS["unknown"])
                 _row(title, [("Removed: %s" % words[1],
