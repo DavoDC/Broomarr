@@ -97,3 +97,9 @@ def test_scenario_capture_requires_the_fixture_banner():
 
 def test_new_scenarios_are_captured():
     assert {"long-text", "huge-list", "in-flight"} <= set(capture.SCENARIOS)
+
+
+def test_dashboard_is_also_captured_at_the_width_that_cut_off_a_card():
+    assert ("dashboard", 1095) in capture.visits(["dashboard", "tv"], capture.WIDTHS)
+    assert ("tv", 1095) not in capture.visits(["dashboard", "tv"], capture.WIDTHS)
+    assert capture.visits(["dashboard"], [390]) == [("dashboard", 390)]

@@ -35,6 +35,7 @@ TABS = ("dashboard", "tv", "movies", "protected", "history", "howto", "settings"
 SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down",
              "long-text", "huge-list", "in-flight")
 WIDTHS = (1280, 390)
+EXTRA_WIDTHS = {"dashboard": (1095,)}  # the Movies card was once cut off here
 PHONE_MAX = 500  # at or below this width a horizontal scrollbar is a failure
 
 CHROME_CANDIDATES = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -360,12 +361,18 @@ class DemoServer:
             self.proc.kill()
 
 
+def visits(tabs, widths):
+    """(tab, width) pairs; the default widths also get each tab's extra ones."""
+    default = tuple(widths) == WIDTHS
+    return [(tab, width) for tab in tabs
+            for width in (*widths, *(EXTRA_WIDTHS.get(tab, ()) if default else ()))]
+
+
 def capture(browser, base, outdir, tabs, widths, scenario=None):
     """Visit every tab at every width; returns {name: [problems]}."""
     outdir.mkdir(parents=True, exist_ok=True)
     results = {}
-    for width in widths:
-        for tab in tabs:
+    for tab, width in visits(tabs, widths):
             name = "%s-%d" % (tab, width)
             png = outdir / (name + ".png")
             dom, console = browser.visit("%s/?tab=%s" % (base, tab), png, width)
