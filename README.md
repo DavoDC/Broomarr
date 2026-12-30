@@ -78,6 +78,8 @@ python -m pytest tests -q
 
 Mostly deletions that must not happen.
 
+To find failures in the app's own logs without waiting for a report, run `python scripts/check_logs.py` (add `--since` with an ISO time to look at recent runs only). It lists failed actions, tracebacks and removals that never reached Seerr, and exits 1 when it finds any.
+
 ## Status
 
 **Active development.** [MIT licence](LICENSE).
