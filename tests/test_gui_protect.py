@@ -13,7 +13,7 @@ from gui import config, demo, status, view
 GUI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "gui")
 LABELS = {t: t for t in ("dashboard", "tv", "movies", "protected",
-                         "history", "howto")}
+                         "history")}
 
 
 def _read(name):
@@ -329,13 +329,6 @@ def test_detail_rows_never_repeat_a_condition():
     assert values["Episodes"] == "8 on disk, 8 watched"
     movie = [label for label, _ in view.evidence_facts("movie", item)]
     assert movie == ["Watcher", "Last watched", "Size"]
-
-
-# -- How it works -------------------------------------------------------------
-
-def test_howto_uses_no_dropped_words():
-    text = " ".join(t for _, ts in view.HOWTO_SECTIONS for t in ts)
-    assert "tick" not in text.lower() and "trash" not in text.lower()
 
 
 # -- external ids ------------------------------------------------------------

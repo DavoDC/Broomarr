@@ -430,24 +430,8 @@ TAB_ICONS = {
     "blocked": "block",
     "protected": "favorite",
     "history": "history",
-    "howto": "help_outline",
     "settings": "settings",
 }
-
-# GUI-30: the in-app guide for someone who did not install this. Plain
-# words, no setup detail, nothing private. HOWTO_STEPS is the flow diagram,
-# (heading, tone, text). Tones match the lists.
-HOWTO_STEPS = [
-    ("Scan", "accent", "Broomarr finds what has been watched."),
-    ("Open", "slate", "Click a poster marked safe. A window shows why it "
-                      "is safe, and its size."),
-    ("Remove", "safe", "Press Remove and delete from disk in that window, "
-                       "or Close it."),
-]
-HOWTO_HEADINGS = ("How to clear space",)
-HOWTO_PROMISE = "Nothing is deleted until you press %s." % REMOVE_LABEL
-HOWTO_SECTIONS = [(h, [t]) for h, _, t in HOWTO_STEPS] + [
-    ("The promise", [HOWTO_PROMISE])]
 
 
 # -- Dashboard (UI overhaul) -------------------------------------------------

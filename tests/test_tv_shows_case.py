@@ -1,5 +1,5 @@
 """The label is 'TV Shows' everywhere a person reads it: sidebar, title,
-dashboard card and button, How it works, README and docs. The lowercase
+dashboard card and button, README and docs. The lowercase
 plural is a guard failure, so a new page cannot drift back."""
 import pathlib
 import re

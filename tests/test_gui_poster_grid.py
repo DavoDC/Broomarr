@@ -155,13 +155,6 @@ def test_item_with_no_recorded_verdict_is_never_ticked():
     assert lines and not any(met for met, _ in lines)
 
 
-def test_howto_no_longer_names_the_evidence_button_or_the_confirm_box():
-    text = " ".join(t for _, ts in view.HOWTO_SECTIONS for t in ts)
-    assert "Evidence" not in text
-    assert "confirm box" not in text
-    assert view.REMOVE_LABEL in view.HOWTO_PROMISE
-
-
 def test_popup_confirm_footer_stays_on_screen():
     """The popup buttons are pinned to the popup bottom."""
     root = Path(__file__).resolve().parent.parent / "gui"

@@ -58,7 +58,7 @@ def test_unselected_tab_fails():
 
 
 def test_matrix_covers_every_tab_and_scenario():
-    assert {"dashboard", "protected", "howto", "settings"} <= set(capture.TABS)
+    assert {"dashboard", "protected", "settings"} <= set(capture.TABS)
     assert {"default", "never-scanned", "watcher-mismatch",
             "service-down"} <= set(capture.SCENARIOS)
 

@@ -54,7 +54,7 @@ _execute_lock = threading.Lock()
 NAV_GROUPS = [
     ("REVIEW", ["dashboard", "tv", "movies"]),
     ("RECLAIM", ["protected", "history"]),
-    ("HELP", ["howto", "settings"]),
+    ("HELP", ["settings"]),
 ]
 
 TAB_LABELS = {
@@ -63,7 +63,6 @@ TAB_LABELS = {
     "movies": "Movies",
     "protected": "Protected",
     "history": "History",
-    "howto": "How it works",
     "settings": "Settings",
 }
 
@@ -890,28 +889,6 @@ def _build_history(container):
                     lambda r=record, s=src: open_popup(r, s))
 
 
-def _howto_card(heading, tone, text, number=None):
-    with ui.column().classes("bm-how").style(
-            "border-top-color:var(--%s);" % tone).props(
-            "data-testid=howto-section"):
-        if number:
-            ui.label(str(number)).classes("bm-how-num").style(
-                "background:var(--%s);" % tone)
-        ui.label(heading).classes("bm-how-title")
-        ui.label(text).classes("bm-how-text")
-
-
-def _build_howto(container):
-    with container:
-        ui.label(view.HOWTO_PROMISE).classes("bm-headline").style(
-            "border-left-color:var(--safe);")
-        ui.label(view.HOWTO_HEADINGS[0]).classes("bm-how-heading")
-        with ui.element("div").classes("bm-grid3").props(
-                "data-testid=howto-flow"):
-            for number, (heading, tone, text) in enumerate(
-                    view.HOWTO_STEPS, 1):
-                _howto_card(heading, tone, text, number)
-
 
 def _build_settings(container):
     """Read-only: the one value that decides removals, shown so a person can
@@ -934,7 +911,6 @@ BUILDERS = {
     "movies": _build_movies,
     "protected": _build_protected,
     "history": _build_history,
-    "howto": _build_howto,
     "settings": _build_settings,
 }
 

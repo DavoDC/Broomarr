@@ -1,5 +1,5 @@
 """Settings tab: a read-only watcher select and one caption, last in the HELP
-group next to How it works. Demo values only (the watcher name is "alice")."""
+group. Demo values only (the watcher name is "alice")."""
 import inspect
 
 import pytest
@@ -11,7 +11,7 @@ from gui_server import demo_server, get  # noqa: E402
 
 
 def test_settings_is_the_last_tab_next_to_how_it_works():
-    assert main.NAV_GROUPS[-1][1] == ["howto", "settings"]
+    assert main.NAV_GROUPS[-1][1] == ["settings"]
 
 
 def test_settings_has_a_label_an_icon_and_a_builder():
