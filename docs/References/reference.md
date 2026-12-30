@@ -62,7 +62,11 @@ Remove on a poster only opens the popup. Confirming re-verifies against live Son
 
 `scripts\run-gui.bat` checks Python, NiceGUI, config and port, replaces any running Broomarr, starts it windowless and opens the browser. Failures show a message box and go to `data/logs/launch-failures.log`; logs live in `data/logs/`. Flags: `--stop`, `--no-watch`, `--no-browser`, `--no-dialog`, `--demo [--demo-scenario NAME] [--port N]`. Without the bat: `python -m gui.launch --preflight|--launch|--stop|--check`. With `pystray` and `Pillow`, a tray icon shows health (`BROOMARR_NO_TRAY=1` skips it).
 
-**Hot reload** (on by default from the launcher, or `BROOMARR_WATCH=1`): edits to `gui/*.py` or `src/*.py` restart the GUI once everything compiles, and the page reloads. `data/reload.trigger` forces it.
+**Hot reload** (on by default from the launcher, or `BROOMARR_WATCH=1`): edits to `gui/*.py` or `src/*.py` restart the GUI once everything compiles, and the page reloads. `data/reload.trigger` forces it. A restart that fails is logged and retried.
+
+## Who did it
+
+With login off, the name comes from the identity headers `tailscale serve` adds (`Tailscale-User-Name`, else `Tailscale-User-Login`), trusted only while the GUI is bound to `127.0.0.1`. A direct visit on this computer counts as `local_user_name`. A proxied visitor with no identity can look but not act. With login on, it is the signed-in user. Actions are appended to `state/protect-log.jsonl`; removals carry `removed_by`.
 
 ## Demo mode
 
