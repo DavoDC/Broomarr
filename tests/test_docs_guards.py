@@ -72,6 +72,20 @@ def test_readme_headings_name_achievements_not_trouble():
     assert "## Challenges overcome" in headings
 
 
+def test_readme_shows_the_program_icon_and_a_screenshot():
+    """What Sonarr-style READMEs lead with: the icon in the title, then the app."""
+    lines = (REPO / "README.md").read_text(encoding="utf-8").splitlines()
+    assert 'src="assets/icon.svg"' in lines[0]
+    assert any("](assets/screenshot.png)" in line for line in lines[:12])
+    assert (REPO / "assets/screenshot.png").is_file()
+
+
+def test_the_readme_icon_is_the_one_the_app_serves():
+    from gui import favicon
+    assert (REPO / "assets/icon.svg").read_text(
+        encoding="utf-8").strip() == favicon.svg()
+
+
 def test_docs_layout_and_names():
     assert bad_doc_names(REPO / "docs") == []
 

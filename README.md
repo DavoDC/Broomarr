@@ -1,8 +1,10 @@
-# Broomarr
+# <img width="28" src="assets/icon.svg" alt=""> Broomarr
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/G2G31WKOCN)
 
 **Free disk space without deleting something somebody was halfway through.** Broomarr reads Sonarr, Radarr and Tautulli, and shows which TV Shows and movies the watcher has actually finished.
+
+![A show's checks before removal, on demo data](assets/screenshot.png)
 
 ## Features
 
