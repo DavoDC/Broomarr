@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
+import actionlog  # noqa: E402
 import broomarr  # noqa: E402
 
 
@@ -29,6 +30,9 @@ def main(argv=None):
         return 2
     apply(broomarr.CONFIG, args[0])
     print("set local_user_name")
+    # The name itself is never logged: only the fact that it changed.
+    actionlog.log("set_local_name", "ok", actionlog.os_user(),
+                  field="local_user_name")
     return 0
 
 

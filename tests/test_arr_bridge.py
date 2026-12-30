@@ -131,6 +131,9 @@ def test_literal_and_instance_together_is_an_error(tmp_path, monkeypatch):
 
 def test_arrkit_missing_is_a_clear_error_naming_the_env_var(tmp_path, monkeypatch):
     monkeypatch.setenv("ARRKIT_ROOT", str(tmp_path / "nowhere"))
+    # A real arrkit can already be on sys.path from an earlier test in this
+    # worker; None in sys.modules makes the import fail whatever the order.
+    monkeypatch.setitem(sys.modules, "arrkit", None)
     with pytest.raises(SystemExit) as exc:
         broomarr.load_config(write_cfg(tmp_path, INSTANCE_FORM))
     assert "ARRKIT_ROOT" in str(exc.value)

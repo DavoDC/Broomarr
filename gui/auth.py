@@ -32,7 +32,8 @@ from nicegui import app, ui
 # this already) so this module's own `import broomarr` below works
 # regardless of which module a caller imports first.
 from gui import config as _gui_config  # noqa: F401  (sys.path side effect)
-from gui import actors
+from gui import access_log, actors
+import actionlog
 import broomarr
 
 _ALGORITHM = "pbkdf2_sha256"
@@ -165,6 +166,28 @@ def log_out():
     app.storage.user.clear()
 
 
+def client_ip():
+    """The address of the page's visitor, read from the current request
+    (the same rule as the access log: the proxy's entry when proxied). None
+    when there is no page request. Call it before any await."""
+    try:
+        request = ui.context.client.request
+    except (RuntimeError, AttributeError):
+        return None
+    peer = request.client.host if request.client else ""
+    return access_log.client_address(request.headers, peer)
+
+
+def log_login(name, ok, ip):
+    """One action-log line per login attempt. The password is never passed
+    here, so it can never be written."""
+    actionlog.log("login", "ok" if ok else "failed", name, ip)
+
+
+def log_logout(name, ip):
+    actionlog.log("logout", "ok", name, ip)
+
+
 _trust_identity = True
 
 
@@ -279,14 +302,18 @@ def login_page():
                 "color:var(--red);min-height:20px;")
 
             async def do_login():
+                name = name_input.value or ""
+                ip = client_ip()  # before the await below
                 role = check_credentials(
-                    name_input.value or "", password_input.value or "")
+                    name, password_input.value or "")
                 if role is None:
+                    log_login(name, False, ip)
                     # Non-blocking - a blocking time.sleep() here would
                     # freeze the event loop for every connected client.
                     await asyncio.sleep(FAILED_LOGIN_DELAY_SECONDS)
                     message.text = "Incorrect username or password."
                     return
+                log_login(name, True, ip)
                 log_in(name_input.value, role)
                 ui.navigate.to("/")
 

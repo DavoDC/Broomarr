@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
+import actionlog  # noqa: E402
 import broomarr  # noqa: E402
 
 SERVICES = ("sonarr", "radarr", "tautulli")
@@ -50,6 +51,8 @@ def main(argv=None):
     host = None if args[0] == "--remove" else args[0]
     links = apply(broomarr.CONFIG, broomarr.load_config(), host)
     print("set %s" % ", ".join(sorted(links)) if links else "link addresses removed")
+    actionlog.log("set_link_host", "ok", actionlog.os_user(),
+                  removed=host is None, services=sorted(links))
     return 0
 
 

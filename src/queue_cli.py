@@ -21,10 +21,13 @@ import math
 import os
 import sys
 
+import actionlog
 import broomarr
 import buildinfo
 import protect
 import reclaim
+
+_ACTIONS = {"--flag": "flag", "--flag-movie": "flag", "--cancel": "cancel"}
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE_DIR = os.path.join(REPO_ROOT, "state")
@@ -219,6 +222,7 @@ def main(argv=None, state_dir=None):
             return 0
         if flag == "--cancel":
             print(cancel_item(queue, arg))
+            actionlog.log("cancel", "ok", actionlog.os_user(), title=arg)
             return 0
         kind = "tv" if flag == "--flag" else "movie"
         if kind == "movie" and movie_lib is None:
@@ -230,13 +234,23 @@ def main(argv=None, state_dir=None):
             with open(path, encoding="utf-8") as fh:
                 scan = json.load(fh)
         print(flag_by_title(lib, movie_lib, queue, scan, kind, arg))
+        actionlog.log("flag", "ok", actionlog.os_user(), title=arg, kind=kind)
         return 0
     except reclaim.ReclaimError as exc:
         print("[REFUSED] %s" % exc)
+        _log_failure(flag, arg, "refused", exc)
         return 1
     except broomarr.SERVICE_ERRORS as exc:
         print("[ERROR] %s" % exc)
+        _log_failure(flag, arg, "failed", exc)
         return 1
+
+
+def _log_failure(flag, arg, outcome, exc):
+    """A refused or failed flag/cancel, with the OS user and the reason."""
+    if flag in _ACTIONS:
+        actionlog.log(_ACTIONS[flag], outcome, actionlog.os_user(),
+                      title=arg, reason=str(exc))
 
 
 if __name__ == "__main__":

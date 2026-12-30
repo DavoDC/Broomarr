@@ -12,6 +12,7 @@ import json
 import os
 import time
 
+import actionlog
 import broomarr
 import dry_run_report
 import protect
@@ -21,6 +22,30 @@ import reclaim
 from gui import actors, config, scan_reads
 from gui import view
 from gui.view import plural, protected_id
+
+
+def log_run_end(action, actor, ip, kind, count, exc=None, removed=None):
+    """The line that closes a remove run: ok with how many went, refused
+    for an interlock (ReclaimError), failed for anything else."""
+    if exc is None:
+        actionlog.log(action, "ok", actor, ip, kind=kind, items=count,
+                      removed=removed)
+    elif isinstance(exc, reclaim.ReclaimError):
+        actionlog.log(action, "refused", actor, ip, kind=kind, items=count,
+                      reason=str(exc))
+    else:
+        actionlog.log(action, "failed", actor, ip, kind=kind, items=count,
+                      error=str(exc))
+
+
+def log_refusal(action, actor, ip, reason, **details):
+    """A person's attempt the GUI turned away (not an admin, or a run
+    already holding the lock)."""
+    actionlog.log(action, "refused", actor, ip, reason=reason, **details)
+
+
+def _count(section, key):
+    return len((section or {}).get(key) or []) if section else None
 
 
 def _atomic_write_json(path, data):
@@ -279,7 +304,19 @@ class Data:
                 "titleSlug" if kind == "tv" else "tmdbId")})
         return record
 
-    def protect_item(self, kind, item, by=None):
+    def protect_item(self, kind, item, by=None, ip=None):
+        """Keep a title forever (see _protect_item), logged as ok or failed."""
+        try:
+            current = self._protect_item(kind, item, by)
+        except (protect.ProtectedFileError, OSError) as exc:
+            actionlog.log("protect", "failed", by, ip, kind=kind,
+                          title=item.get("title"), service_id=item.get("id"),
+                          error=str(exc))
+            raise
+        actionlog.log("protect", "ok", by, ip, kind=kind,
+                      title=current.get("title"), service_id=current["id"])
+
+    def _protect_item(self, kind, item, by):
         """Keep a title forever. The ids come from the current scan entry,
         and only if it is still the title the person was asked about."""
         scan = self.load_cached_scan() or {}
@@ -304,6 +341,7 @@ class Data:
         if by:
             actors.log("protect", kind, current["id"], current.get("title"),
                        by)
+        return current
 
     def _writable_protected_path(self):
         """protected_path() for a change. A broken config may have moved
@@ -332,8 +370,24 @@ class Data:
                 "Its details could not be read. Scan again, then protect it.")
         return value
 
-    def unprotect_item(self, kind, row_id, by=None):
-        """Drop the entry the Protected tab showed as (kind, row_id)."""
+    def unprotect_item(self, kind, row_id, by=None, ip=None):
+        """Drop the entry the Protected tab showed as (kind, row_id), logged
+        as ok, or failed when it is no longer on the list."""
+        try:
+            entry = self._unprotect_item(kind, row_id, by)
+        except (protect.ProtectedFileError, OSError) as exc:
+            actionlog.log("unprotect", "failed", by, ip, kind=kind,
+                          service_id=row_id, error=str(exc))
+            raise
+        if entry is None:
+            actionlog.log("unprotect", "failed", by, ip, kind=kind,
+                          service_id=row_id,
+                          error="not on the protected list")
+            return
+        actionlog.log("unprotect", "ok", by, ip, kind=kind,
+                      title=entry["title"], service_id=entry.get("service_id"))
+
+    def _unprotect_item(self, kind, row_id, by):
         path = self._writable_protected_path()
         for entry in protect.load(path):
             if entry["kind"] == kind and protected_id(entry) == row_id:
@@ -341,7 +395,8 @@ class Data:
                                entry.get("tvdbId"), entry.get("tmdbId"))
                 if by:
                     actors.log("unprotect", kind, row_id, entry["title"], by)
-                return
+                return entry
+        return None
 
     def scan_age_days(self):
         scan = self.load_cached_scan()
@@ -357,11 +412,30 @@ class Data:
                 if scan else None)
         return view.scan_label(when, now)
 
-    def run_scan(self):
-        """A full scan against Sonarr/Radarr/Tautulli, cached to disk.
-        Only ever called by the explicit "Scan" button - never on page
-        load.
+    def run_scan(self, by=None, ip=None):
+        """A full scan against Sonarr/Radarr/Tautulli, cached to disk, logged
+        as start, then ok with counts and duration or failed with the error.
+        Only ever called by the explicit "Scan" button - never on page load.
         """
+        started = time.time()
+        actionlog.log("scan", "start", by, ip, kind="library")
+        try:
+            scan = self._run_scan_once()
+        except Exception as exc:
+            actionlog.log("scan", "failed", by, ip, kind="library",
+                          duration_s=round(time.time() - started, 1),
+                          error=str(exc))
+            raise
+        actionlog.log(
+            "scan", "ok", by, ip, kind="library",
+            duration_s=round(time.time() - started, 1),
+            tv_safe=_count(scan.get("tv"), "safe"),
+            tv_blocked=_count(scan.get("tv"), "blocked"),
+            movies_safe=_count(scan.get("movies"), "safe"),
+            movies_blocked=_count(scan.get("movies"), "blocked"))
+        return scan
+
+    def _run_scan_once(self):
         self.ensure_libraries()
         self._scan_running = True
         try:
@@ -427,7 +501,26 @@ class Data:
         except (protect.ProtectedFileError, OSError):
             pass
 
-    def check_health(self):
+    def check_health(self, by=None, ip=None):
+        """check_health_once, logged: the person who pressed Recheck, the
+        outcome, and which services answered (no error text, which can
+        carry a URL)."""
+        started = time.time()
+        actionlog.log("health", "start", by, ip)
+        try:
+            results = self._check_health_once()
+        except Exception as exc:
+            actionlog.log("health", "failed", by, ip,
+                          duration_s=round(time.time() - started, 1),
+                          error=str(exc))
+            raise
+        actionlog.log("health", "ok", by, ip,
+                      duration_s=round(time.time() - started, 1),
+                      results=[{"service": name, "ok": bool(ok)}
+                               for name, ok, _msg in results])
+        return results
+
+    def _check_health_once(self):
         """The --check output, as data instead of prints - one (ok, message)
         pair per service, plus the watcher-match line. Never writes
         anything; run on demand from the Dashboard, same as --check itself.
@@ -499,19 +592,27 @@ class Data:
         if changed:
             _atomic_write_json(config.HISTORY_PATH, history)
 
-    def remove(self, kind, item):
+    def remove(self, kind, item, by=None, ip=None):
         """The one press behind Remove, after its confirm box: record the item
         locally (flag_item, which refuses keep-tagged titles), then run
         reclaim.execute() on it at once. Every interlock in execute() still
         applies, including the fresh live re-verify. Returns execute()'s
-        {"removed": [...]}. Only the GUI's do_remove() calls this.
+        {"removed": [...]}. Only the GUI's do_remove() calls this. The run
+        is closed in the action log, ok or refused or failed.
         """
         cfg = self.ensure_libraries()
         queue = self.queue()
-        item_id = self._flag_current(queue, self.load_cached_scan(), kind,
-                                     item)
-        return reclaim.execute(self.lib, self.movie_lib, queue,
-                               [item_id], cfg, request=self.request)
+        try:
+            item_id = self._flag_current(queue, self.load_cached_scan(),
+                                         kind, item)
+            out = reclaim.execute(self.lib, self.movie_lib, queue,
+                                  [item_id], cfg, request=self.request,
+                                  actor=by, ip=ip)
+        except Exception as exc:
+            log_run_end("remove", by, ip, kind, 1, exc)
+            raise
+        log_run_end("remove", by, ip, kind, 1, removed=len(out["removed"]))
+        return out
 
     def _flag_current(self, queue, scan, kind, item):
         """Queue one picked title for this run and return its id."""
@@ -533,12 +634,13 @@ class Data:
         return queue_cli.flag_item(self.lib, self.movie_lib, queue,
                                    scan, kind, current)
 
-    def remove_many(self, kind, items):
+    def remove_many(self, kind, items, by=None, ip=None):
         """The one press behind a combined confirm: queue every picked title,
         then one execute() run, so its caps and canary cover the lot.
         Returns {"removed": [(title, disk)], "skipped": [(title, why)],
         "not_removed": [(title, why)]}, read back from the queue so a run
-        that stops partway still says what went.
+        that stops partway still says what went. Refusals and the run's end
+        are written to the action log.
         """
         cfg = self.ensure_libraries()
         scan = self.load_cached_scan()
@@ -550,14 +652,16 @@ class Data:
                 ids.append(self._flag_current(queue, scan, kind, item))
             except reclaim.ReclaimError as exc:
                 out["skipped"].append((item["title"], str(exc)))
-        stopped = None
+                log_refusal("remove", by, ip, str(exc), kind=kind,
+                            title=item["title"])
+        stopped, caught = None, None
         if ids:
             try:
                 reclaim.execute(self.lib, self.movie_lib, queue, ids, cfg,
-                                request=self.request)
+                                request=self.request, actor=by, ip=ip)
             except (reclaim.ReclaimError,
                     broomarr.ServiceUnreachable) as exc:
-                stopped = str(exc)
+                stopped, caught = str(exc), exc
         for item_id in ids:
             record = queue.items[item_id]
             title = record["title"]
@@ -567,6 +671,9 @@ class Data:
                 out["skipped"].append((title, record["reason"]))
             else:
                 out["not_removed"].append((title, stopped or "not removed"))
+        if ids:
+            log_run_end("remove", by, ip, kind, len(ids), caught,
+                        removed=len(out["removed"]))
         return out
 
 

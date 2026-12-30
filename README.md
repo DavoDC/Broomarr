@@ -13,7 +13,7 @@
 - **Checks the space really came back:** after a removal, says if the files are still on disk or only in a recycle bin.
 - **Clear several at once:** press Select, tick posters (Shift-click for a whole range), check one summary, confirm once. It lists what went and what was skipped.
 - **Protect:** keep a favourite for good.
-- **Explains itself:** every blocked title says why.
+- **Explains itself:** every blocked title says why, and every change is logged with who made it (`data/logs/actions.log`).
 - **Web interface and command line.** `--demo` tries it on invented data.
 
 ## What it checks

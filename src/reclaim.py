@@ -21,6 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import actionlog
 import broomarr
 import build
 
@@ -457,8 +458,14 @@ def _delete_url_and_headers(cfg, record):
     return url, headers
 
 
+def _removal_details(record):
+    return {"title": record["title"], "kind": record["kind"],
+            "service_id": record["service_id"],
+            "size_bytes": record["size_bytes"]}
+
+
 def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
-            sleep=time.sleep):
+            sleep=time.sleep, actor=None, ip=None):
     """Run every interlock, in order, then delete. Aborts the whole run
     - raises ReclaimError, deletes nothing - on any interlock failure
     except live re-verification, which instead leaves just the items that
@@ -555,9 +562,12 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
         seen_before = _folder_listed(lib, movie_lib, record, folder)
 
         url, headers = _delete_url_and_headers(cfg, record)
+        actionlog.log("remove", "start", actor, ip, **_removal_details(record))
         try:
             request(url, "DELETE", headers=headers)
         except Exception as exc:
+            actionlog.log("remove", "failed", actor, ip,
+                          error=str(exc), **_removal_details(record))
             raise ReclaimError("delete failed for %r: %s"
                                % (record["title"], exc)) from exc
 
@@ -579,5 +589,7 @@ def execute(lib, movie_lib, queue, item_ids, cfg, request=http_request,
         disk[item_id] = disk_outcome(lib, movie_lib, record, folder,
                                      seen_before, sleep)
         queue.set_disk(item_id, disk[item_id])
+        actionlog.log("remove", "ok", actor, ip, result="removed",
+                      **_removal_details(record))
 
     return {"removed": removed, "disk": disk}

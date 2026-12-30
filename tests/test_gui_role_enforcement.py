@@ -55,7 +55,8 @@ def test_popup_offers_remove_only_to_an_admin_through_can_remove():
 
 def test_do_remove_calls_require_admin_first():
     source = _read_main()
-    body = _handler_body(source, "async def do_remove(kind_, item_):")
+    body = _handler_body(source, "async def do_remove(kind_, item_):",
+                         max_chars=2500)
     idx_call = body.index("auth.require_admin()")
     idx_mutate = body.index("STORE.remove")
     assert idx_call < idx_mutate, (

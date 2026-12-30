@@ -70,6 +70,10 @@ After a removal Broomarr asks Sonarr or Radarr whether the title's folder is sti
 
 With login off, the name comes from the identity headers `tailscale serve` adds (`Tailscale-User-Name`, else `Tailscale-User-Login`), trusted only while the GUI is bound to `127.0.0.1`. A direct visit on this computer counts as `local_user_name`. A proxied visitor with no identity can look but not act. Set `tailnet_people` to `{"login or tailnet IP": "Name"}` to let only those visitors act, under those names; use the IP for a tagged device, which sends no login. List yourself too. With login on, it is the signed-in user. Actions are appended to `state/protect-log.jsonl`; removals carry `removed_by`.
 
+## Logs
+
+`data/logs/actions.log` (set `BROOMARR_ACTION_LOG_DIR` to move it) holds one JSON line per state-changing action: protect, unprotect, each removal before and after the delete, scans, health checks, logins and logouts, refused attempts, app start and stop, and the command-line password, link and name changes. Fields: `time` (local ISO 8601 with offset), `action`, `outcome` (`start`, `ok`, `refused`, `failed`), `actor` (signed-in user, Tailscale name, `local_user_name`, or the OS user for command-line tools), `ip` (client address, or null), and `details` (title, kind, service id, size, counts, build stamp). Values under keys such as password, token, secret, cookie, api key or authorization are written as `[redacted]`, and passwords are never written. The file rotates at 20 MB, keeping three backups (`actions.log.1` to `.3`). A failed write prints to stderr and never blocks the action. `state/protect-log.jsonl` and the access log are unchanged.
+
 ## Demo mode
 
 `python -m gui.main --demo` serves invented data on a free port, with no config, network or real service, and refuses the live port. Scenarios: `watcher-mismatch`, `missing-config`, `service-down`, `never-scanned`, `long-text`, `huge-list`, `in-flight`.

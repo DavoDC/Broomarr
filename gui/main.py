@@ -40,6 +40,8 @@ from gui import logstamp
 import reclaim  # noqa: E402
 import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
 import protect  # noqa: E402
+import actionlog  # noqa: E402
+import build  # noqa: E402
 
 STORE = data.Data()
 # Changes on every restart and every watched-file edit (GUI-5): an open page
@@ -244,11 +246,13 @@ def _build_dashboard(container):
             checked_label.set_text(view.health_time(at))
 
         async def do_check():
+            actor, ip = auth.username_for_record(), auth.client_ip()
             recheck_button.set_enabled(False)
             recheck_button.set_text("Checking...")
             try:
                 try:
-                    results = await nicegui_run.io_bound(STORE.check_health)
+                    results = await nicegui_run.io_bound(
+                        STORE.check_health, by=actor, ip=ip)
                 except data.ConfigError as exc:
                     ui.notify(exc.title, type="negative", timeout=0,
                               close_button=True)
@@ -562,18 +566,23 @@ def _ask_keep(host, kind, item, after):
 def do_protect(kind, item, host, after):
     """Keep a title forever: record it in the protected list (a local file,
     nothing is sent to Sonarr or Radarr), then `after` redraws the list."""
+    actor, ip = auth.username_for_record(), auth.client_ip()
     try:
         auth.require_admin()
     except PermissionError as exc:
+        data.log_refusal("protect", actor, ip, str(exc), kind=kind,
+                         title=item.get("title"))
         _say(host, str(exc), type="negative")
         return
     # Same lock as removal: never change what is kept in the middle of a run.
     if not _execute_lock.acquire(blocking=False):
+        data.log_refusal("protect", actor, ip, "a removal is running",
+                         kind=kind, title=item.get("title"))
         _say(host, "A removal is running - please wait for it to finish.",
              type="warning")
         return
     try:
-        STORE.protect_item(kind, item, auth.username_for_record())
+        STORE.protect_item(kind, item, actor, ip)
     except (protect.ProtectedFileError, OSError) as exc:
         _say(host, "Could not protect it: %s" % exc, type="negative",
              timeout=0, close_button=True)
@@ -588,18 +597,22 @@ def do_protect(kind, item, host, after):
 
 def do_unprotect(row, host, after):
     """Stop keeping a title. It returns to the normal checks."""
+    actor, ip = auth.username_for_record(), auth.client_ip()
     try:
         auth.require_admin()
     except PermissionError as exc:
+        data.log_refusal("unprotect", actor, ip, str(exc), kind=row["kind"],
+                         title=row.get("title"))
         _say(host, str(exc), type="negative")
         return
     if not _execute_lock.acquire(blocking=False):
+        data.log_refusal("unprotect", actor, ip, "a removal is running",
+                         kind=row["kind"], title=row.get("title"))
         _say(host, "A removal is running - please wait for it to finish.",
              type="warning")
         return
     try:
-        STORE.unprotect_item(row["kind"], row["id"],
-                             auth.username_for_record())
+        STORE.unprotect_item(row["kind"], row["id"], actor, ip)
     except (protect.ProtectedFileError, OSError) as exc:
         _say(host, "Could not unprotect it: %s" % exc, type="negative",
              timeout=0, close_button=True)
@@ -657,22 +670,27 @@ def _build_review_table(container, kind, safe_items, held,
             picker.make_bar()  # beside Select, so the eye stays put
 
         async def remove_picked(items):
+            # Actor and ip are read before the await: the page context is lost after it.
+            actor, ip = auth.username_for_record(), auth.client_ip()
             try:
                 auth.require_admin()
             except PermissionError as exc:
+                data.log_refusal("remove", actor, ip, str(exc), kind=kind,
+                                 items=len(items))
                 _say(rows_container, str(exc), type="negative")
                 return
             if not _execute_lock.acquire(blocking=False):
+                data.log_refusal("remove", actor, ip, "a removal is already "
+                                 "running", kind=kind, items=len(items))
                 _say(rows_container, "A removal is already running - please "
                      "wait for it to finish.", type="warning")
                 return
             refresh = tab_state_for(_current_client_id()).get("refresh_nav")
-            actor = auth.username_for_record()
             started = time.time()
             out = None
             try:
                 out = await nicegui_run.io_bound(
-                    STORE.remove_many, kind, items)
+                    STORE.remove_many, kind, items, by=actor, ip=ip)
             except broomarr.ServiceUnreachable as exc:
                 err = data.ServiceError.from_unreachable(exc)
                 _say(rows_container, "Run stopped: %s. %s"
@@ -734,14 +752,21 @@ def _build_review_table(container, kind, safe_items, held,
             _ask_keep(container, kind_, item_, kept)
 
         async def do_remove(kind_, item_):
+            # Actor and ip are read before the await: the page context is lost after it.
+            actor, ip = auth.username_for_record(), auth.client_ip()
             try:
                 auth.require_admin()
             except PermissionError as exc:
+                data.log_refusal("remove", actor, ip, str(exc), kind=kind_,
+                                 title=item_.get("title"))
                 ui.notify(str(exc), type="negative")
                 return
             # Module-level lock (re-entrancy guard): a double-click or a
             # second tab must not start a second execute() run at once.
             if not _execute_lock.acquire(blocking=False):
+                data.log_refusal("remove", actor, ip, "a removal is already "
+                                 "running", kind=kind_,
+                                 title=item_.get("title"))
                 ui.notify("A removal is already running - please wait for "
                           "it to finish.", type="warning")
                 return
@@ -756,12 +781,11 @@ def _build_review_table(container, kind, safe_items, held,
                 with host:
                     ui.notify(message, **kwargs)
 
-            # Named before the await, which loses the page context.
-            actor = auth.username_for_record()
             started = time.time()
             try:
                 # Off the event loop: the delete calls are network I/O.
-                result = await nicegui_run.io_bound(STORE.remove, kind_, item_)
+                result = await nicegui_run.io_bound(STORE.remove, kind_, item_,
+                                                    by=actor, ip=ip)
                 if result["removed"]:
                     words, tone = view.removal_message(result)
                     stay = ({} if tone == "positive"
@@ -1253,12 +1277,14 @@ def index(tab: str = "dashboard"):
             age_label = ui.label("").props("data-testid=scan-banner")
 
             async def do_rescan():
+                actor, ip = auth.username_for_record(), auth.client_ip()
                 # Off the event loop: a full library scan can take minutes.
                 scan_button.set_enabled(False)
                 scan_button.set_text("Scanning...")
                 try:
                     with perflog.timed("scan"):
-                        await nicegui_run.io_bound(STORE.run_scan)
+                        await nicegui_run.io_bound(STORE.run_scan,
+                                                   by=actor, ip=ip)
                     _mark_health_stale()
                     ui.notify("Scan complete.", type="positive")
                 except data.ConfigError as exc:  # includes ServiceError
@@ -1284,6 +1310,8 @@ def index(tab: str = "dashboard"):
                                 ).style("color:var(--text-secondary);font-size:14px;")
 
                         def do_logout():
+                            auth.log_logout(auth.username_for_record(),
+                                            auth.client_ip())
                             auth.log_out()
                             ui.notify("Logged out.", type="positive")
                             ui.navigate.to("/login")
@@ -1372,6 +1400,12 @@ def parse_args(argv):
     return args
 
 
+def log_app(outcome):
+    """App start or stop, with the build stamp of the running code."""
+    actionlog.log("app", outcome, "system", build=build.STAMP,
+                  demo=bool(DEMO))
+
+
 def run_demo(port=None, scenario=None):
     """Demo mode: temp state dir, fixture services, no config.json, no
     login, loopback only, and never the live port."""
@@ -1385,6 +1419,7 @@ def run_demo(port=None, scenario=None):
         STORE, _services = demo_mod.build(scenario=scenario)
         demo_mod.seed_protected(STORE)
     DEMO = True
+    actionlog.set_directory(os.path.join(config.STATE_DIR, "logs"))
     CLIENT_LOG.directory = os.path.join(config.STATE_DIR, "logs")
     chrome.set_demo(True)
     posters.set_demo(True)
@@ -1396,6 +1431,8 @@ def run_demo(port=None, scenario=None):
                        directory=os.path.join(config.STATE_DIR, "logs"))
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
+    log_app("start")
+    app.on_shutdown(lambda: log_app("stop"))
     print("Broomarr demo listening on http://localhost:%d/" % port,
           flush=True)
     ui.run(title="Broomarr (demo)", host=config.DEFAULT_GUI_HOST, port=port,
@@ -1440,6 +1477,8 @@ def run():
     app.add_middleware(access_log.AccessLogMiddleware)
     if hot_reload.watch_enabled():
         hot_reload.start_watcher()
+    log_app("start")
+    app.on_shutdown(lambda: log_app("stop"))
     if tray.requested(port, live_port=port):
         tray.start(port, on_stop=app.shutdown)
     ui.run(title="Broomarr", host=host, port=port,
