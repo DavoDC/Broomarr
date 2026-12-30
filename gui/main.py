@@ -378,10 +378,11 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
                 for label, value in view.evidence_facts(kind, item):
                     with ui.row().classes("w-full items-start no-wrap").style(
                             "gap:8px;"):
-                        ui.label(label).style(
+                        ui.label(label).classes("bm-fact-k").style(
                             "color:var(--text-secondary);font-size:17px;"
                             "flex:0 0 130px;")
-                        ui.label(value).style("font-size:17px;min-width:0;")
+                        ui.label(value).classes("bm-fact-v").style(
+                            "font-size:17px;min-width:0;")
                 if removed:
                     ui.label("Removed - scan to refresh").props(
                         "data-testid=removed-%s-%s" % (kind, item["id"])).style(
