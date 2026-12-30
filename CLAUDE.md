@@ -27,6 +27,7 @@ python scripts/verify.py          one command: tests, ui_check, capture; last li
 python -m pytest tests -q          run the suite
 python src/broomarr.py --all       scan the library (needs live Sonarr + Tautulli)
 python src/broomarr.py "Title"     explain one show
+python scripts/audit_safe.py       second opinion on every SAFE item from raw API data, without verdict() (read-only, live, report in captures/)
 python -m gui.main                 GUI, localhost only
 scripts/run-gui.bat [--demo] [--no-browser]   windowless launcher (python -m gui.launch --preflight|--launch|--stop), logs in data/logs/
 python -m gui.launch --check [--demo --port N]   one line: url, pid, boot id, sha, demo or live; exit 0 when running
