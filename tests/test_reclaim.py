@@ -19,6 +19,7 @@ import pytest
 
 import broomarr
 import reclaim
+import stale
 
 
 NOW = datetime.datetime(2026, 7, 26, tzinfo=datetime.timezone.utc)
@@ -834,11 +835,12 @@ def _manual_world(**extra):
 
 
 def _manual_evidence(lib, series_list, watched_elsewhere=True):
-    users = lib.users_for(series_list[0], lib.watch_index(), series_list)
+    plays, why = reclaim.manual_plays(lib, series_list[0], series_list)
+    assert why is None
     return make_evidence() | {
         "verdict_kind": "manual",
         "watched_elsewhere": watched_elsewhere,
-        "players": reclaim.players_snapshot(users),
+        "players": reclaim.plays_snapshot(plays),
     }
 
 
@@ -923,7 +925,7 @@ def test_manual_is_refused_when_watch_history_cannot_be_read(tmp_path):
     def unreadable(*args, **kwargs):
         raise OSError("tautulli down")
 
-    lib.watch_index = unreadable
+    lib.tautulli = unreadable
     result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
                                           removed)
     assert calls == [] and "history" in reason
@@ -962,11 +964,11 @@ def test_movie_manual_refused_when_players_change(tmp_path):
     fetch = build_fetch([], {}, [], movies, history, removed_ids=removed)
     movie_lib = broomarr.MovieLibrary(CONFIG, fetch=fetch, now=NOW)
     lib = broomarr.Library(CONFIG, fetch=fetch, now=NOW)
-    users = movie_lib.movie_watch_index().get(("a film", 2020), {})
+    plays, _ = reclaim.manual_plays(movie_lib, movies[0], movies)
     ev = make_evidence() | {
         "verdict_kind": "manual", "watched_elsewhere": True,
         "title": "A Film", "year": 2020,
-        "players": reclaim.movie_players_snapshot(users)}
+        "players": reclaim.plays_snapshot(plays)}
     history.append(movie_history_row(user="Sibling"))
     fetch2 = build_fetch([], {}, [], movies, history, removed_ids=removed)
     movie_lib2 = broomarr.MovieLibrary(CONFIG, fetch=fetch2, now=NOW)
@@ -978,6 +980,70 @@ def test_movie_manual_refused_when_players_change(tmp_path):
                              request=request)
     assert request.calls == [] and result["removed"] == []
     assert "changed since" in queue.items[item]["reason"]
+
+
+def test_manual_is_refused_when_only_a_partial_play_appears(tmp_path):
+    lib, movie_lib, series, episodes, history, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    history.append(dict(history_row(user="Sibling", ep=1),
+                        watched_status=0.0, percent_complete=10))
+    fresh_lib, fresh_movie = _rebuild(series, episodes, history, removed)
+    result, calls, reason = _press_manual(tmp_path, fresh_lib, fresh_movie,
+                                          ev, removed)
+    assert calls == [] and "changed since" in reason
+
+
+def test_manual_is_refused_when_history_hits_the_row_cap(tmp_path,
+                                                        monkeypatch):
+    lib, movie_lib, series, _, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    monkeypatch.setattr(stale, "HISTORY_ROWS", 2)
+    result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
+                                          removed)
+    assert calls == [] and "history" in reason
+
+
+def _press_manual_film(tmp_path, movies, history, evidence):
+    removed = set()
+    lib, movie_lib = make_libs(NOW, movies_list=movies,
+                               movie_history_rows=history,
+                               removed_ids=removed)
+    queue = make_queue(tmp_path, NOW)
+    item = queue.flag("movie", 1, "A Film", 1000, evidence)
+    request = make_request(removed)
+    reclaim.execute(lib, movie_lib, queue, [item], CONFIG, request=request)
+    return request.calls, queue.items[item]["reason"]
+
+
+def _film_evidence(players, year=2020):
+    return make_evidence() | {
+        "verdict_kind": "manual", "watched_elsewhere": True,
+        "title": "A Film", "year": year, "players": players}
+
+
+def test_manual_is_refused_when_two_films_share_title_and_year(tmp_path):
+    movies = [movie_row(), movie_row(id=2)]
+    history = [movie_history_row()]
+    lib, movie_lib = make_libs(NOW, movies_list=movies,
+                               movie_history_rows=history)
+    plays = stale.read_history(movie_lib).plays
+    calls, reason = _press_manual_film(
+        tmp_path, movies, history,
+        _film_evidence(reclaim.plays_snapshot(plays)))
+    assert calls == [] and "tell" in reason
+
+
+def test_manual_is_refused_for_a_film_with_no_year(tmp_path):
+    calls, reason = _press_manual_film(
+        tmp_path, [movie_row(year=None)], [movie_history_row()],
+        _film_evidence([], year=None))
+    assert calls == [] and "year" in reason
+
+
+def test_manual_is_refused_when_the_whole_history_is_empty(tmp_path):
+    calls, reason = _press_manual_film(tmp_path, [movie_row()], [],
+                                       _film_evidence([]))
+    assert calls == [] and "history" in reason
 
 
 def test_executing_a_removed_item_is_refused_with_its_state(tmp_path):

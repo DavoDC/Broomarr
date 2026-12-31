@@ -12,6 +12,7 @@ Read-only. Nothing here deletes; deletion stays in src/reclaim.py.
 """
 import broomarr
 import reclaim
+import stale
 
 SEARCH_LIMIT = 50
 
@@ -39,18 +40,37 @@ def _listed(scan, kind):
     return out
 
 
-def _players_view(kind, users):
-    """Who played it, for the confirmation popup: user, episodes (TV only),
-    watched (film only) and the last date as epoch seconds."""
+def _label(episode):
+    if episode is None:
+        return ""
+    if episode == stale.UNKNOWN_EPISODE:
+        return "unknown episode"
+    return "S%02dE%02d" % episode
+
+
+def _players_view(kind, plays):
+    """Who played it, for the confirmation popup: every user with any play,
+    finished episodes (TV only), watched (film only), the unfinished plays as
+    (label, furthest percent or None) and the last date as epoch seconds."""
     rows = []
-    for user, info in sorted(users.items()):
-        if kind == "tv":
-            rows.append({"user": user, "episodes": len(info.get("eps", ())),
-                         "watched": None, "last": info.get("last", 0)})
-        else:
-            rows.append({"user": user, "episodes": None,
-                         "watched": bool(info.get("watched")),
-                         "last": info.get("last", 0)})
+    for user in sorted({p.user for p in plays}):
+        mine = [p for p in plays if p.user == user]
+        done = {p.episode for p in mine
+                if (stale._number(p.status) or 0) >= 1}
+        partial = {}
+        for p in mine:
+            if p.episode in done:
+                continue
+            seen = [x for x in (partial.get(p.episode),
+                                stale._number(p.percent)) if x is not None]
+            partial[p.episode] = max(seen) if seen else None
+        rows.append({
+            "user": user,
+            "episodes": len(done) if kind == "tv" else None,
+            "watched": None if kind == "tv" else bool(done),
+            "partial": [(_label(e), partial[e])
+                        for e in sorted(partial, key=repr)],
+            "last": max((p.when or 0 for p in mine), default=0)})
     return rows
 
 
@@ -86,14 +106,25 @@ def _not_listed(kind, lib, movie_lib, record, ctx, row):
                      "not on the last scan - rescan to refresh the lists")
     if not _has_files(kind, record):
         return row
-    snapshot = (reclaim.players_snapshot(users) if kind == "tv"
-                else reclaim.movie_players_snapshot(users))
+    if "history_" + kind not in ctx:
+        try:
+            ctx["history_" + kind] = stale.read_history(client)
+        except Exception:
+            ctx["history_" + kind] = None  # manual_plays reads again and says why
+    history = ctx["history_" + kind]
+    plays, why = reclaim.manual_plays(
+        client, record, ctx["series"] if kind == "tv" else movie_lib.movies(),
+        read=(lambda: history) if history else None)
+    if why:
+        row["reason"] = why
+        return row
     size = _size_bytes(kind, record)
     row["manual"] = {
         "kind": kind, "id": record.get("id"), "title": record.get("title"),
         "verdict_kind": "manual", "watched_elsewhere": False,
         "size_bytes": size, "size_gb": size / 1e9,
-        "players": snapshot, "players_view": _players_view(kind, users),
+        "players": reclaim.plays_snapshot(plays),
+        "players_view": _players_view(kind, plays),
         "year": record.get("year"),
         "tvdb_id": record.get("tvdbId") if kind == "tv" else None}
     return row
@@ -101,7 +132,7 @@ def _not_listed(kind, lib, movie_lib, record, ctx, row):
 
 def _row(kind, lib, movie_lib, record, listed, ctx):
     row = {"kind": kind, "id": record.get("id"),
-           "title": record.get("title"),
+           "title": record.get("title"), "year": record.get("year"),
            "size_bytes": _size_bytes(kind, record), "status": None,
            "reason": "", "item": None, "manual": None}
     client = lib if kind == "tv" else movie_lib

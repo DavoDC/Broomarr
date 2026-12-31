@@ -6,6 +6,7 @@ service.
 """
 import broomarr
 import search
+import stale
 from test_reclaim import (CONFIG, NOW, build_fetch, episode, history_row,
                           make_libs, movie_history_row, movie_row, series_row)
 
@@ -123,3 +124,61 @@ def test_a_film_is_classified_too():
     row = search.search(lib, movie_lib, _scan(), "film")["rows"][0]
     assert row["kind"] == "movie"
     assert row["manual"]["players_view"][0]["watched"] is True
+
+
+def _films(movies, rows):
+    return make_libs(NOW, [], {}, [], movies, rows)
+
+
+def test_two_films_sharing_title_and_year_get_no_manual_item():
+    lib, movie_lib = _films([movie_row(), movie_row(id=2)],
+                            [movie_history_row()])
+    rows = search.search(lib, movie_lib, _scan(), "film")["rows"]
+    assert [r["manual"] for r in rows] == [None, None]
+    assert all("tell" in r["reason"] for r in rows)
+    assert [r["year"] for r in rows] == [2020, 2020]
+
+
+def test_two_shows_sharing_a_title_get_no_manual_item():
+    series = [_series_with_files(id=1, title="A Show"),
+              _series_with_files(id=2, title="A Show (2019)")]
+    lib, movie_lib = _tv(series, history=[history_row()])
+    rows = search.search(lib, movie_lib, _scan(), "show")["rows"]
+    assert [r["manual"] for r in rows] == [None, None]
+
+
+def test_a_film_with_no_year_gets_no_manual_item():
+    lib, movie_lib = _films([movie_row(year=None)], [movie_history_row()])
+    row = search.search(lib, movie_lib, _scan(), "film")["rows"][0]
+    assert row["manual"] is None
+    assert "year" in row["reason"]
+
+
+def test_truncated_history_gets_no_manual_item(monkeypatch):
+    monkeypatch.setattr(stale, "HISTORY_ROWS", 1)
+    lib, movie_lib = _films([movie_row()], [movie_history_row()])
+    row = search.search(lib, movie_lib, _scan(), "film")["rows"][0]
+    assert row["manual"] is None
+    assert "history" in row["reason"]
+
+
+def test_partial_film_plays_are_listed_with_progress_and_date():
+    partial = dict(movie_history_row(user="Sibling"), watched_status=0.0,
+                   percent_complete=40)
+    lib, movie_lib = _films([movie_row()], [movie_history_row(), partial])
+    row = search.search(lib, movie_lib, _scan(), "film")["rows"][0]
+    players = {p["user"]: p for p in row["manual"]["players_view"]}
+    assert players["Sibling"]["watched"] is False
+    assert players["Sibling"]["partial"] == [("", 40)]
+    assert players["Sibling"]["last"]
+
+
+def test_a_partial_episode_play_is_listed():
+    partial = dict(history_row(user="Sibling", ep=2), watched_status=0.0,
+                   percent_complete=30)
+    lib, movie_lib = _tv([_series_with_files()],
+                         history=[history_row(), partial])
+    row = search.search(lib, movie_lib, _scan(), "show")["rows"][0]
+    players = {p["user"]: p for p in row["manual"]["players_view"]}
+    assert players["Sibling"]["episodes"] == 0
+    assert players["Sibling"]["partial"] == [("S01E02", 30)]

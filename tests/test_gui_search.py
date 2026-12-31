@@ -48,6 +48,22 @@ def test_manual_remove_needs_both_the_tick_and_an_admin():
     assert view.manual_remove_enabled(True, True) is True
 
 
+def test_search_titles_always_carry_the_year():
+    assert view.title_with_year("A Film", 2020) == "A Film (2020)"
+    assert view.title_with_year("A Show (2019)", 2019) == "A Show (2019)"
+    assert view.title_with_year("A Show", None) == "A Show (year unknown)"
+
+
+def test_a_player_line_shows_progress_of_partial_plays():
+    line = view.player_line({"user": "Sam", "episodes": None,
+                             "watched": False, "partial": [("", 40)]}, "never")
+    assert line == "Sam: not finished, partly played 40%, last played never"
+    line = view.player_line({"user": "Sam", "episodes": 2, "watched": None,
+                             "partial": [("S01E03", None)]}, "x")
+    assert line == ("Sam: 2 episode(s) finished, partly played S01E03 "
+                    "(progress unknown), last played x")
+
+
 def test_an_unticked_manual_item_is_refused_and_nothing_is_deleted(seeded):
     store, services = seeded
     store.ensure_libraries()

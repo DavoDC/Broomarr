@@ -782,6 +782,29 @@ def search_status_label(status):
     return SEARCH_STATUS_LABELS[status]
 
 
+def title_with_year(title, year):
+    """Same-named titles are told apart by year, so it is always shown."""
+    if not year:
+        return "%s (year unknown)" % title
+    suffix = "(%s)" % year
+    return title if title.endswith(suffix) else "%s %s" % (title, suffix)
+
+
+def player_line(player, when):
+    """One player on the manual popup: what was finished, what was only
+    partly played and how far, and the last date."""
+    if player["watched"] is None:
+        parts = ["%d episode(s) finished" % player["episodes"]]
+    else:
+        parts = ["watched" if player["watched"] else "not finished"]
+    for label, percent in player["partial"]:
+        progress = ("(progress unknown)" if percent is None
+                    else "%d%%" % percent)
+        parts.append(" ".join(x for x in ("partly played", label, progress)
+                              if x))
+    return "%s: %s, last played %s" % (player["user"], ", ".join(parts), when)
+
+
 def manual_remove_enabled(ticked, admin):
     """A "Not on a list" title's Remove button: on only when the person has
     ticked "I watched this elsewhere" and is an admin. Reclaim re-checks the

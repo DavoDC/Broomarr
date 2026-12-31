@@ -1246,7 +1246,8 @@ def _search_open_manual(row, rerun):
     dialog, body = _make_popup()
     body.clear()
     with body:
-        ui.label(item["title"]).classes("text-lg font-bold").props(
+        ui.label(view.title_with_year(item["title"], item.get("year"))).classes(
+            "text-lg font-bold").props(
             "data-testid=search-manual-title")
         ui.label("Not on a list: %s" % row["reason"]).style(
             "color:var(--text-secondary);font-size:16px;")
@@ -1256,12 +1257,7 @@ def _search_open_manual(row, rerun):
         if not players:
             ui.label("Tautulli has no play recorded for this title.")
         for p in players:
-            if p["watched"] is None:
-                what = "%d episode(s)" % p["episodes"]
-            else:
-                what = "watched" if p["watched"] else "not watched"
-            ui.label("%s: %s, last played %s"
-                     % (p["user"], what, _when(p["last"]))).props(
+            ui.label(view.player_line(p, _when(p["last"]))).props(
                 "data-testid=search-player")
         tick = ui.checkbox("I watched this elsewhere (offline, another device "
                            "or a disc)").props("data-testid=search-elsewhere")
@@ -1307,7 +1303,8 @@ def _search_row(row, rerun):
             "gap:12px;flex-wrap:wrap;"):
         ui.label("TV Show" if kind == "tv" else "Movie").style(
             "color:var(--text-secondary);font-size:15px;min-width:70px;")
-        ui.label(row["title"]).style("font-weight:600;font-size:17px;")
+        ui.label(view.title_with_year(row["title"], row["year"])).style(
+            "font-weight:600;font-size:17px;")
         ui.label(gb).style("color:var(--text-secondary);font-size:15px;")
         ui.label(view.search_status_label(row["status"])).props(
             "data-testid=search-status-%s" % row["status"]).style(

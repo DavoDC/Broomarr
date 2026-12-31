@@ -29,7 +29,7 @@ SHORT_PLAY_SECONDS = 900  # a film's plays in total, under a full watch
 SHORT_PLAY_PERCENT = 15   # every play of it stopped before this far in
 
 Play = collections.namedtuple(
-    "Play", "title rating_key user year when status seconds percent")
+    "Play", "title rating_key user year when status seconds percent episode")
 History = collections.namedtuple("History", "index plays oldest")
 
 
@@ -110,17 +110,18 @@ def read_history(lib):
             continue
         user = row.get("friendly_name") or "unknown user"
         rating_key = row.get("grandparent_rating_key" if tv else "rating_key")
-        play = Play(title, rating_key, user,
-                    broomarr._to_int(row.get("year")), when,
-                    row.get("watched_status"), _length(row),
-                    row.get("percent_complete"))
-        plays.append(play)
+        mark = None
+        if tv:
+            season = broomarr._to_int(row.get("parent_media_index"))
+            episode = broomarr._to_int(row.get("media_index"))
+            mark = (UNKNOWN_EPISODE if season is None or episode is None
+                    else (season, episode))
+        plays.append(Play(title, rating_key, user,
+                          broomarr._to_int(row.get("year")), when,
+                          row.get("watched_status"), _length(row),
+                          row.get("percent_complete"), mark))
         if not tv:
             continue
-        season = broomarr._to_int(row.get("parent_media_index"))
-        episode = broomarr._to_int(row.get("media_index"))
-        mark = (UNKNOWN_EPISODE if season is None or episode is None
-                else (season, episode))
         for users in (index.setdefault(title, {}),
                       index.by_key.setdefault(title, {}).setdefault(
                           rating_key, {})):

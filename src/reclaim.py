@@ -465,19 +465,58 @@ def _reverify(lib, movie_lib, record):
     return movie_lib.verdict(movie, users)
 
 
-def players_snapshot(users):
-    """Comparable record of who played a TV show and which episodes, as
-    the Search confirmation showed it. Lists, sorted, so dict order and the
-    JSON round trip through the queue never change equality."""
-    return sorted([user, sorted([list(ep) for ep in info.get("eps", ())]),
-                   info.get("last", 0)]
-                  for user, info in users.items())
+def _shares_history(tv, record, other):
+    """True if a history row could belong to either of these two titles. A
+    film whose year is unknown could be either."""
+    if not stale._names(record) & stale._names(other):
+        return False
+    if tv:
+        return True
+    year = broomarr._to_int(record.get("year"))
+    other_year = broomarr._to_int(other.get("year"))
+    return year is None or other_year is None or abs(year - other_year) <= 1
 
 
-def movie_players_snapshot(users):
-    """players_snapshot() for a film: who watched it and when."""
-    return sorted([user, bool(info.get("watched")), info.get("last", 0)]
-                  for user, info in users.items())
+def manual_plays(client, record, all_records, read=None):
+    """([every play of this title, partial ones included], None), or
+    (None, why the history cannot be trusted). Manual removal is the only
+    caller: the human judges these plays, so a list that may be incomplete or
+    may belong to another title must block, never read as "no play".
+    `read` returns the history, for a search that reads it once.
+    """
+    tv = client.KIND == "tv"
+    if not tv and broomarr._movie_key(record) is None:
+        return None, "it has no usable title and year to match history with"
+    if any(other.get("id") != record.get("id")
+           and _shares_history(tv, record, other) for other in all_records):
+        return None, ("another title has the same name - cannot tell their "
+                      "watch history apart")
+    try:
+        history = read() if read else stale.read_history(client)
+        names = stale._names(record)
+        if tv:
+            claimed = set().union(*[stale._names(s) for s in all_records])
+            plays = [p for p in history.plays
+                     if stale.normal_title(p.title) in names
+                     or (stale.normal_title(p.title) not in claimed
+                         and stale._ids_match(client, record, p.rating_key))]
+        else:
+            plays = [p for p in history.plays
+                     if stale._same_film(record, names, p)]
+            plays += [p for p in stale._unclaimed(client, all_records, history)
+                      if stale._ids_match(client, record, p.rating_key)]
+    except Exception as exc:  # fail closed: any read error blocks
+        return None, "watch history cannot be read: %s" % exc
+    return plays, None
+
+
+def plays_snapshot(plays):
+    """Comparable record of the plays the confirmation showed: any new or
+    changed play, partial ones included, changes it. Lists, sorted, so order
+    and the JSON round trip through the queue never change equality."""
+    return sorted(([p.user, p.title, str(p.rating_key),
+                    list(p.episode) if p.episode else None, p.when,
+                    p.status, p.seconds, p.percent] for p in plays), key=repr)
 
 
 def _reverify_manual(lib, movie_lib, record):
@@ -485,8 +524,8 @@ def _reverify_manual(lib, movie_lib, record):
     removable only on the human's confirmation that they watched it
     elsewhere. Every check re-reads Sonarr/Radarr/Tautulli now and fails
     closed: a missing tick, a protected or keep-tagged title, no file on
-    disk, unreadable history, or players or played episodes that differ
-    from the snapshot the human confirmed all block.
+    disk, history that cannot be trusted (see manual_plays()), or plays
+    that differ from the snapshot the human confirmed all block.
     """
     evidence = record["evidence"]
     if evidence.get("watched_elsewhere") is not True:
@@ -515,20 +554,10 @@ def _reverify_manual(lib, movie_lib, record):
             return False, ["no files on disk"]
     elif not live.get("hasFile"):
         return False, ["no files on disk"]
-    try:
-        index = lib.watch_index() if is_tv else movie_lib.movie_watch_index()
-    except Exception as exc:  # fail closed: any read error blocks
-        return False, ["watch history cannot be read: %s" % exc]
-    if is_tv:
-        users = lib.users_for(live, index, live_all)
-        if isinstance(users, broomarr.BlockedJoin):
-            return False, [users.reason]
-        now_snapshot = players_snapshot(users)
-    else:
-        key = broomarr._movie_key(live)
-        users = index.get(key, {}) if key is not None else {}
-        now_snapshot = movie_players_snapshot(users)
-    if now_snapshot != evidence.get("players"):
+    plays, why = manual_plays(client, live, live_all)
+    if why:
+        return False, [why]
+    if plays_snapshot(plays) != evidence.get("players"):
         return False, ["players or played episodes changed since you "
                        "confirmed - nothing removed, check it again"]
     return True, []
