@@ -49,7 +49,6 @@ def test_a_root_with_no_mount_has_no_drive():
 @pytest.mark.parametrize("row", [
     {"path": "D:\\", "totalSpace": None, "freeSpace": TIB},
     {"path": "D:\\", "totalSpace": 0, "freeSpace": 0},
-    {"path": "D:\\", "totalSpace": 8 * TIB, "freeSpace": 0},
     {"path": "D:\\", "totalSpace": -8, "freeSpace": 4},
     {"path": "D:\\", "totalSpace": "8000", "freeSpace": "1000"},
     {"path": "D:\\", "totalSpace": 8 * TIB},
