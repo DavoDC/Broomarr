@@ -301,6 +301,16 @@ class DemoServices:
             return {"directories": [
                 {"path": row["path"] + "/"} for row in rows
                 if (kind, row["id"]) not in self.deleted]}
+        # Sample drive: an 8.0 TB disk with 1.2 TB free (85% used).
+        if parsed.path == "/api/v3/rootfolder" and host in (
+                "demo-sonarr.invalid", "demo-radarr.invalid"):
+            root = "/demo/tv" if host == "demo-sonarr.invalid" else "/demo/movies"
+            return [{"id": 1, "path": root, "accessible": True}]
+        if parsed.path == "/api/v3/diskspace" and host in (
+                "demo-sonarr.invalid", "demo-radarr.invalid"):
+            return [{"path": "/demo", "label": "Demo media",
+                     "freeSpace": int(1.2 * 1024 ** 4),
+                     "totalSpace": 8 * 1024 ** 4}]
         if parsed.path == "/api/v3/tag" and host != "demo-tautulli.invalid":
             return list(self.tags[
                 "tv" if host == "demo-sonarr.invalid" else "movie"])

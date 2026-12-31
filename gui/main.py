@@ -34,6 +34,7 @@ from nicegui import run as nicegui_run
 
 from gui import access_log, actors, auth,chrome, clientlog, config, data, debug_handle, favicon, perflog, tray, guard, hot_reload, manifest, posters, status, tokens, view
 from gui import demo as demo_mod
+from gui import drives
 from gui import multiselect
 from gui import logstamp
 from gui.chrome import on_page
@@ -213,6 +214,55 @@ def _dot(tone_name, name, detail, shown=None):
             "color:var(--text-secondary);font-size:14px;")
 
 
+# The Media drive card reads Sonarr and Radarr disk space off the UI loop,
+# and keeps the last reading for DRIVE_TTL seconds so rebuilds do not re-ask.
+DRIVE_TTL = 60
+_DRIVE = {"at": 0.0, "result": None}
+
+
+def _drive_fresh():
+    return (_DRIVE["result"] is not None
+            and time.time() - _DRIVE["at"] < DRIVE_TTL)
+
+
+def _drive_row(card):
+    with ui.column().classes("w-full").style("gap:6px;"):
+        if card["label"]:
+            ui.label(card["label"]).props("data-testid=drive-label").style(
+                "color:var(--text-secondary);font-size:14px;")
+        ui.label(card["free"]).classes("bm-num").props(
+            "data-testid=drive-free")
+        with ui.element("div").classes("bm-track").props(
+                "data-testid=drive-bar role=meter aria-valuemin=0 "
+                "aria-valuemax=100 aria-valuenow=%d" % card["pct"]).style(
+                "margin-top:4px;"):
+            ui.element("div").classes("bm-fill").style(
+                "width:%d%%;background:%s;" % (
+                    card["pct"], tokens.tone(card["tone"])))
+        ui.label(card["used"]).classes("bm-cap").props(
+            "data-testid=drive-used")
+
+
+def _paint_drive(box, result):
+    """Paint the Media drive card into `box`. `result` is
+    STORE.drive_space() output, or None while the first read is running."""
+    box.clear()
+    with box:
+        ui.label("Media drive").classes("bm-section")
+        if result is None:
+            ui.label("Reading drive space...").props(
+                "data-testid=drive-status").style(
+                "color:var(--text-secondary);font-size:14px;")
+            return
+        model = drives.card_model(*result)
+        for card in model["cards"]:
+            _drive_row(card)
+        if model["unreadable"]:
+            ui.label(drives.UNREADABLE_TEXT).props(
+                "data-testid=drive-unreadable").style(
+                "color:var(--text-secondary);font-size:14px;")
+
+
 def _build_dashboard(container):
     with container:
         state = status.tab_state(STORE, "dashboard", TAB_LABELS)
@@ -297,6 +347,29 @@ def _build_dashboard(container):
             client = ui.context.client
             with on_page(client):
                 ui.timer(0.2, do_check, once=True)
+
+        # The drive card paints at once (last reading, or a placeholder); the
+        # read itself runs off the UI loop from the page root, so a slow
+        # Sonarr or Radarr never delays the page.
+        with sections:
+            drive_box = ui.column().classes("bm-tile w-full").props(
+                "data-testid=drive-space").style("gap:6px;")
+        _paint_drive(drive_box, _DRIVE["result"])
+        if not _drive_fresh():
+            client = ui.context.client
+
+            async def do_drive():
+                try:
+                    result = await nicegui_run.io_bound(STORE.drive_space)
+                except Exception:  # the card's contract: never an error page
+                    result = ([], 1)
+                _DRIVE.update(at=time.time(), result=result)
+                with on_page(client):
+                    if _still_shown(drive_box):
+                        _paint_drive(drive_box, result)
+
+            with on_page(client):
+                ui.timer(0.2, do_drive, once=True)
 
         if not scan:
             with sections, ui.column().style(view._card_style()):

@@ -22,7 +22,7 @@ import reclaim
 import seerr
 import stale
 
-from gui import actors, config, scan_reads
+from gui import actors, config, drives, scan_reads
 from gui import view
 from gui.view import plural, protected_id
 
@@ -601,6 +601,32 @@ class Data:
                         "found in watch history" if watcher_ok
                         else "not found in watch history"))
         return results
+
+    def drive_space(self):
+        """(drives, unreadable) for the Dashboard's Media drive card. Reads
+        only: each Sonarr and Radarr root folder list and disk-space list
+        through the same request helpers the scan uses. A service that
+        cannot be asked adds to `unreadable`; nothing is guessed."""
+        self.ensure_libraries()
+        roots, mounts, failed = [], [], 0
+        services = [(self.lib, self.lib.sonarr)]
+        if self.movie_lib is not None:
+            services.append((self.movie_lib, self.movie_lib.radarr))
+        for _client, ask in services:
+            try:
+                folders = ask("/api/v3/rootfolder")
+                spaces = ask("/api/v3/diskspace")
+                if not isinstance(folders, list) or not isinstance(spaces, list):
+                    raise ValueError("not a list")
+            except broomarr.SERVICE_ERRORS:
+                failed += 1
+                continue
+            # A root row that is not an object has no path: it stays in the
+            # list as None, so build() counts it as unreadable.
+            roots.extend(row.get("path") if isinstance(row, dict) else None
+                         for row in folders)
+            mounts.extend(row for row in spaces if isinstance(row, dict))
+        return drives.build(roots, mounts, failed)
 
     def queue(self):
         """A fresh Queue view of state/reclaim-queue.json - cheap, and
