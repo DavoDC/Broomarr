@@ -137,14 +137,17 @@ def _expected(store, which, field, descending):
     ("watched", "size"), ("watched", "title"), ("watched", "watched"),
     ("unwatched", "size"), ("unwatched", "title"), ("unwatched", "unwatched"),
 ])
-@pytest.mark.parametrize("descending", [True, False])
+@pytest.mark.parametrize("reverse", [False, True])
 def test_each_sort_field_runs_in_both_directions(
-        monkeypatch, store, which, field, descending):
+        monkeypatch, store, which, field, reverse):
+    # Picking a field sets its natural direction; the arrow reverses it.
+    descending = view.natural_direction(field) != reverse
+
     async def scenario(user, holder):
         if which == "unwatched":
             await _pick_view(user, holder, "unwatched")
         await _set_field(user, holder, field)
-        if not descending:
+        if reverse:
             await _press(user, ui.button, "sort-direction-tv")
         return _rows(holder)
 
@@ -152,6 +155,43 @@ def test_each_sort_field_runs_in_both_directions(
     expected = _expected(store, which, field, descending)
     assert rows == expected and rows
     assert sorted(rows) == sorted(_expected(store, which, field, True))
+
+
+def test_picking_title_sorts_a_to_z_and_the_arrow_and_tip_follow(monkeypatch, store):
+    async def scenario(user, holder):
+        await _set_field(user, holder, "title")
+        button = _element(user, ui.button, "sort-direction-tv")
+        tip = next(c for c in button.default_slot.children
+                   if isinstance(c, ui.tooltip)).text
+        return _rows(holder), button._props.get("icon"), tip
+
+    rows, icon, tip = _run(monkeypatch, scenario)
+    assert rows == _expected(store, "watched", "title", False) and rows
+    assert icon == "arrow_upward"
+    assert tip == "Sorted: Title A-Z. Press to reverse."
+
+
+def test_picking_size_after_title_is_largest_first_again(monkeypatch, store):
+    async def scenario(user, holder):
+        await _set_field(user, holder, "title")
+        await _set_field(user, holder, "size")
+        button = _element(user, ui.button, "sort-direction-tv")
+        return _rows(holder), button._props.get("icon")
+
+    rows, icon = _run(monkeypatch, scenario)
+    assert rows == _expected(store, "watched", "size", True)
+    assert icon == "arrow_downward"
+
+
+def test_sort_menu_and_its_arrow_share_one_row_that_never_wraps(monkeypatch, store):
+    async def scenario(user, holder):
+        select = _element(user, ui.select, "sort-tv")
+        button = _element(user, ui.button, "sort-direction-tv")
+        return select.parent_slot.parent, button.parent_slot.parent
+
+    select_row, button_row = _run(monkeypatch, scenario)
+    assert select_row is button_row
+    assert "no-wrap" in select_row.classes
 
 
 def test_the_default_sort_is_size_largest_first(monkeypatch, store):

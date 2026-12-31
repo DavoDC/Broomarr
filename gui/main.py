@@ -752,30 +752,36 @@ def _build_review_table(container, kind, safe_items, held,
             search = ui.input(placeholder="Search titles").props(
                 "dense outlined clearable aria-label=\"Search titles\" "
                 "data-testid=search-%s" % kind)
-            sort = ui.select(view.sort_fields(stale), value=view.DEFAULT_SORT,
-                             label="Sort").props(
-                "dense outlined data-testid=sort-%s" % kind).style(
-                "min-width:150px;")
             order = {"descending": True}
 
             def sort_tip():
                 return "Sorted: %s. Press to reverse." % view.direction_text(
                     sort.value, order["descending"])
 
-            def flip_direction():
-                order["descending"] = not order["descending"]
+            def sync_direction():
                 direction.props("icon=%s" % (
                     "arrow_downward" if order["descending"] else "arrow_upward"))
                 sort_tooltip.set_text(sort_tip())
+
+            def flip_direction():
+                order["descending"] = not order["descending"]
+                sync_direction()
                 fresh_list()
 
-            direction = chrome.tip_button(
-                "", sort_tip(), on_click=flip_direction,
-                icon="arrow_downward").props(
-                "flat round data-testid=sort-direction-%s" % kind)
-            # The tooltip chrome.tip_button built is the button's last child; its
-            # text changes with each press, so keep a handle on it.
-            sort_tooltip = direction.default_slot.children[-1]
+            # The Sort menu and its direction arrow stay on one row at 390px.
+            with ui.row().classes("no-wrap items-center").props(
+                    "data-testid=sort-group-%s" % kind):
+                sort = ui.select(view.sort_fields(stale), value=view.DEFAULT_SORT,
+                                 label="Sort").props(
+                    "dense outlined data-testid=sort-%s" % kind).style(
+                    "min-width:150px;")
+                direction = chrome.tip_button(
+                    "", sort_tip(), on_click=flip_direction,
+                    icon="arrow_downward").props(
+                    "flat round data-testid=sort-direction-%s" % kind)
+                # The tooltip chrome.tip_button built is the button's last child;
+                # its text changes with each press, so keep a handle on it.
+                sort_tooltip = direction.default_slot.children[-1]
             batch_popup, batch_body = _make_popup()
             picker = multiselect.Picker(
                 kind, "Movie" if kind == "movie" else "TV Show",
@@ -1002,7 +1008,9 @@ def _build_review_table(container, kind, safe_items, held,
 
         search.on_value_change(lambda _: fresh_list())
         def field_changed(_):
-            sort_tooltip.set_text(sort_tip())
+            # Each field starts in its natural direction (Title A to Z).
+            order["descending"] = view.natural_direction(sort.value)
+            sync_direction()
             fresh_list()
 
         sort.on_value_change(field_changed)
