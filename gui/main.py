@@ -1240,13 +1240,20 @@ def _current_client_id():
     return ui.context.client.id
 
 
-def build_active_tab(client_id=None):
-    if client_id is None:
-        client_id = _current_client_id()
+def build_active_tab(client_id):
+    """Rebuild one client's tab on that client's page root. Callers pass the
+    client id. The rebuild never looks the client up through the current
+    slot: a caller is often a button inside the container this clears, and
+    that slot is gone once the clear runs."""
     state = tab_state_for(client_id)
-    key, container = state["key"], state["container"]
-    if container is None or key is None:
+    key, container, page = state["key"], state["container"], state.get("page")
+    if container is None or key is None or page is None:
         return
+    with chrome.on_page(page):
+        _fill_tab(state, key, container)
+
+
+def _fill_tab(state, key, container):
     container.clear()
     # The ?title= the page opened with is used by the first build only.
     state["open_title"] = state.pop("title", None)
@@ -1601,6 +1608,7 @@ def index(tab: str = "dashboard", title: str = ""):
                     "data-testid=tab-content").style(
                     "padding:16px;") as content:
                 tab_state_for(client_id)["container"] = content
+                tab_state_for(client_id)["page"] = client
 
     tab_state_for(client_id)["switch"] = switch
     # Matched against the items by the tab's builder, never echoed.

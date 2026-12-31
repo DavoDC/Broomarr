@@ -6,6 +6,8 @@ client id (gui.main.tab_state_for / build_active_tab(client_id)) and these
 tests drive that helper directly with two ids: a rebuild for client A must
 clear and fill only A's container.
 """
+import contextlib
+
 import pytest
 
 pytest.importorskip("nicegui")
@@ -39,10 +41,16 @@ def builders(monkeypatch):
     main.forget_client("B")
 
 
+class FakePage:
+    """Stands in for a client: a page root is entered with `with page.layout`."""
+    layout = contextlib.nullcontext()
+
+
 def test_rebuild_in_client_a_leaves_client_b_untouched(builders):
     a, b = FakeContainer(), FakeContainer()
-    main.tab_state_for("A").update(container=a, key="hold")
-    main.tab_state_for("B").update(container=b, key="dashboard")
+    main.tab_state_for("A").update(container=a, key="hold", page=FakePage())
+    main.tab_state_for("B").update(container=b, key="dashboard",
+                                   page=FakePage())
 
     main.build_active_tab("A")
 
@@ -77,7 +85,7 @@ def test_rebuild_refreshes_the_nav_count(builders):
     page loads: each rebuild calls the client's registered nav refresher."""
     seen = []
     state = main.tab_state_for("A")
-    state.update(container=FakeContainer(), key="hold",
+    state.update(container=FakeContainer(), key="hold", page=FakePage(),
                  refresh_nav=lambda: seen.append(1))
     main.build_active_tab("A")
     assert seen == [1]
