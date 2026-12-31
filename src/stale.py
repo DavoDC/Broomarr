@@ -335,6 +335,26 @@ def stale_verdict(lib, record, history, all_series=None):
     return not why, [why] if why else [], facts
 
 
+def explain_line(lib, record):
+    """One line for the command line's explanation of a title."""
+    try:
+        history = read_history(lib)
+    except Exception as exc:
+        return "UNWATCHED LIST: no - could not read the facts: %s" % exc
+    ok, reasons, _ = stale_verdict(lib, record, history)
+    if ok:
+        return "UNWATCHED LIST: yes"
+    line = "UNWATCHED LIST: no - " + reasons[0]
+    if lib.KIND == "tv":
+        found, _ = _show_plays(lib, record, history, lib.series())
+        for user, data in found or []:
+            eps = sorted(e for e in data["eps"] if isinstance(e, tuple))
+            line += "\n    %s: %s (last %s)" % (
+                user, ", ".join("S%02dE%02d" % e for e in eps[:6]),
+                _day(data["last"]) or "unknown")
+    return line
+
+
 def _day(epoch):
     if not epoch:
         return None

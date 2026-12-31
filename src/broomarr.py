@@ -1287,8 +1287,13 @@ def main(argv=None):
             print("No Sonarr series matching %r" % wanted)
             return 1
         index = lib.watch_index({s["title"].lower() for s in matches})
+        # Run as a script this module is __main__; stale must share it, not
+        # import a second copy with its own exception and join classes.
+        sys.modules.setdefault("broomarr", sys.modules[__name__])
+        import stale
         for series in matches:
             explain(lib, series, lib.users_for(series, index, all_series))
+            print("  " + stale.explain_line(lib, series))
         return 0
     except SERVICE_ERRORS as exc:
         print("[ERROR] %s" % exc)

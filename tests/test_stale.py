@@ -143,6 +143,25 @@ def test_never_played_show_that_arrived_long_ago_is_a_candidate():
     assert facts["arrived"] == pytest.approx(ago(200))
 
 
+@pytest.mark.parametrize("added,expected", [
+    (200, "UNWATCHED LIST: yes"),
+    (10, "UNWATCHED LIST: no - arrived less than 60 days ago"),
+])
+def test_the_explain_line_says_why_a_show_is_or_is_not_unwatched(added, expected):
+    world = World(shows=[show(added=added)])
+    lib, _ = world.libs()
+    assert stale.explain_line(lib, world.shows[0]) == expected
+
+
+def test_the_explain_line_names_who_played_what():
+    world = World(shows=[show()], plays=[
+        play(show="A Show", user="Sam", ep=e, days=100) for e in (1, 2)])
+    lib, _ = world.libs()
+    line = stale.explain_line(lib, world.shows[0])
+    assert line.startswith("UNWATCHED LIST: no - 2 episodes have been played")
+    assert "Sam: S01E01, S01E02" in line
+
+
 def test_never_played_film_is_a_candidate():
     assert judge_film(World(films=[film()]))[0]
 
