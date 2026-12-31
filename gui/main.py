@@ -752,10 +752,30 @@ def _build_review_table(container, kind, safe_items, held,
             search = ui.input(placeholder="Search titles").props(
                 "dense outlined clearable aria-label=\"Search titles\" "
                 "data-testid=search-%s" % kind)
-            sort = ui.select(view.SORT_OPTIONS, value="default",
+            sort = ui.select(view.sort_fields(stale), value=view.DEFAULT_SORT,
                              label="Sort").props(
                 "dense outlined data-testid=sort-%s" % kind).style(
-                "min-width:200px;")
+                "min-width:150px;")
+            order = {"descending": True}
+
+            def sort_tip():
+                return "Sorted: %s. Press to reverse." % view.direction_text(
+                    sort.value, order["descending"])
+
+            def flip_direction():
+                order["descending"] = not order["descending"]
+                direction.props("icon=%s" % (
+                    "arrow_downward" if order["descending"] else "arrow_upward"))
+                sort_tooltip.set_text(sort_tip())
+                fresh_list()
+
+            direction = chrome.tip_button(
+                "", sort_tip(), on_click=flip_direction,
+                icon="arrow_downward").props(
+                "flat round data-testid=sort-direction-%s" % kind)
+            # The tooltip chrome.tip_button built is the button's last child; its
+            # text changes with each press, so keep a handle on it.
+            sort_tooltip = direction.default_slot.children[-1]
             batch_popup, batch_body = _make_popup()
             picker = multiselect.Picker(
                 kind, "Movie" if kind == "movie" else "TV Show",
@@ -949,7 +969,8 @@ def _build_review_table(container, kind, safe_items, held,
                         "movies" if kind == "movie" else kind]))
             with rows_container:
                 query = (search.value or "").strip()
-                items = view.filter_sort(safe_items, query, sort.value)
+                items = view.filter_sort(safe_items, query, sort.value,
+                                         order["descending"])
                 if not items:
                     _render_empty_state(kind, safe_items, held, scanned, query)
                     return
@@ -980,7 +1001,11 @@ def _build_review_table(container, kind, safe_items, held,
             render_rows()
 
         search.on_value_change(lambda _: fresh_list())
-        sort.on_value_change(lambda _: fresh_list())
+        def field_changed(_):
+            sort_tooltip.set_text(sort_tip())
+            fresh_list()
+
+        sort.on_value_change(field_changed)
         render_rows()
         match = _pending_title([(kind, view.title_id(kind, i), i)
                                 for i in safe_items])

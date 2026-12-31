@@ -29,7 +29,7 @@ def test_page_of_a_short_list_shows_all_and_nothing_left():
 
 def test_sort_runs_over_every_item_before_the_page_is_cut():
     items = _items(450)
-    ordered = view.filter_sort(items, "", "size-desc")
+    ordered = view.filter_sort(items, "", "size", True)
     shown, left = view.page(ordered, 60)
     # The largest film (id 449) is on the first page, even though it sat
     # at the end of the scan order.
@@ -39,7 +39,7 @@ def test_sort_runs_over_every_item_before_the_page_is_cut():
 
 def test_search_runs_over_every_item_before_the_page_is_cut():
     items = _items(450)
-    found = view.filter_sort(items, "Film 0449", "default")
+    found = view.filter_sort(items, "Film 0449", "size", True)
     shown, left = view.page(found, 60)
     assert [i["id"] for i in shown] == ["449"]
     assert left == 0

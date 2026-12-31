@@ -33,13 +33,18 @@ def rule_line(kind, cfg):
     never = stale.days(cfg or {}, "stale_never_days")
     barely = stale.days(cfg or {}, "stale_barely_days")
     if kind == "movie":
-        return ("Never played, or under 15 minutes played in total and never "
-                "finished, with the last play %d+ days ago. Arrived %d+ days "
-                "ago. Reads Tautulli watch history and Radarr arrival dates, "
-                "not Seerr." % (barely, never))
-    return ("Nobody has ever played these, %d+ days after they arrived, or at "
-            "most one episode played, %d+ days ago. Reads Tautulli watch "
-            "history and Sonarr arrival dates, not Seerr." % (never, barely))
+        first = ("Never played %d+ days after arrival, or stopped in the first "
+                 "%d%% with under %d minutes played, last played %d+ days ago."
+                 % (never, stale.SHORT_PLAY_PERCENT,
+                    stale.SHORT_PLAY_SECONDS // 60, barely))
+    else:
+        first = ("Never played %d+ days after arrival, or at most one episode, "
+                 "last played %d+ days ago." % (never, barely))
+    return first + " " + UNWATCHED_CHECK
+
+
+# The second sentence of the rule line: the limit of what the scan can see.
+UNWATCHED_CHECK = "Offline viewing may not be recorded, so check before removing."
 
 
 def selection_words(items):
@@ -80,13 +85,21 @@ def removable(item):
     return bool(item.get("safe")) or item.get("verdict_kind") == "stale"
 
 
+def _unwatched_since(item):
+    """The date an Unwatched title has sat unwatched from: its last play, or
+    its arrival when it was never played. None when neither is recorded."""
+    return item.get("last_watched") or item.get("arrived") or None
+
+
 def stale_card_lines(item):
-    """The text under an Unwatched poster: arrival, last play and who."""
-    lines = ["Added %s" % _day_text(item.get("arrived"))]
-    if not item.get("last_watched"):
-        return lines + ["Never played"]
-    lines.append("Played %s" % _day_text(item["last_watched"]))
-    return lines + ["by %s" % ", ".join(item.get("played_by") or [])]
+    """The line under an Unwatched poster: how long it has sat unwatched, in
+    the same words as the popup but without 'ago'. Dates and who played stay
+    in the popup."""
+    since = _unwatched_since(item)
+    days = _days_since(since) if since else None
+    if days is None:
+        return []
+    return ["Unwatched " + how_long_ago(days).replace(" ago", "")]
 
 
 def can_protect(admin, removed):
@@ -304,15 +317,32 @@ def empty_state(scanned, n_safe, n_held, query, n_visible):
     return ("nothing-safe", "The last scan found nothing safe to remove.")
 
 
-SORT_OPTIONS = {
-    "default": "Scan order",
-    "title-asc": "Title A-Z",
-    "title-desc": "Title Z-A",
-    "size-desc": "Size, largest first",
-    "size-asc": "Size, smallest first",
-    "watched-oldest": "Last watched, oldest first",
-    "watched-newest": "Last watched, newest first",
+# The Sort menu is a field plus one direction button beside it. Size, largest
+# first, is the default on both lists.
+DEFAULT_SORT = "size"
+_DIRECTIONS = {
+    "size": ("Largest first", "Smallest first"),
+    "title": ("Title Z-A", "Title A-Z"),
+    "watched": ("Newest first", "Oldest first"),
+    "unwatched": ("Longest unwatched first", "Shortest unwatched first"),
 }
+
+
+def sort_fields(unwatched):
+    """The Sort menu's fields for one list. Size and Title on both; the date
+    field is Unwatched time on the Unwatched view, Last watched on Watched."""
+    fields = {"size": "Size", "title": "Title"}
+    if unwatched:
+        fields["unwatched"] = "Unwatched time"
+    else:
+        fields["watched"] = "Last watched"
+    return fields
+
+
+def direction_text(field, descending):
+    """What the direction button says the list is doing now."""
+    words = _DIRECTIONS.get(field, ("", ""))
+    return words[0] if descending else words[1]
 
 
 def _clock(when):
@@ -342,24 +372,26 @@ def page(items, limit):
     return items[:limit], max(0, len(items) - limit)
 
 
-def filter_sort(items, query, sort):
-    """Search (case-insensitive substring of the title) then sort. Display
-    only: it never adds an item, so nothing can become offerable here. An
-    unknown sort key keeps scan order; items with no last-watched date sort
-    after the dated ones in both watched orders."""
+def filter_sort(items, query, field, descending=True):
+    """Search (case-insensitive substring of the title) then sort by one field
+    in one direction. Display only: it never adds an item, so nothing can
+    become offerable here. An item with no date for a date field stays last
+    whichever way the list runs; an unknown field keeps scan order."""
     needle = (query or "").strip().lower()
     out = [i for i in items if needle in (i.get("title") or "").lower()]
-    if sort in ("title-asc", "title-desc"):
+    if field == "size":
+        out.sort(key=lambda i: i.get("size_gb") or 0, reverse=descending)
+    elif field == "title":
         out.sort(key=lambda i: (i.get("title") or "").lower(),
-                 reverse=sort == "title-desc")
-    elif sort in ("size-asc", "size-desc"):
-        out.sort(key=lambda i: i.get("size_gb") or 0,
-                 reverse=sort == "size-desc")
-    elif sort in ("watched-oldest", "watched-newest"):
-        dated = [i for i in out if i.get("last_watched")]
-        undated = [i for i in out if not i.get("last_watched")]
-        dated.sort(key=lambda i: i["last_watched"],
-                   reverse=sort == "watched-newest")
+                 reverse=descending)
+    elif field in ("watched", "unwatched"):
+        date_of = (lambda i: i.get("last_watched")) if field == "watched" \
+            else _unwatched_since
+        dated = [i for i in out if date_of(i)]
+        undated = [i for i in out if not date_of(i)]
+        # Longest unwatched is the oldest date, so that direction runs the other way.
+        reverse = descending if field == "watched" else not descending
+        dated.sort(key=date_of, reverse=reverse)
         out = dated + undated
     return out
 

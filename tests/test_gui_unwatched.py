@@ -42,14 +42,22 @@ def test_only_unwatched_selects_the_other_view(raw, expected):
     assert view.clean_view(raw) == expected
 
 
-def test_the_movie_rule_uses_the_configured_days():
+OFFLINE = "Offline viewing may not be recorded, so check before removing."
+
+
+def test_the_movie_rule_is_short_and_uses_the_configured_days():
     line = view.rule_line("movie", {"stale_never_days": 45,
-                                    "stale_barely_days": 120})
-    assert line.startswith(
-        "Never played, or under 15 minutes played in total and never "
-        "finished, with the last play 120+ days ago.")
-    assert "Arrived 45+ days ago." in line
-    assert "Tautulli" in line and "Radarr" in line and "not Seerr" in line
+                                    "stale_barely_days": 100})
+    assert line == ("Never played 45+ days after arrival, or stopped in the "
+                    "first 15% with under 15 minutes played, last played "
+                    "100+ days ago. " + OFFLINE)
+
+
+def test_both_rule_lines_fit_a_phone_and_use_no_dashes():
+    for kind in ("tv", "movie"):
+        line = view.rule_line(kind, {})
+        assert len(line) < 200
+        assert "\u2013" not in line and "\u2014" not in line
 
 
 def test_a_briefly_played_movie_is_not_called_never_played():
@@ -59,15 +67,16 @@ def test_a_briefly_played_movie_is_not_called_never_played():
     text = " ".join(t for _, t in view.condition_lines("movie", item))
     assert "Never played" not in text and "episode" not in text.lower()
     assert "15 minutes" in text
-    assert view.stale_card_lines(item)[1] == "Played 03/02/2026"
+    card = view.stale_card_lines(item)
+    assert len(card) == 1 and card[0].startswith("Unwatched ")
+    assert "/" not in card[0] and "A" not in card[0]
 
 
 def test_the_show_rule_adds_the_one_episode_case():
     line = view.rule_line("tv", {"stale_never_days": 45,
                                  "stale_barely_days": 120})
-    assert "45+ days after they arrived" in line
-    assert "at most one episode played, 120+ days ago" in line
-    assert "Sonarr" in line
+    assert line == ("Never played 45+ days after arrival, or at most one "
+                    "episode, last played 120+ days ago. " + OFFLINE)
 
 
 def test_urls_name_the_unwatched_view():

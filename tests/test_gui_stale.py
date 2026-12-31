@@ -1,6 +1,8 @@
 """The Unwatched list's data path: what a scan stores, what a row says, and
 that a removal from this list is flagged as stale (so it is re-verified as
 stale). The scan keeps the key 'stale'; the screen says Unwatched."""
+import datetime
+
 import pytest
 
 import protect
@@ -76,8 +78,21 @@ def test_stale_words():
     assert ("Last played", "never") in view.evidence_facts("tv", never)
     assert ("Arrived", "02/01/2026") in view.evidence_facts("tv", never)
     assert all(met for met, _ in view.condition_lines("tv", never))
-    assert view.stale_card_lines(never) == ["Added 02/01/2026", "Never played"]
-    played = dict(never, last_watched="2026-02-03", played_by=["A", "B"])
-    assert view.stale_card_lines(played) == [
-        "Added 02/01/2026", "Played 03/02/2026", "by A, B"]
     assert not view.removable({"safe": False})
+
+
+def test_the_unwatched_card_says_how_long_without_dates_or_names():
+    today = datetime.date.today()
+
+    def ago(days):
+        return (today - datetime.timedelta(days=days)).isoformat()
+
+    never = {"verdict_kind": "stale", "arrived": ago(40), "last_watched": None,
+             "played_by": ["Someone"]}
+    assert view.stale_card_lines(never) == ["Unwatched 5 weeks"]
+    played = {"verdict_kind": "stale", "arrived": ago(400),
+              "last_watched": ago(20), "played_by": ["A", "B"]}
+    assert view.stale_card_lines(played) == ["Unwatched 2 weeks"]
+    assert view.stale_card_lines({"verdict_kind": "stale",
+                                  "arrived": ago(1)}) == ["Unwatched 1 day"]
+    assert view.stale_card_lines({"verdict_kind": "stale"}) == []

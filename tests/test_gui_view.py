@@ -105,25 +105,58 @@ def test_search_is_case_insensitive_substring_on_title():
 
 
 def test_sort_keys():
-    assert titles(view.filter_sort(ITEMS, "", "title-asc")) == [
+    assert titles(view.filter_sort(ITEMS, "", "title", False)) == [
         "Harbor Lights", "Salt Marsh", "the Quiet Orchard"]
-    assert titles(view.filter_sort(ITEMS, "", "title-desc"))[0] == (
+    assert titles(view.filter_sort(ITEMS, "", "title", True))[0] == (
         "the Quiet Orchard")
-    assert titles(view.filter_sort(ITEMS, "", "size-desc")) == [
+    assert titles(view.filter_sort(ITEMS, "", "size", True)) == [
         "Salt Marsh", "Harbor Lights", "the Quiet Orchard"]
-    assert titles(view.filter_sort(ITEMS, "", "size-asc"))[0] == (
+    assert titles(view.filter_sort(ITEMS, "", "size", False))[0] == (
         "the Quiet Orchard")
 
 
 def test_last_watched_sort_puts_unknown_last_either_way():
-    oldest = titles(view.filter_sort(ITEMS, "", "watched-oldest"))
-    newest = titles(view.filter_sort(ITEMS, "", "watched-newest"))
-    assert oldest == ["the Quiet Orchard", "Harbor Lights", "Salt Marsh"]
+    newest = titles(view.filter_sort(ITEMS, "", "watched", True))
+    oldest = titles(view.filter_sort(ITEMS, "", "watched", False))
     assert newest == ["Harbor Lights", "the Quiet Orchard", "Salt Marsh"]
+    assert oldest == ["the Quiet Orchard", "Harbor Lights", "Salt Marsh"]
 
 
-def test_default_keeps_scan_order_and_unknown_sort_falls_back():
-    assert view.filter_sort(ITEMS, "", "default") == ITEMS
+UNWATCHED = [
+    {"title": "Mid", "arrived": "2026-03-01", "last_watched": None},
+    {"title": "Old", "arrived": "2025-01-01", "last_watched": "2026-06-01"},
+    {"title": "Undated", "arrived": None, "last_watched": None},
+    {"title": "New", "arrived": "2026-11-01", "last_watched": "2026-11-20"},
+]
+
+
+def test_unwatched_sorts_by_time_since_last_play_or_arrival():
+    longest = titles(view.filter_sort(UNWATCHED, "", "unwatched", True))
+    shortest = titles(view.filter_sort(UNWATCHED, "", "unwatched", False))
+    assert longest == ["Mid", "Old", "New", "Undated"]
+    assert shortest == ["New", "Old", "Mid", "Undated"]
+
+
+def test_each_view_offers_size_title_and_its_own_date_field():
+    unwatched = view.sort_fields(True)
+    assert unwatched["unwatched"] == "Unwatched time"
+    assert "watched" not in unwatched
+    watched = view.sort_fields(False)
+    assert watched["watched"] == "Last watched"
+    assert "unwatched" not in watched
+    for fields in (unwatched, watched):
+        assert fields["size"] == "Size" and fields["title"] == "Title"
+        assert "default" not in fields
+
+
+def test_direction_text_says_which_way_the_list_runs():
+    assert view.DEFAULT_SORT == "size"
+    assert view.direction_text("size", True) == "Largest first"
+    assert view.direction_text("size", False) == "Smallest first"
+    assert view.direction_text("unwatched", True) == "Longest unwatched first"
+
+
+def test_an_unknown_field_keeps_scan_order():
     assert view.filter_sort(ITEMS, "", "bogus") == ITEMS
 
 
