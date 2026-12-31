@@ -58,9 +58,14 @@ def play(show="Old Other", user="Guest", season=1, ep=1, days=400, key=None,
 
 
 def film_play(title="Old Other", year=1990, user="Guest", days=400, key=None,
-              status=1.0):
-    return {"title": title, "year": year, "friendly_name": user,
-            "watched_status": status, "stopped": ago(days), "rating_key": key}
+              status=1.0, play_duration=None, duration=None):
+    row = {"title": title, "year": year, "friendly_name": user,
+           "watched_status": status, "stopped": ago(days), "rating_key": key}
+    if play_duration is not None:
+        row["play_duration"] = play_duration
+    if duration is not None:
+        row["duration"] = duration
+    return row
 
 
 class World:
@@ -278,14 +283,12 @@ def test_an_id_match_under_another_title_counts_as_played():
 
 @pytest.mark.parametrize("row", [
     film_play("A Film", 2020),
-    film_play("A Film", 2020, status=0.05),
     film_play("A Film", 2021),
     film_play("A Film", None),
     film_play("A Film (2020)", 2020),
     dict(film_play("A Film", 2020), stopped=None),
-], ids=["watched", "partial", "year off by one", "no year", "suffix",
-        "undated"])
-def test_any_play_of_a_film_blocks(row):
+], ids=["watched", "year off by one", "no year", "suffix", "undated"])
+def test_a_watched_or_unclear_film_play_blocks(row):
     assert not judge_film(World(films=[film()], film_plays=[row]))[0]
 
 
@@ -294,6 +297,99 @@ def test_an_id_match_blocks_a_film():
                                                         key="4")],
                   meta={"4": {"guids": ["tmdb://501"]}})
     assert not judge_film(world)[0]
+
+
+# -- films played briefly -----------------------------------------------------
+
+def test_the_short_play_limit_is_fifteen_minutes():
+    assert stale.SHORT_PLAY_SECONDS == 900
+
+
+def test_a_film_abandoned_after_a_few_minutes_is_a_candidate():
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, status=0.1, play_duration=300)])
+    ok, _, facts = judge_film(world)
+    assert ok
+    assert facts["last_played"] == ago(400)
+    assert facts["played_by"] == ["Guest"]
+
+
+@pytest.mark.parametrize("seconds,stale_now", [(899, True), (900, False),
+                                               (1200, False)])
+def test_a_film_under_900_seconds_is_stale_and_900_blocks(seconds, stale_now):
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, status=0.1, play_duration=seconds)])
+    assert judge_film(world)[0] == stale_now
+
+
+def test_a_short_play_counts_duration_when_play_duration_is_absent():
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, status=0.1, duration=300)])
+    assert judge_film(world)[0]
+
+
+def test_a_film_watched_to_the_end_blocks_even_when_short():
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, status=1.0, play_duration=300)])
+    assert not judge_film(world)[0]
+
+
+@pytest.mark.parametrize("days,stale_now", [(89, False), (90, True)])
+def test_a_short_play_is_stale_only_once_barely_days_old(days, stale_now):
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, days=days, status=0.1, play_duration=300)])
+    assert judge_film(world)[0] == stale_now
+
+
+def test_a_recent_short_play_blocks_even_beside_an_old_one():
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, days=400, status=0.1, play_duration=300),
+        film_play("A Film", 2020, days=30, status=0.1, play_duration=300)])
+    assert not judge_film(world)[0]
+
+
+@pytest.mark.parametrize("row", [
+    film_play("A Film", 2020, status=0.1),
+    film_play("A Film", 2020, status=0.1, play_duration="300"),
+    film_play("A Film", 2020, status=0.1, play_duration=True),
+    film_play("A Film", 2020, status=0.1, play_duration=-5),
+    dict(film_play("A Film", 2020, play_duration=300), watched_status=None),
+    dict(film_play("A Film", 2020, play_duration=300), watched_status="0.1"),
+    {k: v for k, v in film_play("A Film", 2020, play_duration=300).items()
+     if k != "watched_status"},
+    dict(film_play("A Film", 2020, status=0.1, play_duration=300),
+         stopped=None),
+], ids=["no duration", "text duration", "bool duration", "negative duration",
+        "null status", "text status", "no status", "no date"])
+def test_unknown_facts_about_a_short_play_block(row):
+    assert not judge_film(World(films=[film()], film_plays=[row]))[0]
+
+
+def test_two_short_plays_that_add_up_to_fifteen_minutes_block():
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, days=400, status=0.1, play_duration=500),
+        film_play("A Film", 2020, days=300, status=0.1, play_duration=400)])
+    assert not judge_film(world)[0]
+
+
+def test_two_short_plays_under_fifteen_minutes_together_are_stale():
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, days=400, user="A", status=0.1,
+                  play_duration=400),
+        film_play("A Film", 2020, days=300, user="B", status=0.1,
+                  play_duration=390)])
+    ok, _, facts = judge_film(world)
+    assert ok
+    assert facts["played_by"] == ["A", "B"]
+    assert facts["last_played"] == ago(300)
+
+
+@pytest.mark.parametrize("seconds,stale_now", [(300, True), (900, False)])
+def test_an_id_matched_short_play_obeys_the_same_rule(seconds, stale_now):
+    world = World(films=[film()], film_plays=[
+        film_play("Autre", 2001, status=0.1, play_duration=seconds, key="4")],
+        meta={"4": {"guids": ["tmdb://501"]}})
+    assert judge_film(world)[0] == stale_now
 
 
 @pytest.mark.parametrize("change", [

@@ -3,12 +3,14 @@ watched them. Read-only, like broomarr.py.
 
 A TV show is stale when nobody ever played it and it arrived 60+ days ago, or
 when at most one episode was ever played and that was 90+ days ago. A movie is
-stale when nobody ever played it and it arrived 60+ days ago.
+stale when it arrived 60+ days ago and either nobody ever played it, or every
+play of it stopped short of a full watch, the plays add up to under 15 minutes
+(900 seconds) and the latest play was 90+ days ago.
 
 Here an ABSENT history row is what makes a title a candidate, so the join is
-deliberately wide: any play by anyone, partial ones included, under the same
-or a similarly written title, an alternate title or a matching id, counts
-against it. Anything unclear blocks.
+deliberately wide: any play by anyone, under the same or a similarly written
+title, an alternate title or a matching id, counts against it, except a short
+abandoned film play as described above. Anything unclear blocks.
 """
 
 import collections
@@ -23,8 +25,10 @@ DEFAULT_DAYS = {"stale_never_days": 60, "stale_barely_days": 90}
 UNKNOWN_EPISODE = ("unknown",)  # a play whose episode cannot be identified
 UNDATED = ("undated",)          # a play with no date
 HISTORY_ROWS = 50000
+SHORT_PLAY_SECONDS = 900  # a film's plays in total, under a full watch
 
-Play = collections.namedtuple("Play", "title rating_key user year when")
+Play = collections.namedtuple(
+    "Play", "title rating_key user year when status seconds")
 History = collections.namedtuple("History", "index plays oldest")
 
 
@@ -62,6 +66,20 @@ def _stamp(row):
     return None
 
 
+def _length(row):
+    """Seconds actually played: play_duration, else duration. None if absent."""
+    value = row.get("play_duration")
+    return row.get("duration") if value is None else value
+
+
+def _number(value):
+    """The value as a number of zero or more, else None. Text and bools are
+    not numbers here."""
+    if type(value) in (int, float) and value == value and value >= 0:
+        return value
+    return None
+
+
 def read_history(lib):
     """Every play Tautulli has for this kind of title, partial ones included.
     Raises UnreadableFacts unless the whole history came back: a missing row
@@ -92,7 +110,8 @@ def read_history(lib):
         user = row.get("friendly_name") or "unknown user"
         rating_key = row.get("grandparent_rating_key" if tv else "rating_key")
         play = Play(title, rating_key, user,
-                    broomarr._to_int(row.get("year")), when)
+                    broomarr._to_int(row.get("year")), when,
+                    row.get("watched_status"), _length(row))
         plays.append(play)
         if not tv:
             continue
@@ -248,12 +267,13 @@ def _judge_film(lib, movie, history, _all_series=None):
         return ("another movie in Radarr shares this title and year - cannot "
                 "tell them apart"), None
     names = _names(live)
-    for play in history.plays:
-        if _same_film(live, names, play):
-            return "%s has played it" % play.user, None
-    for play in _unclaimed(lib, movies, history):
-        if _ids_match(lib, live, play.rating_key):
-            return "%s has played it" % play.user, None
+    plays = [p for p in history.plays if _same_film(live, names, p)]
+    plays += [p for p in _unclaimed(lib, movies, history)
+              if _ids_match(lib, live, p.rating_key)]
+    if plays:
+        why = _short_plays_reason(plays, lib)
+        if why:
+            return why, None
     if live.get("hasFile") is not True:
         return "no file on disk", None
     arrived = _date((live.get("movieFile") or {}).get("dateAdded"))
@@ -264,7 +284,35 @@ def _judge_film(lib, movie, history, _all_series=None):
     if not why and lib.now().timestamp() - arrived < (
             never * broomarr.SECONDS_PER_DAY):
         why = "arrived less than %d days ago" % never
-    return why, {"arrived": arrived, "last_played": None, "played_by": []}
+    last = max((p.when for p in plays), default=None)
+    return why, {"arrived": arrived, "last_played": last,
+                 "played_by": sorted({p.user for p in plays})}
+
+
+def _short_plays_reason(plays, lib):
+    """Why a film's plays still block, or None when they are all short
+    abandoned tries: each stopped short of a full watch, under 15 minutes in
+    all, and the latest at least stale_barely_days old. Unknown facts block."""
+    seconds = 0
+    for play in plays:
+        status = _number(play.status)
+        if status is None:
+            return "a play of it has no watch status"
+        if status >= 1:
+            return "%s has watched it" % play.user
+        length = _number(play.seconds)
+        if length is None:
+            return "a play of it has no length"
+        if play.when is None:
+            return "a play of it has no date"
+        seconds += length
+    if seconds >= SHORT_PLAY_SECONDS:
+        return "played for %d minutes in total" % (seconds // 60)
+    last = max(p.when for p in plays)
+    barely = days(lib.cfg, "stale_barely_days")
+    if lib.now().timestamp() - last < barely * broomarr.SECONDS_PER_DAY:
+        return "played in the last %d days" % barely
+    return None
 
 
 def stale_verdict(lib, record, history, all_series=None):

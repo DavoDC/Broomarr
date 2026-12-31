@@ -31,11 +31,12 @@ def rule_line(kind, cfg):
     """The one line under the Unwatched toggle: the rule with the configured
     days, and where its facts come from. Kind is 'tv' or 'movie'."""
     never = stale.days(cfg or {}, "stale_never_days")
-    if kind == "movie":
-        return ("Nobody has ever played these, %d+ days after they arrived. "
-                "Reads Tautulli watch history and Radarr arrival dates, "
-                "not Seerr." % never)
     barely = stale.days(cfg or {}, "stale_barely_days")
+    if kind == "movie":
+        return ("Never played, or under 15 minutes played in total and never "
+                "finished, with the last play %d+ days ago. Arrived %d+ days "
+                "ago. Reads Tautulli watch history and Radarr arrival dates, "
+                "not Seerr." % (barely, never))
     return ("Nobody has ever played these, %d+ days after they arrived, or at "
             "most one episode played, %d+ days ago. Reads Tautulli watch "
             "history and Sonarr arrival dates, not Seerr." % (never, barely))
@@ -201,13 +202,20 @@ def episode_ranges(labels):
         for first, _, start, end in runs)
 
 
+def _stale_played_text(kind, item):
+    """The condition for a stale title that was played at least once."""
+    if kind == "movie":
+        return "Under 15 minutes played in total, never finished, not lately"
+    return "At most one episode ever played, not lately"
+
+
 def condition_lines(kind, item):
     """(met, text) per condition for the popup. Safe: every condition for the
     kind, met. Blocked: one unmet line per reason the scan recorded, in short
     plain words (short_reason). An item with no recorded reason and no safe
     verdict is never ticked."""
     if item.get("verdict_kind") == "stale":
-        return [(True, "At most one episode ever played, not lately"
+        return [(True, _stale_played_text(kind, item)
                  if item.get("last_watched") else "Never played by anyone"),
                 (True, "Arrived after the watch history begins")]
     if item.get("safe"):

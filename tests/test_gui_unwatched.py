@@ -43,10 +43,23 @@ def test_only_unwatched_selects_the_other_view(raw, expected):
 
 
 def test_the_movie_rule_uses_the_configured_days():
-    line = view.rule_line("movie", {"stale_never_days": 45})
+    line = view.rule_line("movie", {"stale_never_days": 45,
+                                    "stale_barely_days": 120})
     assert line.startswith(
-        "Nobody has ever played these, 45+ days after they arrived.")
+        "Never played, or under 15 minutes played in total and never "
+        "finished, with the last play 120+ days ago.")
+    assert "Arrived 45+ days ago." in line
     assert "Tautulli" in line and "Radarr" in line and "not Seerr" in line
+
+
+def test_a_briefly_played_movie_is_not_called_never_played():
+    item = {"verdict_kind": "stale", "safe": False, "size_gb": 1.0,
+            "arrived": "2026-01-02", "last_watched": "2026-02-03",
+            "played_by": ["A"]}
+    text = " ".join(t for _, t in view.condition_lines("movie", item))
+    assert "Never played" not in text and "episode" not in text.lower()
+    assert "15 minutes" in text
+    assert view.stale_card_lines(item)[1] == "Played 03/02/2026"
 
 
 def test_the_show_rule_adds_the_one_episode_case():
