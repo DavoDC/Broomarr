@@ -176,9 +176,10 @@ def test_usage_tone_follows_the_percentage_the_card_shows(total, free, pct, tone
     assert drives.usage(total, free) == (pct, tone)
 
 
-def test_zero_free_space_is_unreadable_by_rule_not_shown_as_full():
+def test_a_full_drive_is_shown_as_full():
     assert drives.drive_from_mount(
-        {"path": "D:\\", "totalSpace": 1000, "freeSpace": 0}) is None
+        {"path": "D:\\", "totalSpace": 1000, "freeSpace": 0}) == {
+            "label": "", "total": 1000, "free": 0}
 
 
 # -- the demo store reads the same path as a live install --------------------

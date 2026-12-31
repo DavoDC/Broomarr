@@ -3,7 +3,7 @@ root folder, how full it is, and the wording and tone the card paints.
 
 Pure data: no NiceGUI import, no network. The numbers come from Sonarr's and
 Radarr's /api/v3/rootfolder and /api/v3/diskspace (read in data.py). A number
-that is missing, zero, non-numeric or inconsistent is never guessed: the root
+that is missing, non-numeric, inconsistent or a zero total is never guessed: the root
 folder on that drive counts as unreadable and the card says so.
 """
 import math
@@ -60,7 +60,10 @@ def drive_from_mount(mount):
     """{label, total, free} for one diskspace row, or None when its numbers
     are not usable or free space exceeds the total."""
     total = _usable_number(mount.get("totalSpace"))
-    free = _usable_number(mount.get("freeSpace"))
+    free = mount.get("freeSpace")
+    # A full drive reports zero free: the reading that matters most.
+    if free != 0 or isinstance(free, bool):
+        free = _usable_number(free)
     if total is None or free is None or free > total:
         return None
     label = mount.get("label")
