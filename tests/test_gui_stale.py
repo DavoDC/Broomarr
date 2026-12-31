@@ -96,3 +96,21 @@ def test_the_unwatched_card_says_how_long_without_dates_or_names():
     assert view.stale_card_lines({"verdict_kind": "stale",
                                   "arrived": ago(1)}) == ["Unwatched 1 day"]
     assert view.stale_card_lines({"verdict_kind": "stale"}) == []
+
+
+def test_the_card_counts_months_from_nine_weeks_and_years_from_two_years():
+    today = datetime.date.today()
+
+    def card(days):
+        since = (today - datetime.timedelta(days=days)).isoformat()
+        return view.stale_card_lines({"verdict_kind": "stale", "arrived": since})
+
+    assert card(62) == ["Unwatched 8 weeks"]
+    assert card(63) == ["Unwatched 2 months"]
+    assert card(90) == ["Unwatched 3 months"]
+    assert card(630) == ["Unwatched 21 months"]
+    assert card(719) == ["Unwatched 23 months"]
+    assert card(720) == ["Unwatched 2 years"]
+    assert card(1100) == ["Unwatched 3 years"]
+    # The popup's "ago" line keeps its weeks: only the card line changed.
+    assert view.how_long_ago(630) == "90 weeks ago"

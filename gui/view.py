@@ -99,7 +99,18 @@ def stale_card_lines(item):
     days = _days_since(since) if since else None
     if days is None:
         return []
-    return ["Unwatched " + how_long_ago(days).replace(" ago", "")]
+    return ["Unwatched " + _card_age(days)]
+
+
+def _card_age(days):
+    """The card's age words: weeks, then months from nine weeks, then years
+    from 24 months. Months are 30 days here, for a plain count."""
+    if days < 63:
+        return how_long_ago(days).replace(" ago", "")
+    months = days // 30
+    if months < 24:
+        return plural(months, "month")
+    return plural(months // 12, "year")
 
 
 def can_protect(admin, removed):
@@ -343,6 +354,16 @@ def direction_text(field, descending):
     """What the direction button says the list is doing now."""
     words = _DIRECTIONS.get(field, ("", ""))
     return words[0] if descending else words[1]
+
+
+# The way each field runs when it is picked: Title A to Z, the rest biggest or
+# longest or newest first.
+_NATURAL_ASCENDING = {"title"}
+
+
+def natural_direction(field):
+    """True when picking this field runs it descending (its natural order)."""
+    return field not in _NATURAL_ASCENDING
 
 
 def _clock(when):

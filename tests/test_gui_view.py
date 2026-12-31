@@ -156,6 +156,14 @@ def test_direction_text_says_which_way_the_list_runs():
     assert view.direction_text("unwatched", True) == "Longest unwatched first"
 
 
+def test_each_field_starts_in_its_natural_direction():
+    assert view.natural_direction("title") is False
+    assert view.natural_direction("size") is True
+    assert view.natural_direction("unwatched") is True
+    assert view.natural_direction("watched") is True
+    assert view.direction_text("title", False) == "Title A-Z"
+
+
 def test_an_unknown_field_keeps_scan_order():
     assert view.filter_sort(ITEMS, "", "bogus") == ITEMS
 
