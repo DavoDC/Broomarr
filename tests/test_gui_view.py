@@ -150,7 +150,8 @@ def test_each_view_offers_size_title_and_its_own_date_field():
 
 
 def test_direction_text_says_which_way_the_list_runs():
-    assert view.DEFAULT_SORT == "size"
+    assert view.default_sort(True) == "unwatched"
+    assert view.default_sort(False) == "size"
     assert view.direction_text("size", True) == "Largest first"
     assert view.direction_text("size", False) == "Smallest first"
     assert view.direction_text("unwatched", True) == "Longest unwatched first"

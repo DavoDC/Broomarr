@@ -328,9 +328,7 @@ def empty_state(scanned, n_safe, n_held, query, n_visible):
     return ("nothing-safe", "The last scan found nothing safe to remove.")
 
 
-# The Sort menu is a field plus one direction button beside it. Size, largest
-# first, is the default on both lists.
-DEFAULT_SORT = "size"
+# The Sort menu is a field plus one direction button beside it.
 _DIRECTIONS = {
     "size": ("Largest first", "Smallest first"),
     "title": ("Title Z-A", "Title A-Z"),
@@ -348,6 +346,12 @@ def sort_fields(unwatched):
     else:
         fields["watched"] = "Last watched"
     return fields
+
+
+def default_sort(unwatched):
+    """The field a list opens on: longest unwatched first on the Unwatched
+    view, largest first on Watched."""
+    return "unwatched" if unwatched else "size"
 
 
 def direction_text(field, descending):

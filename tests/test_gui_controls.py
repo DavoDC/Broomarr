@@ -203,6 +203,16 @@ def test_the_default_sort_is_size_largest_first(monkeypatch, store):
     assert rows == _expected(store, "watched", "size", True)
 
 
+def test_the_unwatched_view_opens_longest_unwatched_first(monkeypatch, store):
+    async def scenario(user, holder):
+        await _pick_view(user, holder, "unwatched")
+        return _rows(holder), _element(user, ui.select, "sort-tv").value
+
+    rows, value = _run(monkeypatch, scenario)
+    assert value == "unwatched"
+    assert rows == _expected(store, "unwatched", "unwatched", True) and rows
+
+
 def test_the_direction_button_says_which_way_it_runs(monkeypatch, store):
     async def scenario(user, holder):
         button = _element(user, ui.button, "sort-direction-tv")
@@ -277,7 +287,7 @@ def test_the_toggle_goes_both_ways_and_each_list_is_its_own(monkeypatch, store):
 
     watched, unwatched, back = _run(monkeypatch, scenario)
     assert watched == _expected(store, "watched", "size", True)
-    assert unwatched == _expected(store, "unwatched", "size", True)
+    assert unwatched == _expected(store, "unwatched", "unwatched", True)
     assert back == watched
     assert not set(watched) & set(unwatched)
 

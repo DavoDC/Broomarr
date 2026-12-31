@@ -844,7 +844,7 @@ def _build_review_table(container, kind, safe_items, held,
             # The Sort menu and its direction arrow stay on one row at 390px.
             with ui.row().classes("no-wrap items-center").props(
                     "data-testid=sort-group-%s" % kind):
-                sort = ui.select(view.sort_fields(stale), value=view.DEFAULT_SORT,
+                sort = ui.select(view.sort_fields(stale), value=view.default_sort(stale),
                                  label="Sort").props(
                     "dense outlined data-testid=sort-%s" % kind).style(
                     "min-width:150px;")
@@ -1110,12 +1110,11 @@ def _pick_view(name):
 
 
 def _view_toggle(kind, watched_count, unwatched_count, which):
-    """The two-way toggle under a review tab's title. Its Unwatched side has
-    one line of rule under it, with the configured days. One list at a time."""
+    """The two-way toggle under a review tab's title. The Unwatched button's
+    tooltip is the rule, with the configured days. One list at a time."""
     counts = {"watched": watched_count, "unwatched": unwatched_count}
     tips = {"watched": "Shows the titles the last scan kept safe to remove.",
-            "unwatched": "Shows the titles nobody has played, by the rule "
-                         "below. Switching lists removes nothing."}
+            "unwatched": view.rule_line(kind, STORE.cfg or {})}
     with ui.row().classes("items-center").props(
             'data-testid=view-toggle role=group aria-label="Which list"').style(
             "gap:8px;flex-wrap:wrap;"):
@@ -1127,10 +1126,6 @@ def _view_toggle(kind, watched_count, unwatched_count, which):
                 "%s no-caps data-testid=view-%s aria-pressed=%s"
                 % ("unelevated" if active else "outline", name,
                    "true" if active else "false"))
-    if which == "unwatched":
-        ui.label(view.rule_line(kind, STORE.cfg or {})).props(
-            "data-testid=view-rule").style(
-            "color:var(--text-secondary);font-size:14px;")
 
 
 def _build_review(container, kind, scan):

@@ -128,7 +128,9 @@ def test_each_view_paints_only_its_own_list(tmp_path, tab, kind, section):
     unseen = ui_check.rendered_ids(tab, other)
     assert shown and unseen and not (shown & unseen)
     assert "view-toggle" in safe_page and "view-toggle" in other
-    assert "view-rule" in other
+    # The rule is the Unwatched button's tooltip, not a line on the page.
+    assert "view-rule" not in other
+    assert "Offline viewing may not be recorded" in other
     assert "STALE" not in other
     assert "unwatched" in state["counts"]
     if tab == "tv":
