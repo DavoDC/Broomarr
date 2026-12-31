@@ -58,9 +58,10 @@ def play(show="Old Other", user="Guest", season=1, ep=1, days=400, key=None,
 
 
 def film_play(title="Old Other", year=1990, user="Guest", days=400, key=None,
-              status=1.0, play_duration=None, duration=None):
+              status=1.0, play_duration=None, duration=None, percent=5):
     row = {"title": title, "year": year, "friendly_name": user,
-           "watched_status": status, "stopped": ago(days), "rating_key": key}
+           "watched_status": status, "stopped": ago(days), "rating_key": key,
+           "percent_complete": percent}
     if play_duration is not None:
         row["play_duration"] = play_duration
     if duration is not None:
@@ -514,3 +515,15 @@ def test_execute_skips_when_history_cannot_be_read(tmp_path):
 def test_execute_never_applies_the_stale_rules_unasked(tmp_path, evidence):
     record, calls = run(World([show()]), tmp_path, evidence)
     assert record["state"] == "PENDING" and calls == []
+
+
+
+@pytest.mark.parametrize("percent,stale_now", [(0, True), (14, True),
+                                               (15, False), (70, False),
+                                               (None, False), ("5", False)])
+def test_a_short_play_far_into_a_film_blocks(percent, stale_now):
+    # Little recorded time but far into the film: likely watched elsewhere.
+    world = World(films=[film()], film_plays=[
+        film_play("A Film", 2020, status=0.1, play_duration=30,
+                  percent=percent)])
+    assert judge_film(world)[0] == stale_now

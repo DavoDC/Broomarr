@@ -4,7 +4,7 @@ watched them. Read-only, like broomarr.py.
 A TV show is stale when nobody ever played it and it arrived 60+ days ago, or
 when at most one episode was ever played and that was 90+ days ago. A movie is
 stale when it arrived 60+ days ago and either nobody ever played it, or every
-play of it stopped short of a full watch, the plays add up to under 15 minutes
+play of it stopped in the first 15%, the plays add up to under 15 minutes
 (900 seconds) and the latest play was 90+ days ago.
 
 Here an ABSENT history row is what makes a title a candidate, so the join is
@@ -26,9 +26,10 @@ UNKNOWN_EPISODE = ("unknown",)  # a play whose episode cannot be identified
 UNDATED = ("undated",)          # a play with no date
 HISTORY_ROWS = 50000
 SHORT_PLAY_SECONDS = 900  # a film's plays in total, under a full watch
+SHORT_PLAY_PERCENT = 15   # every play of it stopped before this far in
 
 Play = collections.namedtuple(
-    "Play", "title rating_key user year when status seconds")
+    "Play", "title rating_key user year when status seconds percent")
 History = collections.namedtuple("History", "index plays oldest")
 
 
@@ -111,7 +112,8 @@ def read_history(lib):
         rating_key = row.get("grandparent_rating_key" if tv else "rating_key")
         play = Play(title, rating_key, user,
                     broomarr._to_int(row.get("year")), when,
-                    row.get("watched_status"), _length(row))
+                    row.get("watched_status"), _length(row),
+                    row.get("percent_complete"))
         plays.append(play)
         if not tv:
             continue
@@ -303,6 +305,11 @@ def _short_plays_reason(plays, lib):
         length = _number(play.seconds)
         if length is None:
             return "a play of it has no length"
+        percent = _number(play.percent)
+        if percent is None:
+            return "a play of it has no progress"
+        if percent >= SHORT_PLAY_PERCENT:
+            return "%s got %d%% into it" % (play.user, percent)
         if play.when is None:
             return "a play of it has no date"
         seconds += length
