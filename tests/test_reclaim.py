@@ -816,6 +816,170 @@ def test_executing_a_cancelled_item_says_cancelled(tmp_path):
     assert queue.items[item_id]["state"] == "CANCELLED"
 
 
+# -- Manual removal ("Not on a list", from the Search tab) -------------------
+# A manual item is removable only when the human ticked "I watched this
+# elsewhere" AND the live players and played episodes still equal the
+# snapshot shown in that confirmation. Every check below re-reads live.
+
+def _manual_world(**extra):
+    series = [series_row()]
+    episodes = {1: [episode(1, 1), episode(1, 2)]}
+    history = [history_row(ep=1), history_row(ep=2)]
+    removed = set()
+    cfg = dict(CONFIG, **extra)
+    fetch = build_fetch(series, episodes, history, removed_ids=removed)
+    lib = broomarr.Library(cfg, fetch=fetch, now=NOW)
+    movie_lib = broomarr.MovieLibrary(cfg, fetch=fetch, now=NOW)
+    return lib, movie_lib, series, episodes, history, removed
+
+
+def _manual_evidence(lib, series_list, watched_elsewhere=True):
+    users = lib.users_for(series_list[0], lib.watch_index(), series_list)
+    return make_evidence() | {
+        "verdict_kind": "manual",
+        "watched_elsewhere": watched_elsewhere,
+        "players": reclaim.players_snapshot(users),
+    }
+
+
+def _press_manual(tmp_path, lib, movie_lib, evidence, removed):
+    queue = make_queue(tmp_path, NOW)
+    item = queue.flag("tv", 1, "A Show", 1000, evidence)
+    request = make_request(removed)
+    result = reclaim.execute(lib, movie_lib, queue, [item], CONFIG,
+                             request=request)
+    return result, request.calls, queue.items[item]["reason"]
+
+
+def _rebuild(series, episodes, history, removed):
+    """Fresh Library/MovieLibrary over the (now changed) fake world."""
+    fetch = build_fetch(series, episodes, history, removed_ids=removed)
+    return (broomarr.Library(CONFIG, fetch=fetch, now=NOW),
+            broomarr.MovieLibrary(CONFIG, fetch=fetch, now=NOW))
+
+
+def test_manual_is_refused_without_the_watched_elsewhere_tick(tmp_path):
+    lib, movie_lib, series, _, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series, watched_elsewhere=False)
+    result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
+                                          removed)
+    assert calls == [] and result["removed"] == []
+    assert "watched elsewhere" in reason
+
+
+def test_manual_is_refused_when_the_tick_is_missing_entirely(tmp_path):
+    lib, movie_lib, series, _, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    del ev["watched_elsewhere"]
+    result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
+                                          removed)
+    assert calls == [] and result["removed"] == []
+
+
+def test_manual_is_refused_when_a_new_player_appears(tmp_path):
+    lib, movie_lib, series, _, history, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    history.append(history_row(user="Sibling", ep=1))
+    fresh_lib, fresh_movie = _rebuild(series, _, history, removed)
+    result, calls, reason = _press_manual(tmp_path, fresh_lib, fresh_movie,
+                                          ev, removed)
+    assert calls == [] and "changed since" in reason
+
+
+def test_manual_is_refused_when_the_episode_set_changes_with_same_count(
+        tmp_path):
+    lib, movie_lib, series, _, history, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    history[1] = history_row(ep=3)  # one episode swapped, count unchanged
+    fresh_lib, fresh_movie = _rebuild(series, _, history, removed)
+    result, calls, reason = _press_manual(tmp_path, fresh_lib, fresh_movie,
+                                          ev, removed)
+    assert calls == [] and "changed since" in reason
+
+
+def test_manual_is_refused_for_a_protected_title(tmp_path):
+    lib, movie_lib, series, _, _, removed = _manual_world(
+        protected_titles=["A Show"])
+    ev = _manual_evidence(lib, series)
+    result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
+                                          removed)
+    assert calls == [] and "protect" in reason.lower()
+
+
+def test_manual_is_refused_when_no_episode_file_is_on_disk(tmp_path):
+    lib, movie_lib, series, episodes, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    episodes[1] = [episode(1, 1, has_file=False), episode(1, 2, has_file=False)]
+    fresh_lib, fresh_movie = _rebuild(series, episodes, _, removed)
+    result, calls, reason = _press_manual(tmp_path, fresh_lib, fresh_movie,
+                                          ev, removed)
+    assert calls == [] and "no files" in reason
+
+
+def test_manual_is_refused_when_watch_history_cannot_be_read(tmp_path):
+    lib, movie_lib, series, _, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+
+    def unreadable(*args, **kwargs):
+        raise OSError("tautulli down")
+
+    lib.watch_index = unreadable
+    result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
+                                          removed)
+    assert calls == [] and "history" in reason
+
+
+def test_manual_is_refused_on_an_unknown_verdict_kind(tmp_path):
+    lib, movie_lib, series, _, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series) | {"verdict_kind": "mystery"}
+    result, calls, reason = _press_manual(tmp_path, lib, movie_lib, ev,
+                                          removed)
+    assert calls == [] and "unknown kind" in reason
+
+
+def test_manual_flag_time_check_refuses_players_that_differ(tmp_path):
+    lib, movie_lib, series, _, history, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    history.append(history_row(user="Sibling", ep=1))
+    fresh_lib, fresh_movie = _rebuild(series, _, history, removed)
+    with pytest.raises(reclaim.ReclaimError):
+        reclaim.refuse_manual_flag(fresh_lib, fresh_movie, "tv", 1,
+                                   "A Show", ev)
+
+
+def test_manual_deletes_when_every_check_passes(tmp_path):
+    lib, movie_lib, series, _, _, removed = _manual_world()
+    ev = _manual_evidence(lib, series)
+    result, calls, _ = _press_manual(tmp_path, lib, movie_lib, ev, removed)
+    assert len(calls) == 1 and calls[0][1] == "DELETE"
+    assert len(result["removed"]) == 1
+
+
+def test_movie_manual_refused_when_players_change(tmp_path):
+    movies = [movie_row()]
+    history = [movie_history_row()]
+    removed = set()
+    fetch = build_fetch([], {}, [], movies, history, removed_ids=removed)
+    movie_lib = broomarr.MovieLibrary(CONFIG, fetch=fetch, now=NOW)
+    lib = broomarr.Library(CONFIG, fetch=fetch, now=NOW)
+    users = movie_lib.movie_watch_index().get(("a film", 2020), {})
+    ev = make_evidence() | {
+        "verdict_kind": "manual", "watched_elsewhere": True,
+        "title": "A Film", "year": 2020,
+        "players": reclaim.movie_players_snapshot(users)}
+    history.append(movie_history_row(user="Sibling"))
+    fetch2 = build_fetch([], {}, [], movies, history, removed_ids=removed)
+    movie_lib2 = broomarr.MovieLibrary(CONFIG, fetch=fetch2, now=NOW)
+    lib2 = broomarr.Library(CONFIG, fetch=fetch2, now=NOW)
+    queue = make_queue(tmp_path, NOW)
+    item = queue.flag("movie", 1, "A Film", 1000, ev)
+    request = make_request(removed)
+    result = reclaim.execute(lib2, movie_lib2, queue, [item], CONFIG,
+                             request=request)
+    assert request.calls == [] and result["removed"] == []
+    assert "changed since" in queue.items[item]["reason"]
+
+
 def test_executing_a_removed_item_is_refused_with_its_state(tmp_path):
     def mark(q, i):
         q.items[i]["state"] = "REMOVED"

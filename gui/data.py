@@ -690,6 +690,8 @@ class Data:
 
     def _flag_current(self, queue, scan, kind, item):
         """Queue one picked title for this run and return its id."""
+        if item.get("verdict_kind") == "manual":
+            return self._flag_manual(queue, scan, kind, item)
         # The page may be older than the latest scan: act on the current
         # entry, and only if it is still what the confirm box showed.
         section = (scan or {}).get("tv" if kind == "tv" else "movies") or {}
@@ -702,13 +704,32 @@ class Data:
             raise reclaim.ReclaimError(
                 "The list changed since this page loaded. Reload the page "
                 "and try again.")
-        # An older record holds old figures and may be too stale to run.
-        for old_id, record in list(queue.items.items()):
-            if (record["state"] == "PENDING" and record["kind"] == kind
-                    and record["service_id"] == current["id"]):
-                queue.cancel(old_id)
+        self._cancel_pending(queue, kind, current["id"])
         return queue_cli.flag_item(self.lib, self.movie_lib, queue,
                                    scan, kind, current)
+
+    def _flag_manual(self, queue, scan, kind, item):
+        """Queue a "Not on a list" title the human confirmed they watched
+        elsewhere. No scan list holds it, so the live checks in
+        reclaim.refuse_manual_flag() (tick, protection, files, history,
+        players snapshot) stand in for the list lookup; execute() still
+        re-runs them at the press. Scan freshness (interlock 1) still
+        applies through scanned_at.
+        """
+        evidence = dict(item, scanned_at=scan["scanned_at"] if scan else None)
+        reclaim.refuse_manual_flag(self.lib, self.movie_lib, kind,
+                                   item["id"], item["title"], evidence)
+        self._cancel_pending(queue, kind, item["id"])
+        return queue.flag(kind, item["id"], item["title"],
+                          item.get("size_bytes", 0), evidence)
+
+    @staticmethod
+    def _cancel_pending(queue, kind, service_id):
+        """An older record holds old figures and may be too stale to run."""
+        for old_id, record in list(queue.items.items()):
+            if (record["state"] == "PENDING" and record["kind"] == kind
+                    and record["service_id"] == service_id):
+                queue.cancel(old_id)
 
     def remove_many(self, kind, items, by=None, ip=None):
         """The one press behind a combined confirm: queue every picked title,

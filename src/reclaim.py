@@ -423,6 +423,8 @@ def _reverify(lib, movie_lib, record):
     # Which rules put it on a list: none recorded is the safe list, "stale"
     # the stale list. Anything else is unknown and blocks.
     kind_of_verdict = record["evidence"].get("verdict_kind")
+    if kind_of_verdict == "manual":
+        return _reverify_manual(lib, movie_lib, record)
     if kind_of_verdict not in (None, "stale"):
         return False, ["unknown kind of verdict: %r" % kind_of_verdict]
     stale_item = kind_of_verdict == "stale"
@@ -461,6 +463,86 @@ def _reverify(lib, movie_lib, record):
     key = broomarr._movie_key(movie)
     users = index.get(key, {}) if key is not None else {}
     return movie_lib.verdict(movie, users)
+
+
+def players_snapshot(users):
+    """Comparable record of who played a TV show and which episodes, as
+    the Search confirmation showed it. Lists, sorted, so dict order and the
+    JSON round trip through the queue never change equality."""
+    return sorted([user, sorted([list(ep) for ep in info.get("eps", ())]),
+                   info.get("last", 0)]
+                  for user, info in users.items())
+
+
+def movie_players_snapshot(users):
+    """players_snapshot() for a film: who watched it and when."""
+    return sorted([user, bool(info.get("watched")), info.get("last", 0)]
+                  for user, info in users.items())
+
+
+def _reverify_manual(lib, movie_lib, record):
+    """Live checks for a title that is on no list ("Not on a list"),
+    removable only on the human's confirmation that they watched it
+    elsewhere. Every check re-reads Sonarr/Radarr/Tautulli now and fails
+    closed: a missing tick, a protected or keep-tagged title, no file on
+    disk, unreadable history, or players or played episodes that differ
+    from the snapshot the human confirmed all block.
+    """
+    evidence = record["evidence"]
+    if evidence.get("watched_elsewhere") is not True:
+        return False, ["not confirmed: the watched elsewhere box was not "
+                       "ticked"]
+    is_tv = record["kind"] == "tv"
+    client = lib if is_tv else movie_lib
+    live_all = lib.series() if is_tv else movie_lib.movies()
+    live = next((r for r in live_all
+                 if r["id"] == record["service_id"]), None)
+    if live is None:
+        return False, ["no longer found in %s"
+                       % ("Sonarr" if is_tv else "Radarr")]
+    mismatch = _identity_mismatch(record, live)
+    if mismatch:
+        raise ReclaimError("refusing %r: %s" % (record["title"], mismatch))
+    blocked = client.keep_reason(live) or client.protected_reason(live)
+    if blocked:
+        return False, [blocked]
+    if is_tv:
+        try:
+            _missing, _upcoming, on_disk = lib.episode_facts(live["id"])
+        except broomarr.UnreadableFacts as exc:
+            return False, ["episode files cannot be read: %s" % exc]
+        if not on_disk:
+            return False, ["no files on disk"]
+    elif not live.get("hasFile"):
+        return False, ["no files on disk"]
+    try:
+        index = lib.watch_index() if is_tv else movie_lib.movie_watch_index()
+    except Exception as exc:  # fail closed: any read error blocks
+        return False, ["watch history cannot be read: %s" % exc]
+    if is_tv:
+        users = lib.users_for(live, index, live_all)
+        if isinstance(users, broomarr.BlockedJoin):
+            return False, [users.reason]
+        now_snapshot = players_snapshot(users)
+    else:
+        key = broomarr._movie_key(live)
+        users = index.get(key, {}) if key is not None else {}
+        now_snapshot = movie_players_snapshot(users)
+    if now_snapshot != evidence.get("players"):
+        return False, ["players or played episodes changed since you "
+                       "confirmed - nothing removed, check it again"]
+    return True, []
+
+
+def refuse_manual_flag(lib, movie_lib, kind, service_id, title, evidence):
+    """Flag-time check: the same live checks execute() re-runs at the press,
+    so a manual item that would be refused never reaches the queue."""
+    record = {"kind": kind, "service_id": service_id, "title": title,
+              "evidence": evidence}
+    ok, reasons = _reverify_manual(lib, movie_lib, record)
+    if not ok:
+        raise ReclaimError("refusing to flag %r: %s"
+                           % (title, "; ".join(reasons)))
 
 
 def _arr_get(lib, movie_lib, record, path):

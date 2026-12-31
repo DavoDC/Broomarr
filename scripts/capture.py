@@ -33,7 +33,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 from gui import casing  # noqa: E402
 
-TABS = ("dashboard", "tv", "movies", "protected", "history", "settings")
+TABS = ("dashboard", "tv", "movies", "search", "protected", "history", "settings")
 # missing-config is left out on purpose: that page is a single config error screen with no tabs.
 SCENARIOS = ("default", "never-scanned", "watcher-mismatch", "service-down",
              "long-text", "huge-list", "in-flight")

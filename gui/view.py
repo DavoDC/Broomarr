@@ -762,11 +762,31 @@ TAB_ICONS = {
     "dashboard": "dashboard",
     "tv": "tv",
     "movies": "movie",
+    "search": "search",
     "blocked": "block",
     "protected": "favorite",
     "history": "history",
     "settings": "settings",
 }
+
+# Search tab: the word shown on each result row (src/search.py statuses).
+SEARCH_STATUS_LABELS = {
+    "watched": "Watched",
+    "unwatched": "Unwatched",
+    "protected": "Protected",
+    "not_listed": "Not on a list",
+}
+
+
+def search_status_label(status):
+    return SEARCH_STATUS_LABELS[status]
+
+
+def manual_remove_enabled(ticked, admin):
+    """A "Not on a list" title's Remove button: on only when the person has
+    ticked "I watched this elsewhere" and is an admin. Reclaim re-checks the
+    tick on the server, so this only stops a click that could not succeed."""
+    return bool(ticked) and bool(admin)
 
 
 # -- Dashboard (UI overhaul) -------------------------------------------------

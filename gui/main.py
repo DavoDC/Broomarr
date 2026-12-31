@@ -42,6 +42,7 @@ from gui.chrome import on_page
 import reclaim  # noqa: E402
 import broomarr  # noqa: E402 - gui.data puts src/ on sys.path first
 import protect  # noqa: E402
+import search as search_lib  # noqa: E402 - the Search tab's rows (src/search.py)
 import actionlog  # noqa: E402
 import build  # noqa: E402
 
@@ -57,7 +58,7 @@ DEMO = False
 _execute_lock = threading.Lock()
 
 NAV_GROUPS = [
-    ("REVIEW", ["dashboard", "tv", "movies"]),
+    ("REVIEW", ["dashboard", "tv", "movies", "search"]),
     ("RECLAIM", ["protected", "history"]),
     ("HELP", ["settings"]),
 ]
@@ -66,6 +67,7 @@ TAB_LABELS = {
     "dashboard": "Dashboard",
     "tv": "TV Shows",
     "movies": "Movies",
+    "search": "Search",
     "protected": "Protected",
     "history": "History",
     "settings": "Settings",
@@ -76,6 +78,7 @@ TAB_TIPS = {
     "dashboard": "Shows what the last scan found and how much space it could free.",
     "tv": "TV Shows the last scan checked: Watched, or Unwatched behind its toggle.",
     "movies": "Movies the last scan checked: Watched, or Unwatched behind its toggle.",
+    "search": "Find any TV Show or Movie by name and see its status. Searching changes nothing.",
     "protected": "Titles you protected. They are kept for good and never offered for removal.",
     "history": "Lists everything Broomarr has removed. Read-only.",
     "settings": "The one setting that decides removals. Read-only; change it in config.json.",
@@ -575,7 +578,7 @@ def _item_popup(body, dialog, kind, item, removed, on_remove,
     admin = auth.is_admin()
     show_remove = on_remove is not None and view.can_remove(
         view.removable(item), admin, removed)
-    show_protect = view.can_protect(admin, removed)
+    show_protect = on_protect is not None and view.can_protect(admin, removed)
     title = item["title"] + (" (%s)" % item["year"] if item.get("year") else "")
     with body:
         _popup_title(title, view.service_links(kind, item, STORE.cfg or {}))
@@ -1171,6 +1174,204 @@ def _build_movies(container):
     _build_review(container, "movie", scan)
 
 
+def _run_search(scan, query):
+    """Off the event loop: the Sonarr/Radarr/Tautulli reads are network I/O."""
+    STORE.ensure_libraries()
+    return search_lib.search(STORE.lib, STORE.movie_lib, scan, query)
+
+
+def _when(epoch):
+    if not epoch:
+        return "never"
+    return datetime.datetime.fromtimestamp(epoch).strftime("%d %b %Y")
+
+
+async def _search_remove(kind, item, rerun):
+    """Remove for a Search result: the same admin check, run lock, STORE
+    remove and notices as a review tab's Remove. Only a popup's Remove button
+    reaches here; reclaim re-checks every interlock, including the tick."""
+    actor, ip = auth.username_for_record(), auth.client_ip()
+    try:
+        auth.require_admin()
+    except PermissionError as exc:
+        data.log_refusal("remove", actor, ip, str(exc), kind=kind,
+                         title=item.get("title"))
+        ui.notify(str(exc), type="negative")
+        return
+    if not _execute_lock.acquire(blocking=False):
+        data.log_refusal("remove", actor, ip, "a removal is already running",
+                         kind=kind, title=item.get("title"))
+        ui.notify("A removal is already running - please wait for it to "
+                  "finish.", type="warning")
+        return
+    client = ui.context.client
+    started = time.time()
+    notice = None
+    try:
+        result = await nicegui_run.io_bound(STORE.remove, kind, item,
+                                            by=actor, ip=ip)
+        if result["removed"]:
+            words, tone = view.removal_message(
+                result, kinds=[kind] * len(result["removed"]))
+            stay = {} if tone == "positive" else {"timeout": 0,
+                                                  "close_button": True}
+            notice = (words, dict(type=tone, **stay))
+        else:
+            notice = ("Nothing was removed - the item is no longer safe to "
+                      "delete. Scan again to refresh.", {"type": "warning"})
+    except data.reclaim.ReclaimError as exc:
+        notice = ("Run aborted: %s" % exc, {"type": "negative"})
+    except broomarr.ServiceUnreachable as exc:
+        err = data.ServiceError.from_unreachable(exc)
+        notice = ("Run stopped: %s. Anything already removed is in History. "
+                  "%s" % (err.title, err.steps[0]),
+                  {"type": "negative", "timeout": 0, "close_button": True})
+    finally:
+        STORE.record_removal_actor(None, actor, since=started)
+        _execute_lock.release()
+    with on_page(client):
+        if notice is not None:
+            ui.notify(notice[0], **notice[1])
+    if rerun is not None:
+        await rerun()
+
+
+def _search_open_manual(row, rerun):
+    """The confirmation for a "Not on a list" title: who played it, an
+    unticked "I watched this elsewhere" box, and a Remove that stays off
+    until the box is ticked (view.manual_remove_enabled)."""
+    item = row["manual"]
+    kind = item["kind"]
+    admin = auth.is_admin()
+    dialog, body = _make_popup()
+    body.clear()
+    with body:
+        ui.label(item["title"]).classes("text-lg font-bold").props(
+            "data-testid=search-manual-title")
+        ui.label("Not on a list: %s" % row["reason"]).style(
+            "color:var(--text-secondary);font-size:16px;")
+        ui.label("Who played it, according to Tautulli. Offline or other-device "
+                 "viewing is not always recorded, so check before you tick.")
+        players = item["players_view"]
+        if not players:
+            ui.label("Tautulli has no play recorded for this title.")
+        for p in players:
+            if p["watched"] is None:
+                what = "%d episode(s)" % p["episodes"]
+            else:
+                what = "watched" if p["watched"] else "not watched"
+            ui.label("%s: %s, last played %s"
+                     % (p["user"], what, _when(p["last"]))).props(
+                "data-testid=search-player")
+        tick = ui.checkbox("I watched this elsewhere (offline, another device "
+                           "or a disc)").props("data-testid=search-elsewhere")
+        with ui.element("div").classes("bm-popup-foot"):
+            if admin:
+                async def press():
+                    dialog.close()
+                    await _search_remove(
+                        kind, dict(item, watched_elsewhere=bool(tick.value)),
+                        rerun)
+
+                remove = chrome.tip_button(
+                    view.REMOVE_LABEL,
+                    "Deletes this title's files. Enabled only after you tick the "
+                    "box above, and every live check runs again before anything "
+                    "is deleted.",
+                    icon="delete_outline", on_click=press).props(
+                    "color=negative unelevated no-caps "
+                    "data-testid=search-manual-remove").style("font-size:17px;")
+                remove.bind_enabled_from(
+                    tick, "value",
+                    backward=lambda t: view.manual_remove_enabled(t, admin))
+            chrome.tip_button(
+                "Close", "Closes this window. Nothing is changed.",
+                on_click=dialog.close).props(
+                "flat no-caps data-testid=popup-close").style("font-size:17px;")
+    dialog.open()
+
+
+def _search_open_listed(kind, item, rerun):
+    """A Watched or Unwatched result opens the review tabs' own popup."""
+    dialog, body = _make_popup()
+    _item_popup(body, dialog, kind, item, item["id"] in _removed_for(kind),
+                lambda k, i: _search_remove(k, i, rerun), None)
+    dialog.open()
+
+
+def _search_row(row, rerun):
+    kind = "tv" if row["kind"] == "tv" else "movie"
+    gb = "%.1f GB" % (row["size_bytes"] / 1e9)
+    with ui.row().classes("items-center w-full").props(
+            "data-testid=search-row-%s-%s" % (kind, row["id"])).style(
+            "gap:12px;flex-wrap:wrap;"):
+        ui.label("TV Show" if kind == "tv" else "Movie").style(
+            "color:var(--text-secondary);font-size:15px;min-width:70px;")
+        ui.label(row["title"]).style("font-weight:600;font-size:17px;")
+        ui.label(gb).style("color:var(--text-secondary);font-size:15px;")
+        ui.label(view.search_status_label(row["status"])).props(
+            "data-testid=search-status-%s" % row["status"]).style(
+            "font-size:16px;")
+        if row["status"] == "not_listed" and row["reason"]:
+            ui.label(row["reason"]).style("color:var(--text-secondary);"
+                                          "font-size:14px;")
+        if row["item"] is not None:
+            chrome.tip_button(
+                "Open", "Opens this title's popup, the same one the review "
+                "tabs use.",
+                on_click=lambda _: _search_open_listed(kind, row["item"],
+                                                       rerun)).props(
+                "outline no-caps data-testid=search-open-%s-%s"
+                % (kind, row["id"])).style("font-size:16px;")
+        elif row["manual"] is not None:
+            chrome.tip_button(
+                "Check and remove", "Shows who played this title and asks you to "
+                "confirm you watched it elsewhere before anything can be removed.",
+                on_click=lambda _: _search_open_manual(row, rerun)).props(
+                "outline no-caps data-testid=search-open-manual-%s-%s"
+                % (kind, row["id"])).style("font-size:16px;")
+
+
+def _build_search(container):
+    """One box over every TV show and film in Sonarr and Radarr. The rows
+    show each title's status; Watched and Unwatched open the review popup,
+    Not on a list opens the confirmation, and Protected has no Remove."""
+    with container:
+        ui.label(TAB_LABELS["search"]).classes("text-lg font-bold")
+        box = ui.input(placeholder="Title, TV Show or Movie").props(
+            "data-testid=search-input clearable").style("min-width:320px;")
+        results = ui.column().classes("w-full").style("gap:8px;")
+
+        async def run():
+            query = (box.value or "").strip()
+            scan = STORE.load_cached_scan()
+            try:
+                out = await nicegui_run.io_bound(_run_search, scan, query)
+            except broomarr.ServiceUnreachable as exc:
+                ui.notify("Search could not reach a service: %s" % exc,
+                          type="negative")
+                return
+            results.clear()
+            with results:
+                if not query:
+                    ui.label("Type part of a title to search.")
+                elif not out["total"]:
+                    ui.label("No TV Show or Movie title contains that.")
+                else:
+                    if out["total"] > out["limit"]:
+                        ui.label("Showing the first %d of %d matches. Type more "
+                                 "of the title to narrow it."
+                                 % (out["limit"], out["total"]))
+                    for row in out["rows"]:
+                        _search_row(row, run)
+
+        box.on("keydown.enter", run)
+        chrome.tip_button("Search", "Looks for titles that contain the words "
+                          "you typed. Nothing is removed by searching.",
+                          on_click=run).props(
+            "unelevated no-caps data-testid=search-go")
+
+
 def _build_protected(container):
     with container:
         ui.label(TAB_LABELS["protected"]).classes("text-lg font-bold")
@@ -1310,6 +1511,7 @@ BUILDERS = {
     "dashboard": _build_dashboard,
     "tv": _build_tv,
     "movies": _build_movies,
+    "search": _build_search,
     "protected": _build_protected,
     "history": _build_history,
     "settings": _build_settings,
