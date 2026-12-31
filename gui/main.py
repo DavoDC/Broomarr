@@ -324,13 +324,6 @@ def _build_dashboard(container):
                     ui.label("%d unwatched" % state["counts"][
                         "unwatched_%s" % key]).props(
                         "data-testid=stat-%s-unwatched" % key)
-                    with chrome.tip_link(
-                            view.title_url(key, view="unwatched"),
-                            "Opens the %s list of titles nobody has played, "
-                            "with the rule that says why." % title).classes(
-                            "bm-link").props(
-                            "data-testid=unwatched-link-%s" % key):
-                        ui.label("See the unwatched %s" % title)
                     chrome.tip_button(
                         review, "Opens the %s tab to go through its titles." % title,
                         on_click=lambda _, k=key: (
